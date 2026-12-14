@@ -53,6 +53,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
     & lua 'tests\worldcore_coop_test.lua' 'EncounterLab'
     if ($LASTEXITCODE -ne 0) { throw 'Worldcore co-op tests failed' }
+    & lua 'tests\worldcore_group_test.lua' 'EncounterLab'
+    if ($LASTEXITCODE -ne 0) { throw 'Worldcore group transport tests failed' }
+    & lua 'tests\worldcore_timing_test.lua' 'EncounterLab'
+    if ($LASTEXITCODE -ne 0) { throw 'Heroic timing tests failed' }
     & lua 'tests\input_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Input tests failed' }
     & lua 'tests\mouse_capture_test.lua'
