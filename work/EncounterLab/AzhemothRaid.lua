@@ -277,13 +277,14 @@ local function goal(s,b,i,shot,spike)
         local d=i==s.tank and .19 or -.13
         return s.boss.x+h.x*d,s.boss.y+h.y*d,"lead boss to burn pools"
     end
-    if s.burnStart and t-s.burnStart<5.8 and #s.crust>0 then
+    if s.burnStart and t-s.burnStart<10 and #s.crust>0 then
         local best,dist
         for _,h in ipairs(s.crust) do
             local v=d2(b.x,b.y,h.x,h.y)
             if not dist or v<dist then best,dist=h,v end
         end
-        return best.x+cos(b.angle)*.95,best.y+sin(b.angle)*.95,"take burn buff"
+        local inset=math.min(.95,EL.Azhemoth.PoolRadius(s,best)*.60)
+        return best.x+cos(b.angle)*inset,best.y+sin(b.angle)*inset,"take burn buff"
     end
     return groundFormation(s,b,i)
 end

@@ -429,6 +429,15 @@ check("cover cue confirms correct position; late add receives heroic echoes",fun
     assert(not A.Protected(s) and Guide.Resolve(s)=="cover")
 end)
 
+check("the gold footprint shrinks continuously for the raid and the player",function()
+    local s={time=15,burnStart=10,crust={{x=0,y=0,radius=6}}}
+    local p={x=3,y=0}
+    assert(A.PoolRadius(s,s.crust[1])==3 and A.GoldPool(s,p))
+    s.time=15.01
+    assert(not A.GoldPool(s,p))
+    s.time=20;p.x=0
+    assert(A.PoolRadius(s,s.crust[1])==0 and not A.GoldPool(s,p))
+end)
 check("gold burns but doubles the trainee's incoming healing and shot damage",function()
     local sim=new()
     local s=sim.state

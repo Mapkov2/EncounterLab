@@ -273,6 +273,17 @@ function A.Shoot(sim)
     s.shotCount=(s.shotCount or 0)+1
     return true
 end
+function A.PoolRadius(s,h)
+    if not s.burnStart then return h.radius end
+    return h.radius*clamp(1-(s.time-s.burnStart)/10)
+end
+function A.GoldPool(s,unit)
+    if not s.burnStart then return end
+    for _,h in ipairs(s.crust) do
+        local r=A.PoolRadius(s,h)
+        if r>0 and d2(unit.x,unit.y,h.x,h.y)<=r*r then return h end
+    end
+end
 local function beginBurn(s)
     for _,h in ipairs(s.cover) do pool(s,h.x,h.y,3.8) end
     -- Group tactic seen after the landing: tank near a cluster of burn pools.
@@ -566,9 +577,9 @@ local function stepMechanics(self,dt)
             if pulse.left<=0 then s.reboundPulse=nil;s.criticalOverlap=nil end
         end
     end
-    if s.burnStart and t-s.burnStart>10 then
+    if s.burnStart and t-s.burnStart>=10 then
         if not s.burnReached then s.coachError={time=t,reason="Crumbled Azerite: missed buff"} end
-        s.crust={};s.burnStart,s.burnAnchor=nil,nil
+        s.crust={};s.burnStart,s.burnAnchor,s.burnActive=nil,nil,false
         s.bossPath={fromX=s.boss.x,fromY=s.boss.y,x=0,y=0,starts=t,ends=t+2.6}
     end
     if s.delugeDot and not s.player.dead then
@@ -580,6 +591,15 @@ local function stepMechanics(self,dt)
     end
     if not self.drill and not s.aerial and not s.defeated then
         local raidDps=s.finalRaidDps or (s.cycle<2 and .0018 or .00118)
+        if s.burnStart and #s.raid>0 then
+            -- Credit only the NPCs actually standing in transformed pools.
+            -- The player's own bonus is applied separately by Shoot.
+            local buffed=0
+            for _,unit in ipairs(s.raid) do
+                if A.GoldPool(s,unit) then buffed=buffed+1 end
+            end
+            raidDps=raidDps*(1+buffed/#s.raid)
+        end
         if s.canFinish then raidDps=max(.010,raidDps) end
         damageBoss(s,dt*raidDps)
         if s.canFinish and s.bossHealth<=0 then s.defeated=true;phase(s,"Azhemoth defeated",t) end
@@ -672,15 +692,15 @@ local function hazards(self)
             s.bleed={stacks=min(7,(old and old.stacks or 0)+1),expires=t+16,tick=old and old.tick or t+2}
         end
     end
-    s.burnActive=false
+    s.burnActive=A.GoldPool(s,p)~=nil
+    if s.burnActive then
+        if not s.burnReached then s.coachSuccess={time=t,reason="Crumbled Azerite: buff gained"} end
+        s.burnReached=true
+    end
     for _,h in ipairs(s.crust) do
-        local rad=s.burnStart and h.radius*max(.04,1-(t-s.burnStart)/10) or h.radius
+        local rad=A.PoolRadius(s,h)
         if s.burnStart then
-            if contact(ax,ay,p.x,p.y,h.x,h.y,rad) then
-                if not s.burnReached then s.coachSuccess={time=t,reason="Crumbled Azerite: buff gained"} end
-                s.burnReached,s.burnActive=true,true
-                hurt(self,"Crumbled Azerite",3,"gold",2)
-            end
+            if contact(ax,ay,p.x,p.y,h.x,h.y,rad) then hurt(self,"Crumbled Azerite",3,"gold",2) end
         elseif t>=(h.playerGraceUntil or 0) then
             -- Only sweep the dangerous part of the frame if grace expired mid-step.
             local fraction=h.playerGraceUntil and h.playerGraceUntil>from and clamp((h.playerGraceUntil-from)/max(.000001,t-from)) or 0

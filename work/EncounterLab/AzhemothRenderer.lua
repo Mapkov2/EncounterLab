@@ -305,6 +305,9 @@ function R.New(renderer)
         ring:SetVertexColor(.35,.76,1,1);self.orbFootprints[i]=ring
     end
     self.orbBurst=marker(ground,"AzhemothBloom.tga")
+    self.burnGlow=marker(ground,"AzhemothBloom.tga")
+    self.burnGlow:SetBlendMode("ADD")
+    self.burnGlow:SetVertexColor(1,.77,.24)
     self.landingMarker=quad(ground,"ARTWORK","AzhemothMark.tga")
     self.landingMarker:SetVertexColor(1,.72,.26,1)
     self.crustBurst,self.coverBorders,self.descentWave={},{},{}
@@ -350,6 +353,7 @@ function R:Check(now)
     end
 end
 function R:Hide()
+    self.burnGlow:Hide()
     for _,s in ipairs(self.actors) do s.actor:Hide() end
     for _,s in ipairs(self.walls) do hidemesh(s.faces) end
     for _,v in ipairs(self.cliffs) do v.tex:Hide() end
@@ -465,12 +469,14 @@ function R:Draw(r,s)
         local h=(s.crust or {})[i]
         if h and s.burnStart then
             e.danger:Hide();e.danger.drawn=false
-            local scale=max(.04,1-(t-s.burnStart)/10)
-            floor(r,e.burn,h.x,h.y,h.radius*scale,.85)
+            floor(r,e.burn,h.x,h.y,A.PoolRadius(s,h),.85)
         elseif h then
             e.burn:Hide();e.burn.drawn=false;floor(r,e.danger,h.x,h.y,h.radius,.94)
         else e.danger:Hide();e.burn:Hide();e.danger.drawn=false;e.burn.drawn=false end
     end
+    if s.burnActive then
+        pin(r,self.burnGlow,p.x,p.y,1.35,4.2+.25*sin(t*6),.74)
+    else self.burnGlow:Hide() end
     for i,o in ipairs(self.orbs) do
         local h=(s.orbs or {})[i]
         local footprint,trail,halo=self.orbFootprints[i],self.orbTrails[i],self.orbHalos[i]
