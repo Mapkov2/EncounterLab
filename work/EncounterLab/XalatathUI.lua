@@ -59,7 +59,20 @@ local function coach(s)
   note={"Give the two marked players room. Do not take both impacts.","Gib den beiden markierten Spielern Platz. Lass dich nicht von beiden Einschlägen treffen.",note[3],note[4]}
  end
  local title=N[k] or k
- if k=="cloak" and s.orbitOwn then title=title..(s.orbitOwn.tone=="sun" and " / SUN" or " / STAR") end
+ if k=="cloak" then
+  if s.orbitOwn then
+   title=title..(s.orbitOwn.tone=="sun" and tr(" / SUN"," / SONNE") or tr(" / STAR"," / STERN"))
+   note={"Follow your line to the marked partner. Make the two orbs touch.",
+    "Folge der Linie zum markierten Partner. Bring eure beiden Kugeln zusammen.",
+    "Match like with like within 16 seconds. A Sun touching a Star causes Fusion Nova.",
+    "Gleiche Typen haben 16 Sekunden Zeit. Sonne und Stern zusammen lösen Fusion Nova aus."}
+  else
+   note={"Leave 8 yards between you and every other player. The green ring is a free spot.",
+    "Halte 8 Meter Abstand zu allen anderen. Der grüne Ring zeigt einen freien Platz.",
+    "Wait for the impact before pairing. Red circles are too close.",
+    "Erst nach dem Einschlag zum Partner. Rote Kreise sind zu nah."}
+  end
+ end
  local e=s.events[s.nextEvent]
  local nx=e and (tr("Next: ","Danach: ")..N[e.key]..(" / %.1fs"):format(math.max(0,e.at-s.time))) or ""
  if overlap then

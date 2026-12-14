@@ -81,7 +81,7 @@ function S.New(board)
  end
  self.family={G.actor(self,"Turalyon",{141146,5.1}),G.actor(self,"Arator",{147070,5.2}),G.actor(self,"Alleria",{129430,4.9})}
  self.player=G.actor(self,"Player",nil,true)
- for i=1,10 do self.raid[i]=G.actor(self,"Raid"..i,nil,true) end
+ for i=1,F.raidSize-1 do self.raid[i]=G.actor(self,"Raid"..i,nil,true) end
  for i=1,16 do self.adds[i]=G.actor(self,"Recollection"..i,{147708,4.8}) end
  return self
 end
@@ -259,8 +259,13 @@ function S:Draw(s,camera,paused)
    end
   else
    local c=marker[m.key] or C.warn
+   if m.key=="cloak" and m.target~=p then
+    c=(m.x-p.x)^2+(m.y-p.y)^2<=m.r^2 and C.warn or {.58,.66,.85,.40}
+   end
    ring(self,m.x,m.y,m.r,c,m.target==p and 4.5 or 2.8)
-   disc(self,m.x,m.y,m.r,{c[1],c[2],c[3],.57},"ArchaedasRune.tga")
+   if m.key~="cloak" or m.target==p or c==C.warn then
+    disc(self,m.x,m.y,m.r,{c[1],c[2],c[3],.57},"ArchaedasRune.tga")
+   end
    if m.key=="plummet" or m.key=="heaven" then beam(self,m,m,{c[1],c[2],c[3],.68},6,.11,11.1) end
   end
  end
@@ -268,16 +273,24 @@ function S:Draw(s,camera,paused)
   if not o.done then
    local q=F.OrbitXY(o,t)
    local c=o.tone=="sun" and C.gold or C.cyan
-   sparkle(self,q.x,q.y,1.82,5.5,c,"GemellusStar.tga")
+   sparkle(self,q.x,q.y,1.82,5.5,c,o.tone=="sun" and "AzhemothOrb.tga" or "GemellusStar.tga")
    beam(self,q,o.target,{c[1],c[2],c[3],.53},2.4,1.4)
    if o.target==p then ring(self,o.target.x,o.target.y,.090,c,3.0) end
   end
  end
- if s.orbitOwn then
+ local de=GetLocale and GetLocale()=="deDE"
+ if s.spread then
+  local spot=s.spread.spot
+  ring(self,spot.x,spot.y,.065,C.green,3)
+  words(self,4,spot.x,spot.y,3.8,de and "ABSTAND / 8 M" or "SPREAD / 8 YD",C.green)
+ elseif s.orbitOwn then
   local q=s.orbitOwn
   local c=q.tone=="sun" and C.gold or C.cyan
   ring(self,q.match.x,q.match.y,.12,c,3.2)
-  words(self,4,q.match.x,q.match.y,5.0,q.tone=="sun" and "MATCH SUN" or "MATCH STAR",c)
+  ring(self,q.goal.x,q.goal.y,.056,c,3.5)
+  beam(self,p,q.goal,{c[1],c[2],c[3],.82},2.4,.15)
+  local name=q.tone=="sun" and (de and "SONNE" or "MATCH SUN") or (de and "STERN" or "MATCH STAR")
+  words(self,4,q.match.x,q.match.y,5.0,("%s / %.1fs"):format(name,max(0,q.orbit.untilAt-t)),c)
  elseif self.labels[4] then self.labels[4]:Hide() end
  if s.dissent and s.dissent.marked then
   beam(self,p,s.dissent.rival,{1,.30,.61,.86},3.5,1.6)

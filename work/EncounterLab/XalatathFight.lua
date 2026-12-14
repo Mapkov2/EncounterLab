@@ -5,6 +5,11 @@ local dt=1/60
 local gateWindup,returnWindow=3,2
 local harbingerHandoff=108
 F.scale=35
+-- Training formation. Keep one open lane due south for the player, with
+-- eleven moving allies so every Sun and Star can have a partner.
+F.raidSize=12
+F.cloakRadius=8/F.scale
+local function spreadAngle(slot) return -pi/2+slot*2*pi/F.raidSize end
 F.names={dissent="Whispers of Dissension",betray="Betrayal",fear="Psychic Torment",
  barrage="Barrage",plummet="Plummet",swarm="Swarm",scar="Scar",promise="False Promises",cone="Entrap",
  blade="Blade of the Black Empire",gate="Horizon's Gates",memory="Dark Recollections",dilate="Spacetime Dilation",
@@ -92,7 +97,7 @@ local function enter(s,phase)
  s.phase,s.entered=phase,s.time
  s.adds,s.marks,s.zones,s.orbits,s.pulses={},{},{},{},{}
  s.fear,s.crescent,s.black,s.dissent,s.cast=nil,nil,nil,nil,nil
- s.barrage,s.orbitOwn,s.delivery,s.promise=nil,nil,nil,nil
+ s.barrage,s.orbitOwn,s.delivery,s.promise,s.spread=nil,nil,nil,nil,nil
  s.releaseAt=nil
  s.shredUntil,s.pulverized=0,0
  s.shield,s.silence,s.charge,s.energy,s.worldsoulMight=0,0,0,0,0
@@ -128,7 +133,7 @@ function F.New(seed,chapter)
   player=unit(.04,-.37,"ranged"),raid={},personal=0,defensiveReady=0,invuln=0,nextShot=0,
   shots=0,mistakes=0,recoveries=0,clearedFears=0,closedMemories=0,breaks=0,
   cleansed=0,evaporated=0,intercepts=0,clash=0,crest=0,emPower=0,pulverized=0}
- for i=1,10 do local q=point(i*2*pi/10,i<3 and .23 or .55);s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged") end
+ for i=1,F.raidSize-1 do local q=point(i*2*pi/(F.raidSize-1),i<3 and .23 or .55);s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged") end
  enter(s,phase)
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
 end
@@ -138,6 +143,7 @@ end
 local function makeOrbit(s,target,tone,base,slot)
  local o={key="cloak",target=target,tone=tone,base=base,slot=slot,start=s.time,untilAt=s.time+16}
  s.orbits[#s.orbits+1]=o
+ if target~=s.player then target.orbit=o end
  return o
 end
 function F.OrbitXY(o,t)
@@ -182,13 +188,18 @@ local function schedule(s,e)
   s.fear=add(s,"nightmare",q,{hp=58,max=58,ends=t+20})
   cast(s,k,20);hurt(s,14)
  elseif k=="cloak" then
-  for j=1,4 do
-   local q=s.raid[4+j]
-   local m=mark(s,k,q,{target=q,r=.15,ends=t+3.4,slot=j})
-   m.tone=(j<3 and "sun" or "star")
+  s.spread={ends=t+3.4,spot=point(spreadAngle(F.raidSize),.68)}
+  local sun=roll(s,i)
+  for j=1,F.raidSize do
+   local q=s.raid[j] or p
+   local pair=math.ceil(j/2)
+   local m=mark(s,k,q,{target=q,r=F.cloakRadius,ends=s.spread.ends,slot=j})
+   m.tone=((pair%2==0)==sun) and "sun" or "star"
+   m.spot=point(spreadAngle(j),.68)
+   m.meeting=point(spreadAngle(2*pair-.5),.59)
+   -- Align orbital phases within each pair so meeting is a viable solve.
+   m.base=pair*.86
   end
-  local tone=roll(s,i) and "sun" or "star"
-  mark(s,k,p,{target=p,r=.15,ends=t+3.4,slot=5,tone=tone})
  elseif k=="devour" then
   local q=cast(s,k,7)
   s.crescent={start=t,ends=q.ends,dir=a,spot=point(a,.79),r=.24}
@@ -201,7 +212,7 @@ end
 local function moveRaid(s)
  local t=s.time
  for i,a in ipairs(s.raid) do
-  local q=point(i*pi/5,i<=2 and .24 or .54)
+  local q=point(i*2*pi/#s.raid,i<=2 and .24 or .54)
   if s.dissent and s.dissent.rival==a then q=point(pi*.64,.72) end
   if s.phase==2 then
    local side=i%2==1 and s.gateIndex or 3-s.gateIndex
@@ -210,12 +221,16 @@ local function moveRaid(s)
     q=around(gate,i*pi*.62,.070+i%3*.037)
    else q=point(i*pi/6,.39+i%3*.07) end
   end
-  if s.black then q=around(s.black,i*pi/5,.59) end
-  if s.crescent then q=around(s.crescent.spot,i*pi/5,.078) end
+  if s.black then q=around(s.black,i*2*pi/#s.raid,.59) end
+  if s.crescent then q=around(s.crescent.spot,i*2*pi/#s.raid,.078) end
   for _,m in ipairs(s.marks) do
    if m.target==a and m.key=="plummet" then q=point(m.group==1 and pi*.68 or -pi*.16,.66) end
+   if m.target==a and m.key=="cloak" then q=m.spot end
   end
-  if s.orbitOwn and a==s.orbitOwn.match and s.orbitOwn.orbit then q=s.orbitOwn.goal end
+  if a.orbit and not a.orbit.done then
+   local o=a.orbit
+   q=(s.time<o.start+1.2 and o.spot or o.meeting) or q
+  end
   go(a,q,.31)
  end
 end
@@ -323,11 +338,11 @@ local function rounds(s)
     if here then hurt(s,37,k,k) end
    elseif k=="cloak" then
     if m.target~=p and here then hurt(s,19,k,"spread") end
-    local o=makeOrbit(s,m.target,m.tone,m.slot*.86,m.slot)
+    local o=makeOrbit(s,m.target,m.tone,m.base,m.slot)
+    o.spot,o.meeting=m.spot,m.meeting
     if m.target==p then
-     local matching=m.tone=="sun" and s.raid[5] or s.raid[7]
-     local goal=point(m.tone=="sun" and .45 or -.75,.48)
-     s.orbitOwn={orbit=o,match=matching,tone=m.tone,goal=goal}
+     s.spread=nil
+     s.orbitOwn={orbit=o,match=s.raid[F.raidSize-1],tone=m.tone,goal=m.meeting}
     end
    end
    if not keep then table.remove(s.marks,i) end

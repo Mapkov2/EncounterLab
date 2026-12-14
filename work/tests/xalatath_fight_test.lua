@@ -131,6 +131,38 @@ do
  assert(m.pulses==20,"Heavenfall emits 20 distance pulses")
  print("PASS Heavenfall impact, timed channel and live proximity pulses")
 end
+local function untilAt(f,at)
+ while f.state.time+1e-6<at and not f.state.result do f:Advance(.05,{}) end
+ assert(not f.state.result)
+end
+for _,seed in ipairs({1,2}) do
+ local f=F.New(seed,"empress");local s=f.state
+ untilAt(f,15.2)
+ assert(s.spread and #s.marks==12 and #s.raid==11)
+ for _,m in ipairs(s.marks) do assert(math.abs(m.r*F.scale-8)<1e-6) end
+ s.player.x,s.player.y=s.spread.spot.x,s.spread.spot.y
+ untilAt(f,15.55)
+ assert(not s.spread and s.orbitOwn and #s.orbits==12)
+ local mine=s.orbitOwn
+ assert(mine.match.orbit.tone==mine.tone and mine.orbit.untilAt-mine.orbit.start==16)
+ assert(not s.lastMistake or s.lastMistake.detail~="spread")
+ untilAt(f,18)
+ local live=0
+ for _,o in ipairs(s.orbits) do if not o.done then live=live+1 end end
+ assert(live==2 and mine==s.orbitOwn,"other five pairs should resolve independently")
+ s.player.x,s.player.y=mine.goal.x,mine.goal.y
+ untilAt(f,18.1)
+ assert(s.cleansed==1 and not s.orbitOwn and mine.match.orbit.done)
+end
+do
+ local f=F.New(41,"empress");local s=f.state
+ untilAt(f,15.35)
+ local a=s.raid[1]
+ s.player.x,s.player.y=a.x+.20,a.y
+ untilAt(f,15.5)
+ assert(s.lastMistake and s.lastMistake.detail=="spread","7 yards from a tank is unsafe")
+end
+print("PASS eight-yard spread, both Heroic orbit types and all six pairs")
 local modes={{"dissent",nil,"contact"},{"fear",nil,"nightmare"},{"cone",nil,"realCone"},
  {"gate","gates","missGate"},{"hammer","hammer","escape"},{"crescent","empress","noCrescent"},
  {"deliver","empress","empty"},{"maw","empress","horizon"},{"orbit","empress","expired"},{"mixed","empress","mixedOrbit"}}
