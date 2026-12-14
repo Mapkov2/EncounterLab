@@ -197,7 +197,7 @@ local function target(s,which,count,own)
 end
 local function sear(s,from)
  local own=(s.eventSeq+s.seed)%3~=0
- for i,a in ipairs(target(s,"sear",from and 2 or 3,own)) do
+ for i,a in ipairs(target(s,"sear",from and 2 or 4,own)) do
   local m=incoming(s,a,"sear",s.time+1.02,"sear")
   m.r=.114;m.ends=m.at+6;m.next=m.at
  end

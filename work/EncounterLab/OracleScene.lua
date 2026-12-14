@@ -196,7 +196,14 @@ function S:Draw(s,camera,paused)
  end end
  for _,m in ipairs(s.dangers) do
   local c=keys[m.key] or C.warn
-  if m.key=="waves" or m.key=="atone" then sector(self,m,m.width or .51,c)
+  if m.key=="mind" then
+   -- The bright double ring and vertical marker distinguish the raid stack from Riftshred.
+   ring(self,m.x,m.y,m.r,{.88,.97,1,.97},4.2)
+   ring(self,m.x,m.y,m.r*.79,{.66,.88,1,.82},2.4)
+   disc(self,m.x,m.y,m.r,{.65,.85,1,.54},"ArchaedasRune.tga")
+   beam(self,m,m,{.18,.56,1,.66},13,2.4,8.2)
+   beam(self,m,m,{.68,.95,1,.95},4.0,2.4,8.2)
+  elseif m.key=="waves" or m.key=="atone" then sector(self,m,m.width or .51,c)
   else
    ring(self,m.x,m.y,m.r,c,m.target==p and 4.0 or 2.3)
    disc(self,m.x,m.y,m.r,{c[1],c[2],c[3],.42},"ArchaedasRune.tga")

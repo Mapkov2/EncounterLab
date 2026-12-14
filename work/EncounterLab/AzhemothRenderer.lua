@@ -416,9 +416,9 @@ function R:Draw(r,s)
             end
             if old then
                 if cr.native then cr.native.actor:Hide() end
-                -- The newest wall protrusions are vivid gold. Previous rounds
-                -- keep the cyan training distinction and their occupied marker.
-                prism(r,cr.body,x,y,z,latest and 2.45 or 2.25,latest and 8.8 or 8.2,yaw,latest and gold or cyan,.38)
+                -- Landed protrusions keep their gold bodies between waves.
+                -- Cyan bloom and the occupied marker distinguish older rounds.
+                prism(r,cr.body,x,y,z,latest and 2.45 or 2.25,latest and 8.8 or 8.2,yaw,gold,latest and .38 or .29)
             elseif cr.native and pose(cr.native,x,y,z,yaw,0,speed) then hidemesh(cr.body)
             else prism(r,cr.body,x,y,z,2.16,7.3,yaw,gold,.42) end
             local warm=latest or not old
