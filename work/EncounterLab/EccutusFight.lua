@@ -114,13 +114,16 @@ local function setMatrixWarning(s)
  s.matrixCast.players[own]=s.player
  s.matrixDrops=design
 end
+function F.MatrixPosition(m,lane,i)
+ local p=i==3 and m.players[lane] or m.cells[lane][i]
+ return radial(p.x,p.y,.86)
+end
 local function finishMatrix(s)
  local m=s.matrixCast
  for lane,g in ipairs(m.cells) do
   for i,base in ipairs(g) do
    local p=m.players[lane]
-   local at=i==3 and p or base
-   local x,y=radial(at.x,at.y,.86)
+   local x,y=F.MatrixPosition(m,lane,i)
    s.matrixSerial=s.matrixSerial+1
    local o={x=x,y=y,alive=true,lane=lane,id=s.matrixSerial,spawn=s.time}
    s.matrices[#s.matrices+1]=o
@@ -352,7 +355,11 @@ local function fireWeapon(s)
    playerHit(s,8)
   else
    for i,l in ipairs(q.lines) do
-    if q.own~=i and dotSeg(s.player.x,s.player.y,l.a,l.b)<.044^2 then playerHit(s,22,q.kind,"cross") end
+    -- Once dispelled, the decoy fixes the charge in place. The former
+    -- target has to leave that line too, even if it cleared every matrix.
+    if (q.own~=i or q.decoy) and dotSeg(s.player.x,s.player.y,l.a,l.b)<.044^2 then
+     playerHit(s,22,q.kind,q.own==i and "decoy" or "cross")
+    end
    end
   end
   s.flash={lines=q.lines,ends=s.time+.34}

@@ -117,6 +117,32 @@ check("the German Lens stop teaches the same rules",spec.why("lens"):find("keine
  and spec.why("lens"):find("Matrizen",1,true))
 GetLocale=nil
 
+do
+ local f=F.New(2)
+ local s=f.state
+ untilTime(f,11)
+ local m=assert(s.matrixCast)
+ s.player.x,s.player.y=.91,0
+ local x,y=F.MatrixPosition(m,m.own,3)
+ local u,v=F.MatrixPosition(m,m.own,1)
+ check("player matrix follows the bearer up to the edge, static matrices stay put",
+  abs(x-.86)<1e-6 and y==0 and u==m.cells[m.own][1].x and v==m.cells[m.own][1].y)
+ untilTime(f,18.1)
+ check("the impact matches the live preview",abs(s.matrices[3*m.own].x-x)<1e-6)
+end
+local function dispelTrial(dodge)
+ local f=F.New(2)
+ local s=f.state;s.skipOwn[1]=0
+ untilTime(f,26.2)
+ local q=assert(s.weapon)
+ s.player.x,s.player.y=q.goal.x,q.goal.y
+ untilTime(f,30.7)
+ assert(q.decoy)
+ if dodge then s.player.x=s.player.x+.12 end
+ untilTime(f,31.8)
+ return s.lastMistake and s.lastMistake.detail=="decoy"
+end
+check("a dispel locks aim but does not immunize the stationary target",dispelTrial(false) and not dispelTrial(true))
 local arrow=F.New(41,"arrow")
 untilTime(arrow,F.phaseAt[2]+26.1)
 local aq=assert(arrow.state.weapon)

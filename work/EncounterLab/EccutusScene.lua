@@ -123,8 +123,10 @@ local function architecture(self)
  self.forgeFace:SetVertexColor(1,.69,.14,.80)
  G.projected(self,self.forgeFace,-5,24,11.8,-5,24,1.8,5,24,11.8,5,24,1.8)
 end
+local matrixEdge={.68,.90,1,.96}
+local matrixHit={.30,1,.83,1}
 local function lattice(self,o,t)
- local c=o.marked and color.cyan or color.purple
+ local c=o.marked and matrixHit or matrixEdge
  local x,y=o.x,o.y
  local r=.051
  local nodes={}
@@ -138,8 +140,9 @@ local function lattice(self,o,t)
   draw(nodes[j],nodes[j%6+1],2.2,c)
   draw(nodes[j],{x=x,y=y,z=j%2==0 and 3.25 or .80},1.6,c)
  end
- ring(self,x,y,.051,c,1.8)
- spark(self,x,y,2,4.0,{c[1],c[2],c[3],.53})
+ ring(self,x,y,.051,c,o.marked and 3.2 or 1.8)
+ spark(self,x,y,.25,3.8,{.13,.54,1,.74})
+ spark(self,x,y,2,4.0,o.marked and matrixHit or {.12,.54,1,.61})
 end
 function S:Draw(s,camera,paused)
  if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
@@ -185,10 +188,14 @@ function S:Draw(s,camera,paused)
  if marks then
   for i,arr in ipairs(marks.cells) do
    for j=1,3 do
-    local v=arr[j]
-    ring(self,v.x,v.y,.079,{.17,.74,1,.92},2.9)
-    facets(self,v.x,v.y,.076,.065,{.28,.65,.95,.50},"ArchaedasVoid.tga")
-    spark(self,v.x,v.y,.72+sin(s.time*6+j)*.10,2.5,{.40,.82,1,.85},"AzhemothBloom.tga")
+    local x,y=F.MatrixPosition(marks,i,j)
+    ring(self,x,y,.079,j==3 and color.cyan or color.blue,2.9)
+    facets(self,x,y,.076,.065,{.28,.65,.95,.50},"ArchaedasVoid.tga")
+    spark(self,x,y,.72+sin(s.time*6+j)*.10,2.5,{.40,.82,1,.85},"AzhemothBloom.tga")
+    if j==3 then
+     local progress=math.max(0,(marks.ends-s.time)/(marks.ends-marks.start))
+     ring(self,x,y,.079*progress,color.cyan,1.5)
+    end
    end
    local a=arr[3]
    if i==marks.own then
