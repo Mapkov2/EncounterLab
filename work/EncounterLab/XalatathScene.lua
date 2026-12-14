@@ -159,7 +159,9 @@ local function special(self,s)
    disc(self,q.x,q.y,.155,{c[1],c[2],c[3],.95},"ArchaedasVoid.tga")
    ring(self,q.x,q.y,.16,c,i==s.gateIndex and 4.9 or 2.4)
    sparkle(self,q.x,q.y,2.9,8.4,{c[1],c[2],c[3],.82},"AzhemothBloom.tga")
-   words(self,i,q.x,q.y,5.3,i==s.gateIndex and (opening and "YOUR GATE / OPENING" or "YOUR GATE") or "OTHER GROUP",c)
+   local de=GetLocale and GetLocale()=="deDE"
+   local name=de and (opening and "DEIN PORTAL / ÖFFNET" or "DEIN PORTAL") or (opening and "YOUR GATE / OPENING" or "YOUR GATE")
+   words(self,i,q.x,q.y,5.3,i==s.gateIndex and name or (de and "ANDERE GRUPPE" or "OTHER GROUP"),c)
   end
   label=true
  elseif s.phase==3 then
@@ -193,7 +195,7 @@ local function special(self,s)
   for _,edge in ipairs({lo,hi}) do
    beam(self,radial(origin,edge,arc.inner),radial(origin,edge,arc.outer),C.gold,4.2,.13)
   end
-  words(self,3,q.spot.x,q.spot.y,4.9,"SAFE CRESCENT",C.gold)
+  words(self,3,q.spot.x,q.spot.y,4.9,GetLocale and GetLocale()=="deDE" and "SICHERE SICHEL" or "SAFE CRESCENT",C.gold)
  elseif self.labels[3] then self.labels[3]:Hide() end
  if s.black then
   local q=s.black
@@ -349,8 +351,14 @@ function S:Draw(s,camera,paused)
    elseif n<#self.adds and (a.key~="memory" or p.subrealm and a.side==s.gateIndex) then
     n=n+1
     local o=self.adds[n];o.tag=self.drawTag
-    local name=a.key=="nightmare" and "TURN AND SHOOT" or a.key=="memory" and F.memories[a.idName] or nil
-    local c=a.key=="nightmare" and C.warn or C.violet
+    local name=a.key=="memory" and F.memories[a.idName] or nil
+    local c=C.violet
+    if a.key=="nightmare" then
+     local ready=F.FaceNightmare(s)
+     c=ready and C.green or C.warn
+     name=ready and (de and "F / SCHIESSEN" or "F / SHOOT") or (de and "UMDREHEN" or "TURN TO FACE")
+     beam(self,p,a,c,2.4,.15)
+    end
     G.figure(self,o,a.x*scale,a.y*scale,0,a.yaw,a.moving,c,name,a.id)
     ring(self,a.x,a.y,.057,c,3.0)
    end

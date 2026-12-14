@@ -9,6 +9,7 @@ F.scale=35
 -- eleven moving allies so every Sun and Star can have a partner.
 F.raidSize=12
 F.cloakRadius=8/F.scale
+F.burnGoal=10.5 -- drill threshold, not a journal number
 local function spreadAngle(slot) return -pi/2+slot*2*pi/F.raidSize end
 F.names={dissent="Whispers of Dissension",betray="Betrayal",fear="Psychic Torment",
  barrage="Barrage",plummet="Plummet",swarm="Swarm",scar="Scar",promise="False Promises",cone="Entrap",
@@ -99,13 +100,15 @@ local function enter(s,phase)
  s.fear,s.crescent,s.black,s.dissent,s.cast=nil,nil,nil,nil,nil
  s.barrage,s.orbitOwn,s.delivery,s.promise,s.spread=nil,nil,nil,nil,nil
  s.releaseAt=nil
- s.shredUntil,s.pulverized=0,0
+ s.shredUntil,s.shredTick,s.shredDot=0,nil,0
  s.shield,s.silence,s.charge,s.energy,s.worldsoulMight=0,0,0,0,0
- s.nextPulse=s.time+2
+ s.nextPulse=s.time+(phase==3 and 2 or 1)
  s.boss=unit(0,phase==1 and .18 or .09,"boss")
  s.player.subrealm=false
  s.player.goal=nil
- if phase==1 then plan(s,script)
+ if phase==1 then
+  plan(s,script)
+  s.fearIndex,s.energyStart=1,s.time
  elseif phase==2 then
   plan(s,{})
   s.gates={point(pi*.76,.62),point(-pi*.24,.62)}
@@ -132,7 +135,8 @@ function F.New(seed,chapter)
   history={},health=100,raidHP=100,bossHP=({100,69,69,44})[phase],
   player=unit(.04,-.37,"ranged"),raid={},personal=0,defensiveReady=0,invuln=0,nextShot=0,
   shots=0,mistakes=0,recoveries=0,clearedFears=0,closedMemories=0,breaks=0,
-  cleansed=0,evaporated=0,intercepts=0,clash=0,crest=0,emPower=0,pulverized=0}
+  cleansed=0,evaporated=0,intercepts=0,clash=0,crest=0,emPower=0,
+  pulverized=0,pulverizedStacks=0,pulverizedTicks=0,shredTicks=0,mawTicks=0}
  for i=1,F.raidSize-1 do local q=point(i*2*pi/(F.raidSize-1),i<3 and .23 or .55);s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged") end
  enter(s,phase)
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
@@ -182,6 +186,7 @@ local function schedule(s,e)
   local q=s.raid[i%2+1]
   mark(s,k,q,{target=q,r=k=="heaven" and .36 or .14,ends=t+(k=="heaven" and 5 or 3.1)})
  elseif k=="fear" then
+  s.energy,s.fearIndex=100,i+1
   local dir=angle(p,b)+pi*.58
   local q=around(p,dir,.27)
   if dist(q,center)>.80^2 then q=point(dir,.38) end
@@ -206,7 +211,7 @@ local function schedule(s,e)
   s.energy=100
  elseif k=="maw" then
   local q=cast(s,k,20)
-  s.black={x=b.x,y=b.y,r=.24,start=t,ends=q.ends,spawn=t+1,n=0}
+  s.black={x=b.x,y=b.y,r=.24,start=t,ends=q.ends,spawn=t+1,n=0,nextTick=t+1}
  end
 end
 local function moveRaid(s)
@@ -240,22 +245,30 @@ function F.Defensive(self)
   s.personal,s.defensiveReady=s.time+6,s.time+43;return true
  end
 end
+function F.FaceNightmare(s)
+ if not s.fear then return false end
+ local delta=diff(angle(s.fear,s.player),s.player.yaw)
+ return abs(delta)<=.74,delta
+end
+local function endFear(s)
+ s.fear.deadAt=s.time;s.fear=nil;s.cast=nil
+ s.energy,s.energyStart=0,s.time
+end
 function F:Damage()
  local s=self.state
  if s.result or s.nextShot>s.time or s.silence>s.time then return false end
  if s.phase==2 and (not s.player.subrealm or s.releaseAt) then return false end
+ if s.fear and not F.FaceNightmare(s) then return false end
  local haste=s.player.subrealm and (1+.10*s.dilation) or 1
  s.nextShot=s.time+.48/haste;s.shots=s.shots+1;s.shotAt=s.time
- local p=s.player
  if s.fear then
   local f=s.fear
-  if abs(diff(p.yaw,angle(f,p)))>.74 then return false end
   f.hp=max(0,f.hp-12);s.shotTarget=f
   if f.hp==0 then
-   f.deadAt=s.time;s.fear=nil;s.cast=nil;s.clearedFears=s.clearedFears+1
+   endFear(s);s.clearedFears=s.clearedFears+1
   end
  elseif s.phase==2 then
-  if not p.subrealm or s.memoryHP<=0 then return false end
+  if s.memoryHP<=0 then return false end
   s.memoryHP=max(0,s.memoryHP-2.45);s.shotTarget=s.adds[s.gateIndex==1 and 2 or 5]
  elseif s.phase==3 then
   s.burstDamage=s.burstDamage+.16;s.bossHP=max(18,s.bossHP-.16);s.shotTarget=s.boss
@@ -284,8 +297,25 @@ function F:Deliverance(x,y)
  if n==0 then record(s,"deliver","empty") end
  return true
 end
+-- The journal supplies intervals and amplification. Damage is scaled to
+-- trainer health. Allow the last tick, even across a phase transition.
+local function periodicDamage(s,t)
+ if s.pulverizedTick and t+1e-8>=s.pulverizedTick then
+  s.pulverizedTicks=s.pulverizedTicks+1
+  hurt(s,4.8*s.pulverizedStacks)
+  s.pulverizedTick=s.pulverizedTick+2
+ end
+ if s.pulverizedTick and t+1e-8>=s.pulverized then s.pulverizedTick=nil;s.pulverizedStacks=0 end
+ if s.shredTick and t+1e-8>=s.shredTick then
+  s.shredTicks=s.shredTicks+1
+  hurt(s,.75*s.shredDot)
+  s.shredTick=s.shredTick+.5
+ end
+ if s.shredTick and t+1e-8>=s.shredUntil then s.shredTick=nil;s.shredDot=0 end
+end
 local function rounds(s)
  local p,t,b=s.player,s.time,s.boss
+ periodicDamage(s,t)
  if s.dissent and t>=s.dissent.ends then s.dissent=nil end
  if s.dissent and s.dissent.marked and inside(p,s.dissent.rival,.116) and t>=(s.dissent.next or 0) then
   s.dissent.next=t+1.75;hurt(s,23,"betray","contact")
@@ -297,13 +327,13 @@ local function rounds(s)
   end
  end
  if s.promise then
-  if t>=s.promise.ends then s.promise=nil
-  elseif t>=s.promise.next then
+  if t+1e-8>=s.promise.next then
    s.promise.next=t+2;hurt(s,5);raid(s,4,"promise")
   end
+  if t+1e-8>=s.promise.ends then s.promise=nil end
  end
  if s.fear and t>=s.fear.ends then
-  s.fear.deadAt=t;s.fear=nil;s.cast=nil
+  endFear(s)
   hurt(s,140,"fear","nightmare");raid(s,30,"fear")
  end
  for i=#s.marks,1,-1 do
@@ -321,7 +351,9 @@ local function rounds(s)
    local here=inside(p,m,m.r)
    if k=="plummet" then
     if here then
-     if s.pulverized>t then hurt(s,61,k,"pulverized") else hurt(s,18) end
+     if s.pulverizedStacks>0 then hurt(s,18*6,k,"pulverized") else hurt(s,18) end
+     s.pulverizedStacks=s.pulverizedStacks+1
+     s.pulverizedTick=s.pulverizedTick or t+2
      s.pulverized=t+16
     end
     if m.target==p and inside(p,s.raid[8],.20) then hurt(s,24,k,"doubleDrop");raid(s,15,k) end
@@ -369,7 +401,12 @@ local function rounds(s)
  end
  if s.black then
   local q=s.black
-  if t>=q.ends then s.black=nil
+  if t+1e-8>=q.nextTick then
+   q.nextTick=q.nextTick+1;s.mawTicks=s.mawTicks+1
+   local might=1+.1*s.worldsoulMight
+   hurt(s,5*might);raid(s,2.5*might,"maw")
+  end
+  if t+1e-8>=q.ends then s.black=nil
   else
    if inside(p,q,q.r) and t>=(p.mawAt or 0) then
     p.mawAt=t+1.2;hurt(s,140,"maw","horizon")
@@ -392,12 +429,13 @@ local function rounds(s)
    end
   elseif not a.deadAt and a.key=="shred" then
    go(a,a.aim,.18)
-   if inside(a,p,.083) and not inside(p,a.aim,a.aim.r+.035) then
-    a.deadAt=t;s.intercepts=s.intercepts+1;s.shredDot=(s.shredUntil or 0)>t and (s.shredDot or 0)+1 or 1;s.shredUntil=t+5
-   elseif not a.own and dist(a,a.aim)<.45^2 then a.deadAt=t
+   if s.black~=a.aim then a.deadAt=t
    elseif inside(a,a.aim,a.aim.r) then
-    a.deadAt=t
-    if s.black==a.aim then s.black.r=min(.57,s.black.r+.035);s.shield=s.shield+1.9 end
+    a.deadAt=t;s.black.r=min(.57,s.black.r+.035);s.shield=s.shield+1.9
+   elseif inside(a,p,.083) and not inside(p,a.aim,a.aim.r) then
+    a.deadAt=t;s.intercepts=s.intercepts+1;s.shredDot=s.shredDot+1;s.shredUntil=t+5
+    s.shredTick=s.shredTick or t+.5
+   elseif not a.own and dist(a,a.aim)<.45^2 then a.deadAt=t
    end
   end
  end
@@ -489,6 +527,10 @@ local function step(self,c)
  moveRaid(s);rounds(s)
  local elapsed=t-s.entered
  if s.phase==1 then
+  local nextFear=script.fear[s.fearIndex]
+  if nextFear and not s.fear then
+   s.energy=max(0,min(100,100*(t-s.energyStart)/(s.entered+nextFear-s.energyStart)))
+  end
   s.bossHP=max(74,s.bossHP-(s.fear and .123 or .147)*dt)
   -- Don't erase a cast that is still in the air (last Plummet used to vanish).
   if elapsed>=harbingerHandoff and not s.fear and #s.marks==0 then enter(s,2);return end
@@ -519,7 +561,7 @@ local function step(self,c)
   s.bossHP=max(18,s.bossHP-.15*dt)
   s.burstDamage=s.burstDamage+.15*dt
   if t>=s.cast.ends then
-   if s.burstDamage<10.5 then lose(s,"escape");return end
+   if s.burstDamage<F.burnGoal then lose(s,"escape");return end
    s.breaks=s.breaks+1;s.bossHP=max(18,s.bossHP-s.burstDamage);enter(s,4);return
   end
  else
@@ -533,13 +575,12 @@ local function step(self,c)
   if s.bossHP<=0 and not s.result then s.result="won" end
   if elapsed>=207 then lose(s,"weeps") end
  end
- if t>=s.nextPulse then
-  s.nextPulse=t+2
-  local q=s.black and 10 or 0
+ if s.phase~=2 and t+1e-8>=s.nextPulse then
+  s.nextPulse=t+(s.phase==3 and 2 or 1)
   local w=s.phase==4 and max(0,(elapsed-110)/12) or 0
   local might=1+.10*s.worldsoulMight
-  hurt(s,(5+q+w)*might+(s.shredUntil and t<s.shredUntil and 2.5*s.shredDot or 0))
-  raid(s,(6+q*.5+w*1.4+(s.phase==3 and 3 or 0))*might,s.black and "maw" or "weeps")
+  hurt(s,(s.phase==3 and 5 or 2.5+.5*w)*might)
+  raid(s,(s.phase==3 and 9 or 3+w*.7)*might,s.phase==3 and "escape" or "weeps")
  end
  s.health=min(100,s.health+6.5*dt);s.raidHP=min(100,s.raidHP+4.9*dt)
 end

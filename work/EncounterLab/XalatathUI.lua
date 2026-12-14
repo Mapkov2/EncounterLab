@@ -17,7 +17,7 @@ local notes={
  promise={"Watch the projections and dodge the real Entrap cones.","Achte auf die Projektionen und weich den echten Entrap-Kegeln aus.","Pink is the trainer's danger cue, not a confirmed in-game tell.","Pink markiert hier die Gefahr. Das ist kein bestätigtes Signal für den echten Raid."},
  cone={"Dodge the pink cones. The blue one is a feint in this drill.","Weich den pinken Kegeln aus. Der blaue ist in der Übung eine Finte.","False Promises still pulses even if you dodge the real cones.","False Promises pulst weiter, auch wenn du allen echten Kegeln ausweichst."},
  blade={"Keep off the tank and keep shooting.","Halt Abstand zum Tank und mach weiter Schaden.","The tanks handle the Blade's damage and healing absorb.","Die Tanks übernehmen den Treffer und den Heilungsabsorb der Blade."},
- gate={"Walk through the bright Eye marked YOUR GATE.","Lauf durch das helle Eye mit der Markierung YOUR GATE.","Each group enters one Eye. Gate positions and assignments are reconstructed.","Jede Gruppe betritt ein Eye. Positionen und Zuteilungen sind für die Übung nachgebaut."},
+ gate={"Walk through the bright Eye marked YOUR GATE.","Lauf durch das helle Auge mit der Markierung DEIN PORTAL.","Each group enters one Eye. Gate positions and assignments are reconstructed.","Jede Gruppe betritt ein Eye. Positionen und Zuteilungen sind für die Übung nachgebaut."},
  memory={"Shoot the Dark Recollections. They share damage.","Mach Schaden auf die Dark Recollections. Sie teilen den Schaden.","Spacetime Dilation deals damage each second and stacks 10% haste. Use the faster shots to get out sooner.","Spacetime Dilation macht jede Sekunde Schaden und stapelt 10 % Tempo. Nutze die schnelleren Schüsse und komm zügig raus."},
  hammer={"Burn Xal'atath now. Keep shooting until the hammer lands.","Mach jetzt Schaden auf Xal’atath. Schieß weiter, bis der Hammer landet.","After 30 seconds, Twilight Execution repeats the damage dealt during this burn.","Nach 30 Sekunden verursacht Twilight Execution den Schaden aus diesem Burst noch einmal."},
  ascend={"Regroup. The final phase is beginning.","Sammle dich. Die Schlussphase beginnt.","Keep a clear route to the next Crescent of Light.","Halt den Weg zur nächsten Crescent of Light frei."},
@@ -59,6 +59,13 @@ local function coach(s)
   note={"Give the two marked players room. Do not take both impacts.","Gib den beiden markierten Spielern Platz. Lass dich nicht von beiden Einschlägen treffen.",note[3],note[4]}
  end
  local title=N[k] or k
+ if k=="fear" then
+  local ready,turn=F.FaceNightmare(s)
+  local toward=turn>0 and tr("Turn left","Nach links drehen") or tr("Turn right","Nach rechts drehen")
+  local action=ready and tr("On target. Shoot with F.","Im Ziel. Jetzt mit F schießen.") or
+   (toward..("  /  %d°"):format(math.floor(math.abs(turn)*180/math.pi+.5)))
+  note={action,action,note[3],note[4]}
+ end
  if k=="cloak" then
   if s.orbitOwn then
    title=title..(s.orbitOwn.tone=="sun" and tr(" / SUN"," / SONNE") or tr(" / STAR"," / STERN"))
@@ -105,14 +112,18 @@ EL.WorldcoreSoloSpecs.xalatath={
   return tr(q[1].." "..q[3],q[2].." "..q[4])
  end,
  phase=function(s) return phases[s.phase] end,
- healthName=function(s) return s.player.subrealm and "Dark Recollections" or "Xal'atath" end,
- healthValue=function(s) return s.player.subrealm and s.memoryHP or s.bossHP end,
+ healthName=function(s) return s.fear and tr("Nightmare","Albtraum") or s.player.subrealm and "Dark Recollections" or "Xal'atath" end,
+ healthValue=function(s) return s.fear and 100*s.fear.hp/s.fear.max or s.player.subrealm and s.memoryHP or s.bossHP end,
  badge=function(s)
   local info={}
+  if s.phase==1 and not s.fear and s.energy>=75 then info[#info+1]=("Torment %d%%"):format(math.floor(s.energy)) end
+  if s.pulverizedStacks>0 then info[#info+1]=("Pulverized x%d %.0fs"):format(s.pulverizedStacks,math.ceil(s.pulverized-s.time)) end
   if s.player.subrealm then info[#info+1]=("Dilation %d"):format(s.dilation) end
+  if s.phase==3 then info[#info+1]=tr("Burn goal ","Burstziel ")..math.floor(100*s.burstDamage/F.burnGoal).."%" end
   if s.worldsoulMight>0 then info[#info+1]=("Might %d"):format(s.worldsoulMight) end
   if s.phase==4 and not s.crescent and s.energy>=75 then info[#info+1]=("Devour %d%%"):format(math.floor(s.energy)) end
   if s.charge>0 then info[#info+1]=("%d Deliverance"):format(s.charge) end
+  if s.shredDot>0 then info[#info+1]=("Shreds x%d"):format(s.shredDot) end
   if s.shield>0 then info[#info+1]=("Shield %.1f%%"):format(s.shield) end
   return tr("Journal preview","Journal-Vorschau")..(#info>0 and (" / "..table.concat(info," / ")) or "")
  end,

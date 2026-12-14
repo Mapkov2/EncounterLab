@@ -163,6 +163,51 @@ do
  assert(s.lastMistake and s.lastMistake.detail=="spread","7 yards from a tank is unsafe")
 end
 print("PASS eight-yard spread, both Heroic orbit types and all six pairs")
+do
+ local f=F.New(41);local s=f.state
+ untilAt(f,44.9)
+ assert(s.energy>99 and not s.fear)
+ untilAt(f,45.1)
+ assert(s.energy==100 and s.fear)
+ local yaw=ang(s.fear,s.player)
+ s.player.yaw=yaw+pi
+ assert(not f:Damage() and s.shots==0)
+ s.player.yaw=yaw
+ for i=1,5 do assert(f:Damage());untilAt(f,s.time+.5) end
+ assert(not s.fear and s.energy<2 and s.clearedFears==1)
+end
+do
+ local f=F.New(7);local s=f.state
+ s.time=107;s.nextEvent=#s.events
+ untilAt(f,112.2)
+ assert(s.phase==2 and s.pulverizedStacks==1 and s.pulverizedTicks==0)
+ untilAt(f,128.2)
+ assert(s.pulverizedTicks==8 and s.pulverizedStacks==0)
+end
+do
+ local f=F.New(4,"empress");local s=f.state
+ untilAt(f,42.2)
+ local q=s.black
+ assert(q and s.mawTicks==0)
+ local function fragment(x,y)
+  s.adds[#s.adds+1]={key="shred",x=x,y=y,aim=q,own=true}
+ end
+ q.spawn=q.ends
+ fragment(s.player.x,s.player.y);fragment(s.player.x,s.player.y)
+ f:Advance(.1,{})
+ assert(s.shredDot==2 and s.shredTicks==0 and s.intercepts==2)
+ untilAt(f,42.8)
+ assert(s.shredTicks==1)
+ untilAt(f,47.3)
+ assert(s.shredTicks==10 and s.shredDot==0 and s.mawTicks==5)
+ local r=q.r
+ fragment(q.x+.001,q.y)
+ f:Advance(.1,{})
+ assert(q.r>r and s.shield>1.8)
+ untilAt(f,62.2)
+ assert(not s.black and s.mawTicks==20)
+end
+print("PASS Torment energy, facing, Pulverized through Gates, Maw and stacking Shred ticks")
 local modes={{"dissent",nil,"contact"},{"fear",nil,"nightmare"},{"cone",nil,"realCone"},
  {"gate","gates","missGate"},{"hammer","hammer","escape"},{"crescent","empress","noCrescent"},
  {"deliver","empress","empty"},{"maw","empress","horizon"},{"orbit","empress","expired"},{"mixed","empress","mixedOrbit"}}
