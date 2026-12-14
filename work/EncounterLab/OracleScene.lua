@@ -82,6 +82,22 @@ function S:Hide()
  self.frame:Hide();self.floorLayer:Hide();self.ground:Hide();self.overlay:Hide();self.active=false
 end
 local function radial(p,a,r) return {x=p.x+r*cos(a),y=p.y+r*sin(a)} end
+local function hammerLight(self,z)
+ -- Visible dome and descending rays are bounded to the existing hammer footprint.
+ -- The scene does not create a new gameplay effect.
+ local apex=z.r*scale*.72
+ for i=0,5 do
+  local a=i*pi/3
+  local edge=radial(z,a,z.r*.93)
+  local top=radial(z,a,z.r*.35)
+  local mid=radial(z,a,z.r*.73)
+  beam(self,edge,mid,{1,.68,.26,.52},2.1,.19,apex*.59)
+  beam(self,mid,top,{1,.84,.48,.66},2.5,apex*.59,apex*.92)
+  beam(self,top,z,{1,.90,.65,.76},2.3,apex*.92,apex)
+ end
+ beam(self,z,z,{.39,.66,1,.68},8.0,apex*.88,apex+6.6)
+ beam(self,z,z,{.88,.97,1,.96},2.8,apex*.88,apex+6.6)
+end
 local function sector(self,m,w,c)
  local a=m.dir
  local tail=.07
@@ -98,19 +114,19 @@ local function sector(self,m,w,c)
  beam(self,radial(m,a-w,tail),radial(m,a-w,m.r),c,3.8,.12)
  beam(self,radial(m,a+w,tail),radial(m,a+w,m.r),c,3.8,.12)
 end
-local keys={mind=C.cyan,atone=C.gold,waves=C.gold,hammer=C.warn,discharge=C.violet,leap=C.warn}
+local keys={mind=C.cyan,atone=C.gold,waves=C.gold,hammer=C.gold,discharge=C.violet,leap=C.warn}
 local phaseLabels={"THE ORACLE","HIGH EXARCH TURALYON","ARATOR","THE ORACLE"}
 local function floor(self,s)
  local vision=s.phase==2 or s.phase==3
  for _,o in ipairs(self.tiles) do
-  for _,p in ipairs({o.tex,o.split[1],o.split[2]}) do p:SetVertexColor(vision and 1 or .84,vision and .96 or .91,1,1) end
+  for _,p in ipairs({o.tex,o.split[1],o.split[2]}) do p:SetVertexColor(vision and 1 or .95,vision and .96 or .92,1,1) end
   G.groundPatch(self,o,o.x,o.y,o.x+scale/4,o.y+scale/4,.01)
  end
  for i,q in ipairs(self.bands) do
   local a,b=(i-1)*pi/18,i*pi/18
   q.lip:SetColorTexture(.16,.25,.33,1)
   q.edge:SetVertexColor(.32,.43,.63,1)
-  q.accent:SetColorTexture(.29,.50,.65,1)
+  q.accent:SetColorTexture(.60,.37,.31,1)
   G.band(self,q.lip,a,b,scale*.943,.035,scale*.977,.045)
   G.band(self,q.edge,a,b,scale*.971,.04,scale*.987,-2.62)
   G.band(self,q.accent,a,b,scale*.953,.068,scale*.960,.038)
@@ -144,7 +160,8 @@ function S:Draw(s,camera,paused)
  for _,z in ipairs(s.zones) do
   if z.key=="hammer" then
    disc(self,z.x,z.y,z.r,{1,1,1,.98},"OracleHammer.tga")
-   ring(self,z.x,z.y,z.r,{1,.74,.34,.62},1.8)
+   ring(self,z.x,z.y,z.r,{1,.72,.28,.84},2.3)
+   hammerLight(self,z)
    local a=s.time*2.7
    for i=0,2 do
     local h=radial(z,a+i*2*pi/3,z.r*.58)
@@ -160,22 +177,17 @@ function S:Draw(s,camera,paused)
   if r.mass>0 then
    local c=r.hole and C.violet or {1,1,1,r.active>s.time and .60 or .97}
    disc(self,r.x,r.y,r.r,c,r.hole and "ArchaedasVoid.tga" or "OracleRift.tga")
-   local h=.8+r.mass*(r.hole and 4.4 or 13.6)
    if r.hole then
-    beam(self,r,r,{.38,.40,1,.30},9,.24,h)
-   else
-    local mid={x=r.x+.037*sin(s.time*9+r.x*7),y=r.y+.026*cos(s.time*11+r.y*9)}
-    beam(self,r,r,{.08,.31,1,.48},16,.23,h)
-    beam(self,r,mid,{.22,.61,1,.91},7,.16,h*.51)
-    beam(self,mid,r,{.22,.61,1,.86},6,h*.51,h)
-    beam(self,r,mid,{.67,.89,1,.99},2.8,.16,h*.51)
-    beam(self,mid,r,{.67,.89,1,.94},2.4,h*.51,h)
+    local h=.8+r.mass*4.4
+    beam(self,r,r,{.38,.40,1,.42},9,.24,h)
+    sparkle(self,r.x,r.y,.24,2.0+r.mass*4.4,{.31,.45,1,.63},"AzhemothBloom.tga")
+   elseif r.own then
+    -- Do not turn the square opening into a circular pool with an assignment ring.
+    rlabel=r
    end
-   sparkle(self,r.x,r.y,.24,2.0+r.mass*4.4,{.31,.45,1,.63},"AzhemothBloom.tga")
-   if r.own and not r.hole then rlabel=r;ring(self,r.x,r.y,r.r*1.14,C.cyan,1.8) end
   end
  end
- if rlabel then words(self,1,rlabel.x,rlabel.y,5.2,("YOUR RIFT / %d%%"):format(math.ceil(rlabel.mass*100)),C.cyan)
+ if rlabel then words(self,1,rlabel.x,rlabel.y,2.3,("YOUR RIFT / %d%%"):format(math.ceil(rlabel.mass*100)),C.cyan)
  elseif self.labels[1] then self.labels[1]:Hide() end
  for _,l in ipairs(s.threads) do if s.time<l.ends then
   local active=s.time>=l.active

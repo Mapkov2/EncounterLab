@@ -219,7 +219,8 @@ local function startForge(s)
   f.lanes[i]={a=point(x,-.92),b=point(x*.18,.75),i=i}
  end
  f.own=s.phase==1 and (s.seed%2==0 and 1 or 4) or (s.seed%2==0 and 4 or 1)
- f.swapAt=s.time+BEAM_OPEN_DELAY+(F.beamSwapStacks-1)+.25;f.helper=s.raid[7];f.cover=f.lanes[f.own];f.enabled=s.phase<3
+ f.swapAt=s.time+BEAM_OPEN_DELAY+(F.beamSwapStacks-1)+.25
+ f.helper,f.cover,f.enabled,f.ownSoaks=s.raid[7],f.lanes[f.own],true,0
  s.forge=f
 end
 local function destroy(s,o,kind)
@@ -426,6 +427,7 @@ local function stepBeams(s)
    f.soaked=f.soaked+1
    if p==s.player then
     s.playerBeam=s.playerBeam+1
+    if l.i==f.own and s.time<=f.swapAt then f.ownSoaks=f.ownSoaks+1 end
     playerHit(s,2+p.stacks*.52,p.stacks>=13 and "beam" or nil,"stacks")
    end
   else
@@ -435,7 +437,7 @@ local function stepBeams(s)
  end
  if s.time>=f.swapAt+1 and not f.warned then
   f.warned=true
-  if s.playerBeam==(f.baseline or 0) then playerHit(s,0,"forge","missed") end
+  if f.ownSoaks==0 then playerHit(s,0,"forge","missed") end
  end
  if f.charge>=37 then wipe(s,"forge") end
 end
@@ -463,7 +465,7 @@ local function process(s,e)
  elseif k=="wall" then wall(s,false)
  elseif k=="lens" then wall(s,true)
  elseif k=="forge" then
-  startForge(s);s.forge.baseline=s.playerBeam
+  startForge(s)
  elseif k=="finish" then wipe(s,"finish") end
 end
 function F.New(seed,checkpoint)
@@ -479,7 +481,8 @@ function F.New(seed,checkpoint)
  end
  for i=1,3 do s.skipOwn[i]=rnd(s,3)%3 end
  local p=checkpoint=="arrow" and 2 or checkpoint=="staff" and 3 or 1
- if p>1 then s.time=F.phaseAt[p];s.bossHP=p==2 and 66 or 33;s.skipOwn[p]=0
+ if checkpoint=="lastForge" then p=3;s.time,s.bossHP=F.forgeAt[3]-.5,8
+ elseif p>1 then s.time=F.phaseAt[p];s.bossHP=p==2 and 66 or 33;s.skipOwn[p]=0
  elseif checkpoint=="forge" then s.time=F.forgeAt[1]-.5;s.bossHP=73 end
  s.nextPulse=s.time+1;phase(s,p,true)
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)

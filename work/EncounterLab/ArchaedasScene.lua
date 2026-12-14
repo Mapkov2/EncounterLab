@@ -101,6 +101,14 @@ local function wave(self,l,x,y,z,u,v,w,width,r,g,b,a)
     l:SetThickness(width);l:SetColorTexture(r,g,b,a)
     self:DrawWorldLine(l,x,y,z,u,v,w)
 end
+local function linePool(f,n)
+    local p={}
+    for i=1,n do p[i]=line(f) end
+    return p
+end
+local function hideLines(p)
+    for _,l in ipairs(p) do l:Hide() end
+end
 local function ringPool(f)
     local p={sides=32,lines={}}
     for j=1,32 do p.lines[j]=line(f) end
@@ -395,10 +403,13 @@ function S.New(board)
             inner=metal(floor,"brass"),step=metal(floor,"rib"),top=metal(floor,"tread")}
     end
     self.border=ringPool(self.floorLayer)
+    self.eclipseShade={}
     for i=1,16 do
+        local u,v=(i-1)/16,i/16
+        self.eclipseShade[i]=quad(self.overlay,"ArchaedasCurtain.tga")
+        self.eclipseShade[i]:SetTexCoord(u,v,0,1)
         self.veils[i]=quad(self.overlay,"ArchaedasCurtain.tga","ADD")
-        self.veils[i]:SetTexCoord((i-1)/16,i/16,0,1)
-        self.veils[i]:SetVertexColor(.22,.62,1,.60)
+        self.veils[i]:SetTexCoord(u,v,0,1)
     end
     for i=1,27 do self.wisps[i]=line(self.overlay) end
     for i=1,3 do self.ripples[i]=line(self.overlay) end
@@ -421,7 +432,11 @@ function S.New(board)
     self.purgingRays={}
     for i=1,10 do self.purgingRays[i]={halo=line(self.overlay),core=line(self.overlay)} end
     self.impacts={}
-    for i=1,16 do self.impacts[i]={burst=quad(self.overlay,"AzhemothBurst.tga","ADD"),ring=ringPool(self.overlay),column=line(self.overlay)} end
+    for i=1,16 do
+        self.impacts[i]={burst=quad(self.overlay,"AzhemothBurst.tga","ADD"),ring=ringPool(self.overlay),
+            column=line(self.overlay),columnHalo=line(self.overlay),branches=linePool(self.overlay,3),
+            shadow=quad(self.overlay,"ArchaedasRune.tga"),mist=quad(self.overlay,"AzhemothBloom.tga","ADD")}
+    end
     self.hololith=blockPool(self.overlay,7)
     self.bossAura=quad(self.overlay,"AzhemothBloom.tga","ADD")
     self.boss=actor(self,"Boss","boss")
@@ -431,7 +446,7 @@ function S.New(board)
     self.puzzleNodes,self.puzzleBeams={},{}
     for i=1,10 do self.puzzleNodes[i]=actor(self,"Puzzle"..i,nil,true) end
     for i=1,16 do
-        self.puzzleBeams[i]={aura=line(self.overlay),core=line(self.overlay),ground=line(self.overlay),energy=line(self.overlay)}
+        self.puzzleBeams[i]={aura=line(self.overlay),core=line(self.overlay),energy=line(self.overlay),branches=linePool(self.overlay,4)}
     end
     for i=1,9 do self.raid[i]=actor(self,"Raid"..i,nil,true) end
     for kind in pairs(dims) do if kind~="boss" then
@@ -439,6 +454,10 @@ function S.New(board)
         for i=1,kind=="custodian" and 12 or kind=="guardian" and 12 or kind=="warder" and 3 or 6 do
             local model=actor(self,kind..i,kind)
             if kind=="apparatus" or kind=="custodian" then model.energy=quad(self.overlay,"AzhemothBloom.tga","ADD") end
+            if kind=="custodian" then
+                model.footprint=quad(self.overlay,"ArchaedasRune.tga")
+                model.facets=linePool(self.overlay,6)
+            end
             if kind=="warder" then
                 model.resBG=quad(self.overlay);model.resFill=quad(self.overlay)
                 model.plating=line(self.overlay)
@@ -449,7 +468,8 @@ function S.New(board)
         end
     end end
     for i=1,14 do
-        self.stars[i]={orb=quad(self.overlay,"ArchaedasVoid.tga"),glow=quad(self.overlay,"AzhemothBloom.tga","ADD")}
+        self.stars[i]={orb=quad(self.overlay,"ArchaedasVoid.tga"),glow=quad(self.overlay,"AzhemothBloom.tga","ADD"),
+            pool=quad(self.overlay,"ArchaedasRune.tga"),corona=linePool(self.overlay,8)}
     end
     for i=1,8 do
         self.masses[i]={orb=quad(self.overlay,"ArchaedasVoid.tga"),glow=quad(self.overlay,"AzhemothBloom.tga","ADD"),
@@ -467,6 +487,8 @@ function S.New(board)
             top=metal(self.overlay,"petrol"),well=metal(self.overlay,"rib")}
     end
     self.console=quad(self.overlay,"AzhemothBloom.tga","ADD")
+    self.consoleRay,self.consoleRayCore=line(self.overlay),line(self.overlay)
+    self.consoleVapor=quad(self.overlay,"AzhemothBloom.tga","ADD")
     self.consoleLens=quad(self.overlay,"ArchaedasVoid.tga")
     self.consoleRim=ringPool(self.overlay)
     self.consoleName=self.overlay:CreateFontString(nil,"OVERLAY")
@@ -531,6 +553,7 @@ end
 local function eclipse(self,edge,t)
     if edge<=-SIZE then
         for _,l in ipairs(self.veils) do l:Hide() end
+        for _,l in ipairs(self.eclipseShade) do l:Hide() end
         for _,l in ipairs(self.wisps) do l:Hide() end
         for _,l in ipairs(self.ripples) do l:Hide() end
         return
@@ -539,19 +562,24 @@ local function eclipse(self,edge,t)
         local y=-SIZE+(i-1)*SIZE*2/#self.veils
         local u=y+SIZE*2/#self.veils
         local a=(i-1)*.92
-        local h=3.0+.61*sin(a+t*3.1)+.46*cos(a*.73-t*4.6)
-        local nextH=3.0+.61*sin(a+.92+t*3.1)+.46*cos((a+.92)*.73-t*4.6)
+        local h=4.0+1.00*sin(a+t*3.1)+.70*cos(a*.73-t*4.6)
+        local nextH=4.0+1.00*sin(a+.92+t*3.1)+.70*cos((a+.92)*.73-t*4.6)
         local x=edge+.60*sin(a-t*2.7)
         local nextX=edge+.60*sin(a+.92-t*2.7)
-        veil:SetVertexColor(.41+.11*sin(a+t),.71+.12*cos(a*.89+t),1,.91+.08*sin(a+t*3))
-        projected(self,veil,x,y,h,edge,y,.04,nextX,u,nextH,edge,u,.04)
+        -- Back the uneven emissive seam with translucent navy, not a second
+        -- bright grid. Its lower edge stays at the true Eclipse boundary.
+        local shade=self.eclipseShade[i]
+        shade:SetVertexColor(.095,.19,.44,.74)
+        projected(self,shade,x-.18,y,h*1.14,edge,y,.04,nextX-.18,u,nextH*1.14,edge,u,.04)
+        veil:SetVertexColor(.26+.09*sin(a+t),.64+.13*cos(a*.89+t),1,.74+.11*sin(a+t*3))
+        projected(self,veil,x,y,h,edge,y,.05,nextX,u,nextH,edge,u,.05)
     end
     for i,l in ipairs(self.wisps) do
         local y=-SIZE+(i-.5)*SIZE*2/#self.wisps
         local flicker=(.5+.5*sin(i*1.88+t*3.1))^3
-        local h=.45+3.45*flicker
+        local h=.55+6.05*flicker
         local x=edge+.30*sin(i*.87+t*6)
-        wave(self,l,x,y,.12,x+.52*sin(i-t),y+.48*sin(i*.51+t*2),h,1.3+.6*cos(i+t),.17,.72,1,.12+.31*flicker)
+        wave(self,l,x,y,.15,x+.72*sin(i-t),y+.61*sin(i*.51+t*2),h,1.1+2.8*flicker,.19,.76,1,.10+.48*flicker)
     end
     for i,l in ipairs(self.ripples) do
         wave(self,l,edge+.12*(i-1),-SIZE,.095+i*.07,edge+.12*(i-1),SIZE,.095+i*.07,
@@ -699,7 +727,7 @@ local function hazardLane(self,o,l,t)
     hideStripe(o.chargeFloor);hideStripe(o.chargeWake)
     local star=l.kind=="star" or l.kind=="cosmos" or l.kind=="constellation"
     local r,g,q
-    if star then r,g,q=.68,.33,1
+    if star then r,g,q=.22,.59,1
     elseif l.kind=="bulwark" then r,g,q=1,.64,.20
     elseif l.kind=="extermination" then r,g,q=1,.28,.13
     else r,g,q=.48,.77,1 end
@@ -710,8 +738,9 @@ local function hazardLane(self,o,l,t)
     -- Edges match the whole collision strip; moving energy is decorative.
     wave(self,o.left,x+a,y+b,.10,u+a,v+b,.10,2.1,r,g,q,.50+.42*urgent)
     wave(self,o.right,x-a,y-b,.10,u-a,v-b,.10,2.1,r,g,q,.50+.42*urgent)
-    wave(self,o.outer,x,y,h,u,v,h,active and 10 or 3,r,g,q,active and .58 or .25+.16*urgent)
-    wave(self,o.center,x,y,h+.08,u,v,h+.08,active and 3 or 1.45,.53+.43*r,.47+.51*g,.54+.46*q,active and 1 or .57)
+    wave(self,o.outer,x,y,h,u,v,h,active and (star and 5.3 or 10) or 3,r,g,q,active and .58 or .25+.16*urgent)
+    wave(self,o.center,x,y,h+.08,u,v,h+.08,active and (star and 1.8 or 3) or 1.45,
+        star and .71 or .53+.43*r,star and .94 or .47+.51*g,.54+.46*q,active and 1 or .57)
     for i,spark in ipairs(o.sparks) do
         if active then
             local f=((t-(l.start or t))*1.07+i/3)%1
@@ -723,18 +752,29 @@ local function hazardLane(self,o,l,t)
     end
 end
 local function puzzleLine(self,o,e,a,b,az,bz,t,own,alpha)
-    if not e or not a or not b then o.aura:Hide();o.core:Hide();o.ground:Hide();o.energy:Hide();return end
+    if not e or not a or not b then
+        o.aura:Hide();o.core:Hide();o.energy:Hide();hideLines(o.branches);return
+    end
     local x,y,u,v=a.x*SIZE,a.y*SIZE,b.x*SIZE,b.y*SIZE
-    local z,w=1.62+(az or 0),1.62+(bz or 0)
+    local z,w=1.79+(az or 0),1.79+(bz or 0)
+    local dx,dy,dz=u-x,v-y,w-z
+    local len=max(.01,sqrt(dx*dx+dy*dy))
     alpha=alpha or 1
-    local r,g,q=e.crossed and 1 or .25,e.crossed and .20 or .78,e.crossed and .57 or 1
-    wave(self,o.aura,x,y,z,u,v,w,own and 11 or 8,r,g,q,(own and .54 or .39)*alpha)
-    wave(self,o.core,x,y,z,u,v,w,own and 3.7 or 2.4,.48+.52*r,.40+.60*g,q,(own and 1 or .9)*alpha)
-    wave(self,o.ground,x,y,.08,u,v,.08,own and 2.5 or 1.6,r,g,q,(own and .53 or .30)*alpha)
+    local r,g,q=e.crossed and 1 or .25,e.crossed and .28 or .78,e.crossed and .55 or 1
+    wave(self,o.aura,x,y,z,u,v,w,own and 8.5 or 5.7,r,g,q,(own and .58 or .43)*alpha)
+    wave(self,o.core,x,y,z,u,v,w,own and 2.4 or 1.65,e.crossed and 1 or .75,e.crossed and .84 or .95,.99,
+        (own and .98 or .87)*alpha)
     local f=(1.9*t+e.a*.21+e.b*.07)%1
-    local f2=min(1,f+.17)
-    wave(self,o.energy,x+(u-x)*f,y+(v-y)*f,z+(w-z)*f,
-        x+(u-x)*f2,y+(v-y)*f2,z+(w-z)*f2,own and 3.3 or 2.2,1,.72+.28*g,1,.91*alpha)
+    local f2=min(1,f+.09)
+    wave(self,o.energy,x+dx*f,y+dy*f,z+dz*f,x+dx*f2,y+dy*f2,z+dz*f2,own and 2.65 or 1.8,1,.95,1,.89*alpha)
+    if len<.15 then hideLines(o.branches);return end
+    for i,l in ipairs(o.branches) do
+        local d=(f+i*.21)%1
+        local e2=min(1,d+min(.048,.83/len))
+        local spread=(i%2==0 and 1 or -1)*(.08+.27*(.5+.5*sin(t*12+i*2.7)))
+        wave(self,l,x+dx*d,y+dy*d,z+dz*d,
+            x+dx*e2-dy/len*spread,y+dy*e2+dx/len*spread,z+dz*e2+.13,1.1,r,.42+.45*g,1,.62*alpha)
+    end
 end
 local function markColor(g,key)
     if key=="apparatusBreak" or key=="warderSlam" then return g.lightning
@@ -759,11 +799,31 @@ local function updateImpacts(self,s,puzzle,t)
             o.burst:SetVertexColor(r,g,b,1)
             pin(self,o.burst,x,y,.45,max(1.0,a.radius*SIZE*(.95+age*2.2)),.67*f)
             ring(self,o.ring,x,y,a.radius*SIZE*(.86+.15*(age/.64)),1.6+3*f,{r,g,b,.85*f})
-            if a.kind=="lightning" or a.kind=="upload" then
-                wave(self,o.column,x,y,.45,x,y,9+4*f,2.2+4*f,.59+.41*r,.66+.34*g,1,.93*f)
-            else o.column:Hide() end
+            if a.kind=="lightning" or a.kind=="upload" or a.kind=="forging" or a.kind=="mass" then
+                local forging=a.kind=="forging"
+                local h=(forging and 14 or 9.5)+3.6*f
+                local lean=.28*sin(t*13+i*2.4)
+                local opening=forging and 16 or 11
+                o.shadow:SetVertexColor(.08,.15,.41,.82*f)
+                local rad=a.radius*SIZE
+                floor(self,o.shadow,x-rad,y-rad,x+rad,y+rad,.092)
+                o.mist:SetVertexColor(.26,.64,1,1)
+                pin(self,o.mist,x,y,.55,rad*(1.9+age*2.1),.68*f)
+                wave(self,o.columnHalo,x,y,.15,x+lean,y-.24,h,opening*f+2,.16,.51,1,.64*f)
+                wave(self,o.column,x,y,.24,x+lean,y-.24,h,opening*.31*f+1,.74,.96,1,.98*f)
+                for j,l in ipairs(o.branches) do
+                    local angle=j*2*pi/3+i*.93
+                    local offset=(.62+.42*sin(t*17+j))*f
+                    wave(self,l,x+cos(angle)*offset,y+sin(angle)*offset,.5+(j%2)*.44,
+                        x+lean*.52+cos(angle)*offset*.39,y+sin(angle)*offset*.42,h*(.46+j*.14),
+                        1.3+2.1*f,.29,.78,1,.76*f)
+                end
+            else
+                o.column:Hide();o.columnHalo:Hide();o.shadow:Hide();o.mist:Hide();hideLines(o.branches)
+            end
         else
-            o.burst:Hide();hideRing(o.ring);o.column:Hide()
+            o.burst:Hide();hideRing(o.ring);o.column:Hide();o.columnHalo:Hide()
+            o.shadow:Hide();o.mist:Hide();hideLines(o.branches)
         end
     end
 end
@@ -851,6 +911,9 @@ function S:Draw(s,camera,slot,paused,kickCast)
             figure(self,o,h.x*SIZE,h.y*SIZE,0,h.moving and h.yaw or yaw,h.moving,h.role=="tank" and self.statics.tank or self.statics.raid,h.coop and "MATE" or nil,h)
         else hideActor(o) end
     end
+    for _,model in ipairs(self.units.custodian) do
+        model.footprint:Hide();hideLines(model.facets)
+    end
     self.actorKeys={}
     if not puzzle then
         for _,a in ipairs(s.adds or {}) do if isAddVisible(a) then self.actorKeys[a]=true end end
@@ -913,6 +976,20 @@ function S:Draw(s,camera,slot,paused,kickCast)
                                 pin(self,model.resPulse,x,y,down and 5-6*age or 1+7*age,4.6,.68*(1-age/.55))
                             end
                         end
+                        if model.facets then
+                            local rad=.105*SIZE
+                            model.footprint:SetVertexColor(.12,.23,.55,.72)
+                            floor(self,model.footprint,x-rad,y-rad,x+rad,y+rad,.088)
+                            local hz=z+2.05+.28*sin(t*4+(a.born or 0))
+                            for j,l in ipairs(model.facets) do
+                                local angle=t*.84+j*pi/3+(a.born or 0)*.24
+                                local k=j%2==0 and .48 or 1.04
+                                local kk=j%2==0 and 1.04 or .48
+                                local n=angle+pi/3
+                                wave(self,l,x+k*cos(angle),y+k*sin(angle),hz+.18*k,
+                                    x+kk*cos(n),y+kk*sin(n),hz+.18*kk,1.6,.39,.86,1,.84)
+                            end
+                        end
                         if model.energy then
                             local blue=a.kind=="custodian" or a.shield
                             model.energy:SetVertexColor(blue and .27 or .49,blue and .69 or .40,1,1)
@@ -971,6 +1048,11 @@ function S:Draw(s,camera,slot,paused,kickCast)
         pin(self,self.console,x,y,2.06,5.9,.70+.10*sin(t*4))
         self.consoleLens:SetVertexColor(.65,.65,1,1)
         pin(self,self.consoleLens,x,y,2.04,2.35,.90)
+        local ascent=4.8+.28*sin(t*4.3)
+        wave(self,self.consoleRay,x,y,1.95,x,y,ascent+1.7,18,.48,.19,1,rebuilding and .48 or .60)
+        wave(self,self.consoleRayCore,x,y,2.06,x,y,ascent,4,.43,.83,1,.86)
+        self.consoleVapor:SetVertexColor(.57,.34,1,1)
+        pin(self,self.consoleVapor,x,y,3.8,4.2,.37+.09*sin(t*5))
         ring(self,self.consoleRim,x,y,3.58,2.15,{.51,.76,1,.53})
         local arrival=c.lastArrival and t-c.lastArrival
         if arrival and arrival<.70 then
@@ -1003,6 +1085,7 @@ function S:Draw(s,camera,slot,paused,kickCast)
     else
         for _,k in ipairs(self.mainframe) do for _,f in pairs(k) do f:Hide() end end
         self.console:Hide();self.consoleLens:Hide();self.consoleSpark:Hide();hideRing(self.consoleRim)
+        self.consoleRay:Hide();self.consoleRayCore:Hide();self.consoleVapor:Hide()
         self.consoleName:Hide();self.consoleBar:Hide();self.consoleBarFill:Hide();self.consoleLabel:Hide()
     end
     hideRing(self.discharge)
@@ -1027,9 +1110,21 @@ function S:Draw(s,camera,slot,paused,kickCast)
         local a=not puzzle and (s.stars or {})[i]
         if a then
             local x,y=a.x*SIZE,a.y*SIZE
-            o.glow:SetVertexColor(.60,.24,1,1);pin(self,o.glow,x,y,1.5,7.2,.48+.1*sin(t*5+i))
-            o.orb:SetVertexColor(.68,.45,1,1);pin(self,o.orb,x,y,1.4,4.3,1)
-        else o.orb:Hide();o.glow:Hide() end
+            local rad=2.15
+            o.pool:SetVertexColor(.47,.13,.69,.76)
+            floor(self,o.pool,x-rad,y-rad,x+rad,y+rad,.090)
+            o.glow:SetVertexColor(.13,.47,1,1);pin(self,o.glow,x,y,1.55,5.6,.58+.1*sin(t*5+i))
+            o.orb:SetVertexColor(.34,.44,.78,1);pin(self,o.orb,x,y,1.48,4.15,1)
+            for j,l in ipairs(o.corona) do
+                local angle=j*pi/4+i*.73
+                local spark=.5+.5*sin(t*15+j*2.3+i)
+                local r=1.0+.36*spark
+                local nextAngle=angle+.52+.22*spark
+                wave(self,l,x+cos(angle)*r,y+sin(angle)*r,1.80+.35*sin(angle+t*.83),
+                    x+1.97*cos(nextAngle),y+1.97*sin(nextAngle),1.55+.88*spark,
+                    1.25+.8*spark,.37+.19*spark,.74+.21*spark,1,.75+.20*spark)
+            end
+        else o.orb:Hide();o.glow:Hide();o.pool:Hide();hideLines(o.corona) end
     end
     updateImpacts(self,s,puzzle,t)
     for i,m in ipairs(self.masses) do

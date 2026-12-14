@@ -298,6 +298,7 @@ function R.New(renderer)
     for i=1,25 do
         self.orbHalos[i]=marker(ground,"AzhemothBloom.tga")
         self.orbHalos[i]:SetBlendMode("ADD")
+        self.orbHalos[i]:SetVertexColor(.65,.86,1)
         self.orbs[i]=marker(ground,"AzhemothOrb.tga")
         self.orbTrails[i]=line(ground,4.2)
         local ring=quad(ground,"ARTWORK","AzhemothMark.tga")
@@ -396,6 +397,7 @@ function R:Draw(r,s)
     end
     local returning=s.phase=="Crystalline Rebound: dodge"
     local rebound=lines[1] and lines[1].reverse
+    local fresh=s.wallImpact or {}
     for i,cr in ipairs(self.shards) do
         -- Landed crystals own the first slots until Rebound; new shots never move those slots.
         local old=w[i]
@@ -406,13 +408,22 @@ function R:Draw(r,s)
         if h then
             x,y,z=h.mx or h.x,h.my or h.y,moving and 1.2 or .05
             local yaw=pi*.21+i*.44
+            local latest=false
+            if old and not moving then
+                for _,impact in ipairs(fresh) do
+                    if impact.x==old.x and impact.y==old.y then latest=true;break end
+                end
+            end
             if old then
                 if cr.native then cr.native.actor:Hide() end
-                -- A projected silhouette cannot disappear into the native cave props.
-                prism(r,cr.body,x,y,z,2.25,8.2,yaw,cyan,.38)
+                -- The newest wall protrusions are vivid gold. Previous rounds
+                -- keep the cyan training distinction and their occupied marker.
+                prism(r,cr.body,x,y,z,latest and 2.45 or 2.25,latest and 8.8 or 8.2,yaw,latest and gold or cyan,.38)
             elseif cr.native and pose(cr.native,x,y,z,yaw,0,speed) then hidemesh(cr.body)
-            else prism(r,cr.body,x,y,z,1.82,6.8,yaw,gold,.42) end
-            pin(r,cr.bloom,x,y,z+1.6,6,.48)
+            else prism(r,cr.body,x,y,z,2.16,7.3,yaw,gold,.42) end
+            local warm=latest or not old
+            cr.bloom:SetVertexColor(warm and 1 or .59,warm and .79 or .92,warm and .36 or 1)
+            pin(r,cr.bloom,x,y,z+(warm and .65 or 1.6),warm and 7.8 or 6,warm and .72 or .42)
         else
             hidemesh(cr.body);cr.bloom:Hide()
             if cr.native then cr.native.actor:Hide() end
@@ -467,7 +478,7 @@ function R:Draw(r,s)
             local shimmer=.5+.5*sin(t*12+(h.dx+h.dy)*9)
             trail:SetColorTexture(.63+.15*shimmer,.82,.99,.32)
             r:DrawWorldLine(trail,h.x-h.dx*2.35,h.y-h.dy*2.35,1.72,h.x,h.y,1.78)
-            pin(r,halo,h.x,h.y,1.78,5.55+shimmer*.7,.40+shimmer*.15)
+            pin(r,halo,h.x,h.y,1.78,6.9+shimmer*.95,.52+shimmer*.17)
             pin(r,o,h.x,h.y,1.78,2*A.orbRadius/.769,1)
             floor(r,footprint,h.x,h.y,A.orbRadius,.54)
         else o:Hide();footprint:Hide();trail:Hide();halo:Hide() end

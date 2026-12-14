@@ -156,23 +156,39 @@ local function structure(self,s)
   end
  end
 end
+-- Umbral Formations are fans of narrow dark blades. The footprint stays on the
+-- exact touch radius; the low outward blades do not extend beyond the blue ring.
+local bladeShape={
+ {angle=.28, reach=.55, spread=.31, height=6.4},
+ {angle=2.12,reach=.78, spread=.24, height=4.8},
+ {angle=4.21,reach=.70, spread=.22, height=3.65},
+}
 local function crystal(self,o,t)
- local angles={.1,pi*.62,pi*1.15,pi*1.65}
- local points={}
- for i,a in ipairs(angles) do
-  points[i]={x=o.x+cos(a)*o.r*.72,y=o.y+sin(a)*o.r*.72}
- end
- local h=5.65+sin(o.at)*.87
- for i,p in ipairs(points) do
-  local n=points[i%4+1]
-  local c={.045+i*.026,.07+i*.050,.37+i*.085,.99}
+ local facing=o.at*.13
+ local glow=.65+.26*(.5+.5*sin((t-o.at)*7+o.at))
+ for i,blade in ipairs(bladeShape) do
+  local a=facing+blade.angle
+  local dx,dy=cos(a),sin(a)
+  local reach=o.r*blade.reach
+  local wing=o.r*blade.spread
+  local tip={x=o.x+dx*reach,y=o.y+dy*reach}
+  local left={x=o.x-dy*wing,y=o.y+dx*wing}
+  local right={x=o.x+dy*wing,y=o.y-dx*wing}
+  local heel={x=o.x-dx*o.r*.22,y=o.y-dy*o.r*.22}
+  local middle={x=o.x+dx*reach*.33,y=o.y+dy*reach*.33}
   self.geomN=self.geomN+1
-  quad(self,self.geomN,o.x-.014,o.y+.011,h,p.x,p.y,.10,o.x-.014,o.y+.011,h,n.x,n.y,.10,c)
-  line(self,{x=o.x-.014,y=o.y+.011},p,{.24,.58,1,.94},2.4,h,.12)
+  quad(self,self.geomN,tip.x,tip.y,blade.height,right.x,right.y,.10,
+   middle.x,middle.y,blade.height*.27,heel.x,heel.y,.10,{.015,.043,.115,1})
+  self.geomN=self.geomN+1
+  quad(self,self.geomN,tip.x,tip.y,blade.height,heel.x,heel.y,.10,
+   middle.x,middle.y,blade.height*.27,left.x,left.y,.10,{.027,.082,.24,1})
+  line(self,tip,left,{.17,.73,1,glow},1.7,blade.height,.10)
+  line(self,tip,middle,{.46,.86,1,glow},1.5,blade.height,blade.height*.27)
+  if i==1 then sprite(self,tip.x,tip.y,blade.height,1.3,{.22,.75,1,glow*.52}) end
  end
- ring(self,o.x,o.y,o.r,shade.blue,2.5)
  local pulse=(t-o.at)%2/2
- ring(self,o.x,o.y,o.r+.042*pulse,{.52,.32,1,1-pulse},2.2)
+ ring(self,o.x,o.y,o.r,{.17,.60,1,.96},3)
+ ring(self,o.x,o.y,o.r+.017*pulse,{.20,.69,1,.52*(1-pulse)},1.6)
 end
 local function domeShape(self,o,outer)
  ring(self,o.x,o.y,o.r,outer and shade.gold or {1,.65,.18,.66},outer and 4 or 2)

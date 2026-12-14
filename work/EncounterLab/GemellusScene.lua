@@ -30,6 +30,13 @@ local function beam(self,a,b,c,width,z,Z)
  if not l then l=G.line(self.overlay);self.lines[self.lineN]=l end
  G.wave(self,l,a.x*scale,a.y*scale,z or .12,b.x*scale,b.y*scale,Z or z or .12,width,c[1],c[2],c[3],c[4])
 end
+-- Keep a blue-white core distinct from purple Rip circles at raid scale.
+local function searBeam(self,m,own)
+ local h=own and 7.9 or 6.8
+ beam(self,m,m,{.18,.27,1,own and .58 or .40},own and 15 or 10,.20,h)
+ beam(self,m,m,{.45,.64,1,.95},own and 5.2 or 3.7,.21,h)
+ beam(self,m,m,{.79,.86,1,.94},own and 1.65 or 1.2,.22,h*.91)
+end
 local function sparkle(self,x,y,z,size,c,art)
  self.sparkN=self.sparkN+1
  local p=self.sparks[self.sparkN]
@@ -52,7 +59,7 @@ function S.New(board)
  self.frame=G.layer(board,3,"ModelScene");self.overlay=G.layer(board,4)
  local f=self.frame
  f:SetCameraNearClip(.1);f:SetCameraFarClip(460);f:SetAllowOverlappedModels(true)
- f:SetLightAmbientColor(.58,.62,.85);f:SetLightDiffuseColor(.71,.74,1)
+ f:SetLightAmbientColor(.53,.49,.79);f:SetLightDiffuseColor(.94,.74,.96)
  f:SetLightDirection(-.51,-.42,-.75);f:SetLightVisible(true)
  for y=0,7 do for x=0,7 do
   local t=G.surface(self.floorLayer,"GemellusFloor.tga")
@@ -90,16 +97,16 @@ local function floor(self,s)
  end
  for i,q in ipairs(self.bands) do
   local a,b=(i-1)*pi/18,i*pi/18
-  q.lip:SetColorTexture(star and .21 or .19,star and .11 or .29,.37,1)
-  q.edge:SetVertexColor(star and .84 or .99,star and .49 or .76,star and .87 or .43,1)
-  q.accent:SetColorTexture(star and .76 or .69,star and .48 or .60,star and .95 or .46,1)
+  q.lip:SetColorTexture(.27,star and .11 or .16,.44,1)
+  q.edge:SetVertexColor(.71,.49,.79,1)
+  q.accent:SetColorTexture(1,star and .79 or .84,.96,1)
   G.band(self,q.lip,a,b,scale*.93,.035,scale*.978,.02)
   G.band(self,q.edge,a,b,scale*.962,.04,scale*.983,-2.62)
-  G.band(self,q.accent,a,b,scale*.955,.068,scale*.966,.038)
+  G.band(self,q.accent,a+.014,b-.014,scale*.952,.068,scale*.967,.038)
   if i>=6 and i<=15 and (self.cx*cos((a+b)/2)+self.cy*sin((a+b)/2))<scale*.93 then
    q.wall:SetVertexColor(.30,.39,.62,1);G.band(self,q.wall,a,b,scale*1.13,11.1,scale*1.10,-2.1)
-   q.skirting:SetVertexColor(star and .59 or .87,star and .49 or .68,.47,1)
-   q.cornice:SetVertexColor(star and .66 or .88,star and .47 or .76,.49,1)
+   q.skirting:SetVertexColor(.73,.52,.78,1)
+   q.cornice:SetVertexColor(.83,.63,.89,1)
    q.inset:SetVertexColor(.23,.39,.59,1)
    G.band(self,q.skirting,a,b,scale*1.106,1.3,scale*1.09,-2.0)
    G.band(self,q.cornice,a,b,scale*1.124,8.35,scale*1.119,7.79)
@@ -155,7 +162,7 @@ function S:Draw(s,camera,paused)
  for _,z in ipairs(s.zones) do
   if z.ends>s.time then
    disc(self,z.x,z.y,z.r,{1,1,1,.98},"GemellusNull.tga")
-   ring(self,z.x,z.y,z.r,{.21,.39,1,.52},1.25)
+   ring(self,z.x,z.y,z.r,{.23,.39,1,.71},1.55)
    if s.time-z.at<1.35 then sparkle(self,z.x,z.y,1.35,4.6,{.32,.37,1,.68},"AzhemothBloom.tga") end
   end
  end
@@ -163,6 +170,7 @@ function S:Draw(s,camera,paused)
   local c=m.key=="rip" and (m.from==p and C.warn or C.violet) or C.blue
   ring(self,m.x,m.y,m.r,c,m.from==p and 3.9 or 2.4)
   disc(self,m.x,m.y,m.r,{c[1],c[2],c[3],.63})
+  if m.key=="sear" then searBeam(self,m,m.from==p) end
   if m.key=="rip" and m.from==p and m.drop then ring(self,m.drop.x,m.drop.y,.054,C.green,2.6) end
  end
  for _,g in ipairs(s.pulses) do
@@ -176,7 +184,7 @@ function S:Draw(s,camera,paused)
   ring(self,b.x,b.y,.17,C.cyan,5.1)
   sparkle(self,b.x,b.y,6,12,{.42,.62,1,.53},"AzhemothBloom.tga")
  end
- G.figure(self,self.boss,b.x*scale,b.y*scale,0,-pi/2,false,C.violet,nil,"boss")
+ G.figure(self,self.boss,b.x*scale,b.y*scale,0,-pi/2,false,C.warn,nil,"boss")
  ring(self,b.x,b.y,.127,C.warn,2.4)
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a

@@ -131,5 +131,6 @@ EL.WorldcoreSoloSpecs.eccutus={
  checkpoints={{"pull",both("Full pull","Ganzer Pull"),both("Pull","Pull")},
   {"forge",both("Forge Order: beam swap","Forge Order: Strahlwechsel"),both("Forge","Schmiede")},
   {"arrow",both("Constellating Arrow","Constellating Arrow"),both("Arrow","Arrow")},
-  {"staff",both("Cynosure Staff","Cynosure Staff"),both("Staff","Staff")}}
+  {"staff",both("Cynosure Staff","Cynosure Staff"),both("Staff","Staff")},
+  {"lastForge",both("Final Forge Order: beam swap","Letzte Forge Order: Strahlwechsel"),both("Final Forge","Letzte Schmiede")}}
 }

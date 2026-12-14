@@ -44,8 +44,9 @@ local function floorCurtain(self,r,x,y,c,height)
         local a=(i-1)*pi/20
         local u,v=x+cos(a)*r,y+sin(a)*r
         local U,V=x+cos(a+pi/20)*r,y+sin(a+pi/20)*r
+        local crest=height*(.84+.16*sin(a*7))
         o:SetVertexColor(c[1],c[2],c[3],c[4])
-        G.projected(self,o,u*scale,v*scale,height,u*scale,v*scale,.05,U*scale,V*scale,height,U*scale,V*scale,.05)
+        G.projected(self,o,u*scale,v*scale,crest,u*scale,v*scale,.05,U*scale,V*scale,crest,U*scale,V*scale,.05)
     end
 end
 function K.New(board)
@@ -122,12 +123,16 @@ function K:Draw(s,camera,paused)
     local function patch(x,y,r,art,c) flatn=flatn+1;flat(self,flatn,x,y,r,art,c) end
     local function orb(x,y,z,r,c,art) n=n+1;sprite(self,n,x,y,z,r,c,art or "KethrezarVoidOrb.tga") end
     local function line(x,y,z,u,v,w,c,width) g=g+1;beam(self,g,x,y,z,u,v,w,c,width) end
-    ring(0,0,s.radius,{.42,.51,1,.97},s.phase==2 and 4 or 3)
+    if s.phase==2 then ring(0,0,s.radius,{.26,.46,1,.52},7) end
+    ring(0,0,s.radius,s.phase==2 and {.67,.86,1,.98} or {.42,.51,1,.97},s.phase==2 and 2.8 or 3)
     if domain then
         local c=domain.active and tint.violet or p.group==domain.group and tint.good or tint.gold
         ring(domain.x,domain.y,domain.r,c,domain.active and 2.5 or 4)
         patch(domain.x,domain.y,domain.r,"ArchaedasRune.tga",{.68,.22,.93,domain.active and .44 or .25})
-        if domain.active then floorCurtain(self,domain.r,domain.x,domain.y,{.30,.26,1,.62},5)
+        if domain.active then
+            ring(domain.x,domain.y,domain.r,{.24,.39,1,.79},6.0)
+            ring(domain.x,domain.y,domain.r,{.52,.68,1,.94},2.4)
+            floorCurtain(self,domain.r,domain.x,domain.y,{.27,.23,.95,.48},3.6)
         else
             for _,o in ipairs(self.curtain) do o:Hide() end
             ring(domain.x,domain.y,domain.r*max(.06,(domain.impact-s.time)/5),c,2)
@@ -195,8 +200,8 @@ function K:Draw(s,camera,paused)
                 local len=max(.001,sqrt(dx*dx+dy*dy))
                 local u,v=e.x+dx/len*2.15,e.y+dy/len*2.15
                 line(e.x,e.y,3.7,u,v,3.7,{c[1],c[2],c[3],w.fired and .94 or .48},w.fired and 11 or 2.5)
-                -- Pale hairline visible in the lock-on footage, with a violet shell.
-                line(e.x,e.y,3.75,u,v,3.75,{.88,.75,1,w.fired and .94 or .86},w.fired and 3.8 or 1.15)
+                -- Dark violet aim lines in the reference; brighten only the firing core.
+                line(e.x,e.y,3.75,u,v,3.75,w.fired and {.88,.75,1,.94} or {.40,.24,1,.83},w.fired and 3.8 or 1.45)
                 line(e.x,e.y,.16,u,v,.16,c,w.fired and 5 or 2)
             end
             if not e.dead then

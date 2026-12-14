@@ -5,7 +5,8 @@ local F,G=EL.EccutusFight,EL.WorldcoreProjection
 local scale=F.scale
 local pi,sin,cos=math.pi,math.sin,math.cos
 local serial=0
-local panelEdge={.68,.94,1,.96}
+local panelEdge={.68,.94,1,.84}
+local constellate={.53,.81,1,.53}
 local color={gold={1,.80,.34,.98},blue={.38,.83,1,.95},warn={.96,.28,.66,.97},beam={.68,.94,1,.92},
    purple={.73,.40,1,.94},cyan={.44,1,.91,.92},tank={1,.61,.29},ranged={.72,.84,1},healer={.61,1,.73}}
 local function facets(self,x,y,z,r,c,kind)
@@ -64,7 +65,7 @@ end
 function S.New(board)
  serial=serial+1
  local self=setmetatable({board=board,name="ELECC_"..serial.."_",ptr=G.displayStatus(),near=.1,diagnostics={},
-   tiles={},architecture={},rings={},lines={},patches={},sparks={},raid={},echoes={},walls={}},S)
+   tiles={},architecture={},rings={},lines={},patches={},sparks={},raid={},echoes={},walls={},containmentFootprints={}},S)
  self.floorLayer=G.layer(board,1)
  self.ground=G.layer(board,2)
  self.frame=G.layer(board,3,"ModelScene")
@@ -239,27 +240,43 @@ function S:Draw(s,camera,paused)
   if not panels then panels={};self.walls[k]=panels end
   local n=sweep and (sweep.segments and #sweep.segments or 1) or 0
   local blue=k=="wall"
-  local c,height=blue and color.blue or color.gold,blue and 8.4 or 11
+  local c,height=blue and color.blue or color.gold,blue and 4.8 or 11
   for i=1,n do
    local a=panels[i]
    if not a then a=G.quad(self.ground,"ArchaedasCurtain.tga","ADD");panels[i]=a end
    local left,right,y=F.WallSpan(s,sweep,i)
    if left then
-    a:SetVertexColor(c[1],c[2],c[3],.88)
+    a:SetVertexColor(c[1],c[2],c[3],blue and .52 or .88)
     local ax,bx,py=left*scale,right*scale,y*scale
     G.projected(self,a,ax,py,height,ax,py,.11,bx,py,height,bx,py,.11)
     line(self,left,y,.17,right,y,.17,c,5)
     if blue then
-     line(self,left,y,.19,left,y,height,panelEdge,3)
-     line(self,right,y,.19,right,y,height,panelEdge,3)
-     for j=1,3 do
-      local x=left+(right-left)*j/4
-      spark(self,x,y,1.7+j*.63,2.1,{.50,.86,1,.62})
+     local strip=self.containmentFootprints[i]
+     if not strip then strip=G.surface(self.ground,"ArchaedasRune.tga");self.containmentFootprints[i]=strip end
+     strip.left,strip.right,strip.near,strip.far=left,right,y-sweep.r,y+sweep.r
+     for _,t in ipairs({strip.tex,strip.split[1],strip.split[2]}) do t:SetVertexColor(.22,.62,1,.83) end
+     G.groundPatch(self,strip,ax,strip.near*scale,bx,strip.far*scale,.19)
+     line(self,left,y,.20,left,y,1.7,panelEdge,2.8)
+     line(self,right,y,.20,right,y,1.7,panelEdge,2.8)
+     local px,pz
+     for j=1,5 do
+      local x=left+(right-left)*j/6
+      local z=1.1+((j*7+i*2)%5)*.51+sin(s.time*3+j)*.12
+      if px then line(self,px,y,pz,x,y,z,constellate,1.3) end
+      spark(self,x,y,z,j%2==0 and 1.65 or 1.05,panelEdge)
+      px,pz=x,z
      end
     end
-   else a:Hide() end
+   else
+    a:Hide()
+    local strip=blue and self.containmentFootprints[i]
+    if strip then G.hideSurface(strip) end
+   end
   end
-  for i=n+1,#panels do panels[i]:Hide() end
+  for i=n+1,#panels do
+   panels[i]:Hide()
+   if blue and self.containmentFootprints[i] then G.hideSurface(self.containmentFootprints[i]) end
+  end
  end
  local b=s.boss
  G.figure(self,self.boss,b.x*scale,b.y*scale,0,s.hammer and s.hammer.yaw or -pi/2,b.moving,color.gold,nil,"boss")
