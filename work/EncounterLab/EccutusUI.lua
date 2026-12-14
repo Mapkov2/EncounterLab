@@ -6,8 +6,9 @@ local reasons={
  spawn={"A Titanic Matrix spawned on you. Clear the small warning circles before they finish.","Eine Titanic Matrix ist auf dir erschienen. Raus aus den kleinen Warnkreisen, bevor sie auslösen."},
  drop={"Your matrix landed away from its group. Use the amber marker to make a row or tight cluster for the next weapon.","Deine Matrix lag abseits. Nutz die goldene Markierung für eine Reihe oder einen engen Pulk, je nach Waffe."},
  aim={"Your weapon missed the matrices. Move until the target matrices glow cyan; then hold the aim until it resolves.","Deine Waffe hat die Matrizen verfehlt. Beweg dich, bis die Zielmatrizen türkis leuchten, und halte die Position bis zum Auslösen."},
+ ricochet={"A matrix on your arrow route survived. Adjust your position to line up the incoming and outgoing gold segments, then hold.","Eine Matrix auf deiner Pfeilroute blieb stehen. Richte beide goldenen Abschnitte aus und halte die Position."},
  cross={"Someone else's weapon hit you. Stay out of the other marked lines.","Die Waffe eines Mitspielers hat dich getroffen. Bleib aus den anderen markierten Linien."},
- inside={"You were inside the Cynosure Staff area at impact. First steer it onto matrices, then leave as soon as the circle locks. Getting hit leaves a 10-second damage-over-time effect.","Du standest beim Einschlag im Staff-Kreis. Zieh ihn erst auf die Matrizen und geh sofort raus, sobald er einrastet. Ein Treffer schadet weitere 10 Sekunden."},
+ inside={"You were inside the Cynosure Staff area at impact. Spread around the matrices so the circle covers them without covering you. Getting hit leaves a 10-second damage-over-time effect.","Du standest beim Einschlag im Staff-Kreis. Verteilt euch um die Matrizen, damit der Kreis sie abdeckt, aber euch nicht trifft. Ein Treffer schadet weitere 10 Sekunden."},
  cone={"The tank frontal hit you. Let the tank point it at matrices and stay behind the boss.","Der Tankfrontal hat dich getroffen. Der Tank richtet ihn auf Matrizen; du bleibst hinter dem Boss."},
  wall={"A moving panel hit you. Step through a gap to avoid the slow during an assignment.","Ein Wandsegment hat dich erwischt. Geh durch eine Lücke, damit der Slow deine nächste Zuweisung nicht erschwert."},
  lens={"The golden sweep hit you. It has no gaps and detonates any surviving matrices. Clear them with your current weapon before the sweep arrives.","Die goldene Wand hat dich getroffen. Sie hat keine Lücken und sprengt alle verbliebenen Matrizen. Räum sie mit der aktuellen Waffe ab, bevor die Wand ankommt."},
@@ -65,10 +66,10 @@ local function coach(s)
    action=tr("CIRCLE LOCKED: step out now.","KREIS STEHT: Jetzt sofort raus.")
    detail=tr("It can clear matrices without hitting players. Don't soak the impact.","Er kann Matrizen treffen, ohne Spieler zu treffen. Den Einschlag nicht soaken.")
   elseif q.own then
-   action=tr("Move to the amber marker to steer the circle onto the cluster.",
-    "Lauf zur goldenen Markierung und zieh den Kreis auf den Matrizenpulk.")
-   detail=tr("The circle follows the marked players' average position. Step out when it turns pink.",
-    "Der Kreis folgt dem Mittelpunkt der markierten Spieler. Raus, sobald er pink wird.")
+   action=tr("Take your amber spot OUTSIDE the circle. Keep the cluster in the middle.",
+    "Nimm deinen goldenen Platz AUSSERHALB des Kreises. Der Matrizenpulk bleibt in der Mitte.")
+   detail=tr("Spread evenly with the other marked players. Cyan matrices are covered.",
+    "Verteilt euch gleichmäßig. Türkise Matrizen liegen im Kreis.")
    badge=tr("ON YOU","AUF DIR")
   else
    action=tr("Stay out while the marked players steer the circle.","Bleib draußen, während die markierten Spieler den Kreis ziehen.")
@@ -78,7 +79,7 @@ local function coach(s)
   name=F.names[q.kind]
   if q.own and not q.decoy then
    action=q.kind=="blade" and tr("Aim your gold line through the matrices.","Richte deine goldene Linie durch die Matrizen.")
-    or tr("Stretch your gold link through the matrix row.","Zieh deine goldene Verbindung durch die Matrizenreihe.")
+    or tr("Position both gold arrow legs through the matrices.","Führ die goldenen Pfeilabschnitte durch die Matrizen.")
    detail=tr("A matrix glows cyan when the weapon will hit it. Stay on the aim until it fires.",
     "Die Matrix leuchtet türkis, wenn die Waffe sie trifft. Halt die Position bis zum Auslösen.")
    badge=tr("ON YOU","AUF DIR")
@@ -102,7 +103,7 @@ local function coach(s)
  elseif s.lens then
   name=F.names.lens
   action=tr("Clear matrices before the golden sweep reaches them.","Räum die Matrizen ab, bevor die goldene Wand sie erreicht.")
-  detail=tr("The wall has no gaps. Use Personal if several matrices are about to detonate.","Die Wand hat keine Lücken. Zieh Personal, wenn mehrere Matrizen zu explodieren drohen.")
+  detail=tr("The sweep has no gaps. Every leftover matrix deals raidwide damage and adds a stacking DoT.","Die Wand hat keine Lücken. Jede übrige Matrix verursacht Raidschaden und erhöht den stapelnden DoT.")
  elseif s.wall then
   name=F.names.wall
   action=tr("Step through a gap between the blue panels.","Lauf durch eine Lücke zwischen den blauen Segmenten.")

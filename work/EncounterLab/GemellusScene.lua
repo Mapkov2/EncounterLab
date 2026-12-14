@@ -199,7 +199,7 @@ function S:Draw(s,camera,paused)
    end
    o.tag=self.drawTag
    local c=a.role=="mercurial" and C.violet or a.role=="major" and C.blue or C.cyan
-   G.figure(self,o,a.x*scale,a.y*scale,0,-pi/2,false,c,a.role=="mercurial" and "MERCURIAL" or a.role=="major" and "GEMELLUS" or nil,a.id)
+   G.figure(self,o,a.x*scale,a.y*scale,0,a.moving and a.yaw or -pi/2,a.moving or false,c,a.role=="mercurial" and "MERCURIAL" or a.role=="major" and "GEMELLUS" or nil,a.id)
    ring(self,a.x,a.y,a.role=="minor" and .042 or .071,c,a.ends and 4 or 2.2)
    if a.ends then sparkle(self,a.x,a.y,5.2,3.95,C.warn) end
   elseif a.deadAt and s.time-a.deadAt<.45 then sparkle(self,a.x,a.y,1.3,5.6,{.52,.38,1,.89},"AzhemothBurst.tga") end

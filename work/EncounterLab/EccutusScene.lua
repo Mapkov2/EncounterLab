@@ -5,6 +5,7 @@ local F,G=EL.EccutusFight,EL.WorldcoreProjection
 local scale=F.scale
 local pi,sin,cos=math.pi,math.sin,math.cos
 local serial=0
+local panelEdge={.68,.94,1,.96}
 local color={gold={1,.80,.34,.98},blue={.38,.83,1,.95},warn={.96,.28,.66,.97},beam={.68,.94,1,.92},
    purple={.73,.40,1,.94},cyan={.44,1,.91,.92},tank={1,.61,.29},ranged={.72,.84,1},healer={.61,1,.73}}
 local function facets(self,x,y,z,r,c,kind)
@@ -197,8 +198,8 @@ function S:Draw(s,camera,paused)
  end
  local q=s.weapon
  for i,a in ipairs(self.echoes) do
-  local pair=q and q.kind=="blade" and q.people[i]
-  if pair then G.figure(self,a,pair.from.x*scale,pair.from.y*scale,0,pi/2,false,color.blue,nil,i)
+  local at=q and (q.kind=="blade" and q.people[i].from or i==1 and q.origin)
+  if at then G.figure(self,a,at.x*scale,at.y*scale,0,pi/2,false,color.blue,nil,i)
   else G.hideActor(a) end
  end
  if q and q.kind=="staff" and q.center then
@@ -213,8 +214,9 @@ function S:Draw(s,camera,paused)
    spark(self,q.decoy.x,q.decoy.y,1.35,3.8,color.cyan)
   end
   for i,l in ipairs(q.lines) do
-   local c=q.own==i and color.gold or color.purple
-   line(self,l.a.x,l.a.y,1.14,l.b.x,l.b.y,.95,c,q.own==i and 4 or 2.5)
+   local assigned=q.own==i or q.kind=="arrow" and q.own==i-1
+   local c=assigned and color.gold or color.purple
+   line(self,l.a.x,l.a.y,1.14,l.b.x,l.b.y,.95,c,assigned and 4 or 2.5)
   end
  elseif s.flash and s.time<s.flash.ends then
   for _,l in ipairs(s.flash.lines) do line(self,l.a.x,l.a.y,1.20,l.b.x,l.b.y,1.10,color.gold,7) end
@@ -248,6 +250,8 @@ function S:Draw(s,camera,paused)
     G.projected(self,a,ax,py,height,ax,py,.11,bx,py,height,bx,py,.11)
     line(self,left,y,.17,right,y,.17,c,5)
     if blue then
+     line(self,left,y,.19,left,y,height,panelEdge,3)
+     line(self,right,y,.19,right,y,height,panelEdge,3)
      for j=1,3 do
       local x=left+(right-left)*j/4
       spark(self,x,y,1.7+j*.63,2.1,{.50,.86,1,.62})

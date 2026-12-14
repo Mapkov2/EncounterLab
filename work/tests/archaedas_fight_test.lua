@@ -318,7 +318,7 @@ local function runFull(seed,direct,duty)
     assert(s.console.playerDeposits>0 and s.console.playerDeposits+s.console.npcDeposits==15)
     assert(s.time>F.Timeline.wipe and s.time<F.Timeline.enrage and s.massSetsCleared>=7 and s.cosmosWaves>=7)
     assert(flags.wipeHP>=23 and flags.wipeHP<=46,"unexpected HP at reference wipe "..tostring(flags.wipeHP))
-    assert(math.abs(flags.phase3At-F.Timeline.totality)<8,"Mainframe drifts implausibly: "..tostring(flags.phase3At))
+    assert(flags.phase3At and s.console.discharge and math.abs(flags.phase3At-s.console.discharge-2.52)<.04,"Totality did not follow the 15th component: "..tostring(flags.phase3At))
     print(("Reference boundary: %.1f%% at 8:02; Totality %.2fs"):format(flags.wipeHP,flags.phase3At))
     print(("Seed %d: %d Lockdowns, %d Mass sets, kill at %.2fs"):format(seed,expected,s.massSetsCleared,s.time))
 end
@@ -737,5 +737,66 @@ check("own Mainframe pickup flies before counting; neither Use nor proximity to 
     f:Advance(.25);f:Advance(.25)
     assert(own.status=="deposited" and s.console.playerDeposits==1 and s.console.counter>=1 and s.console.lastArrival)
     assert((p.x-s.console.x)^2+(p.y-s.console.y)^2>.06)
+end)
+check("Umbral Constellation slows only on contact and pulses again after one second",function()
+    local f=F.New(41,"mass");local s,p=f.state,f.state.player
+    s.events={};s.nextEclipseTick=s.time+10
+    p.x,p.y=.80,0;p.tx,p.ty=.95,0
+    local start=s.time
+    local l={kind="star",x=.67,y=0,x2=.96,y2=0,width=.034,start=start,ends=start+8}
+    s.lanes={l}
+    local function hits()
+        local n=0
+        for _,d in ipairs(s.damageRecap or {}) do if d.name=="Umbral Constellation" then n=n+1 end end
+        return n
+    end
+    f:Advance(.25)
+    assert(p.x>.830 and p.x<.834,"active contact must slow movement by 70% immediately")
+    assert(hits()==1)
+    f:SetTarget(p.x,p.y)
+    untilTime(f,start+.9)
+    assert(hits()==1,"beam damages more than once each second")
+    untilTime(f,start+1.15)
+    assert(hits()==2,"standing in a live beam must keep damaging the player")
+    f:SetTarget(p.x,.60)
+    untilTime(f,start+1.5)
+    assert(p.y>l.width)
+    local y=p.y
+    f:Advance(.25)
+    assert(p.y-y>.103,"slow must end after leaving the beam")
+    untilTime(f,start+2.6)
+    assert(hits()==2,"moving off the beam must stop its damage")
+end)
+check("the fifteenth Mainframe deposit starts Totality even before the reference pull's timestamp",function()
+    local f=F.New(41,"mainframe");local s=f.state
+    s.events={}
+    s.console.counter,s.console.npcDeposits=14,14
+    s.adds={{kind="custodian",status="throwing",x=.44,y=.5,born=s.time-10,
+        arrives=s.time+.1,hp=0}}
+    f:Advance(.2)
+    assert(s.console.counter==15 and s.phase==2 and s.reforming and s.bossHidden)
+    local reformAt=s.reforming
+    untilTime(f,reformAt+.15)
+    assert(s.phase==3 and s.console.done and not s.bossHidden)
+    assert(s.phaseAt>=reformAt-1e-8 and s.phaseAt<reformAt+.04)
+    assert(s.phaseAt<F.Timeline.totality-15)
+    local verdict
+    for _,e in ipairs(s.events) do if e.kind=="verdict" then verdict=e;break end end
+    assert(verdict and math.abs((verdict.at-s.phaseAt)-(F.Timeline.verdict-F.Timeline.totality))<1e-8)
+end)
+check("a Warder killed in the Eclipse stops draining Resonance immediately",function()
+    local f=F.New(41,"apparatus");local s,p=f.state,f.state.player
+    untilTime(f,F.Timeline.constructs[1]+.3)
+    local warder
+    for _,a in ipairs(s.adds) do if a.kind=="warder" then warder=a;break end end
+    assert(warder and not s.result)
+    warder.x,warder.y=s.eclipse-.22,.49
+    warder.hp,warder.health,warder.absorb,warder.shieldStage=1,1,0,2
+    warder.energy,warder.nextResonance=3,s.time+.01
+    p.x,p.y=s.eclipse+.12,.49;p.tx,p.ty=p.x,p.y
+    assert(f:Damage(warder) and warder.hp==0)
+    f:Advance(.10)
+    assert(not s.result and warder.energy==3,"dead Warder drained to zero and triggered Overload")
+    for _,a in ipairs(s.adds) do assert(a~=warder) end
 end)
 print(("ARCHAEDAS FIGHT %d checks; 0 failed. Offline simulation only."):format(checks))

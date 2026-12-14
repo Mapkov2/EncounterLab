@@ -13,7 +13,7 @@ local notes={
  discharge={"Give the tank with Dark Discharge space.","Gib dem Tank mit Dark Discharge Platz.",
   "The marked tank takes it out. Keep soaking away from the impact.","Der markierte Tank trägt es raus. Soake mit Abstand zum Einschlag."},
  phantom={"Kick only the Phantasm linked to you.","Kick nur das Phantasm, das mit dir verbunden ist.",
-  "Wait for the previous purple burst to fade. Use Personal if the bursts overlap.","Warte, bis der vorherige violette Puls vorbei ist. Bei einer Überlappung: Personal."},
+  "Devour Soul ticks and absorbs healing. Your kick ends it but starts a stacking raid DoT. Wait for the previous burst.","Devour Soul tickt und absorbiert Heilung. Dein Kick beendet das, löst aber einen stapelbaren Raid-DoT aus. Warte den vorigen Puls ab."},
  shade={"Kite the red tether toward the group without getting caught.","Kite das Add am roten Band zur Gruppe, ohne dich erwischen zu lassen.",
   "Ravenous Shades can be killed. Keep moving and shoot when they're in range.","Ravenous Shades sind tötbar. Bleib in Bewegung und schieß aus der Nähe."},
  calamity={"Brace for Calamity. The first vision starts on the timer.","Mach dich für Calamity bereit. Die erste Vision startet nach Timer.",
@@ -71,6 +71,7 @@ local function coach(s)
  local name=N[key] or key
  if key=="mind" then name="Mind Crush / Mindshatter Assault" end
  local badge=focus.own and tr("YOUR ASSIGNMENT","DEINE AUFGABE") or nil
+ if key=="phantom" and (s.devourAbsorb or 0)>0 then badge=tr("HEALING ABSORB / YOUR KICK","HEILABSORB / DEIN KICK") end
  if key=="shatteredMind" then badge=tr("DISORIENTED %.1fs","DESORIENTIERT %.1fs"):format(math.max(0,focus.ends-s.time)) end
  if s.beam and s.mind then badge=tr("CRITICAL OVERLAP","KRITISCHE ÜBERLAPPUNG") end
  local t=next and (tr("Next: ","Danach: ")..(N[next.key] or next.key)..(" / %.1fs"):format(math.max(0,next.at-s.time))) or ""

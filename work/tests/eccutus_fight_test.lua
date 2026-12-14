@@ -34,7 +34,7 @@ local function tactics(s,mode)
     if d<.01 then dx,dy,d=0,-1,1 end
     x,y=q.center.x+dx/d*.29,q.center.y+dy/d*.29
    elseif q.own and mode~="staff" then x,y=q.goal.x,q.goal.y
-   elseif q.own then x,y=q.goal.x,q.goal.y end
+   elseif q.own then x,y=q.station.x,q.station.y end
   elseif q.own and mode==q.kind then x,y=.12,-.79
   elseif q.own and not q.decoy then x,y=q.goal.x,q.goal.y end
  elseif s.hammer then
@@ -116,6 +116,33 @@ GetLocale=function() return "deDE" end
 check("the German Lens stop teaches the same rules",spec.why("lens"):find("keine L",1,true)
  and spec.why("lens"):find("Matrizen",1,true))
 GetLocale=nil
+
+local arrow=F.New(41,"arrow")
+untilTime(arrow,F.phaseAt[2]+26.1)
+local aq=assert(arrow.state.weapon)
+check("Arrow uses a single ordered ricochet through the marks",
+ aq.kind=="arrow" and aq.lines[1].a==aq.origin and
+ aq.lines[2].a==aq.lines[1].owner and aq.lines[3].a==aq.lines[2].owner)
+local staffFormation=F.New(41,"staff")
+untilTime(staffFormation,F.phaseAt[3]+26.1)
+local formation=assert(staffFormation.state.weapon)
+check("Staff teaches a balanced spread outside the surge before lock",
+ formation.kind=="staff" and formation.station and formation.own and
+ len(formation.goal.x-formation.station.x,formation.goal.y-formation.station.y)>formation.r)
+
+local rot=F.New(41)
+untilTime(rot,106.75)
+local rs=rot.state
+rs.events,rs.static,rs.nextPulse,rs.shards={},nil,math.huge,{}
+rs.matrices={{x=0,y=F.WallPosition(rs.lens,rs.time+1/60,1),alive=true}}
+rs.player.y=.75
+rot:Advance(1/60,{})
+check("A surviving Matrix detonates and starts a distinct 5.2-second raidwide DoT",
+ rs.detonated>0 and rs.nextObliteration and abs(rs.nextObliteration-rs.time-5.2)<.04)
+untilTime(rot,rs.nextObliteration-.12)
+local beforeRot=rs.raidHP
+untilTime(rot,rs.nextObliteration+.03)
+check("Matrix Obliteration keeps hurting the raid after the sweep moves on",rs.raidHP<beforeRot)
 
 local staff=F.New(41,"staff")
 local st=staff.state

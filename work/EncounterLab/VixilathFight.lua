@@ -1,13 +1,14 @@
 local _,EL=...
 local F={};F.__index=F;EL.VixilathFight=F
 local abs,min,max,sqrt,sin,cos,pi=math.abs,math.min,math.max,math.sqrt,math.sin,math.cos,math.pi
-local step=1/60
+local step,titanshellAmp=1/60,1.50
+local noMovement={}
 F.scale=39
 F.bridge={half=.53,rear=-1.08,front=.95}
 F.names={prime="Cannon Primed!",ammo="Munitions Cache",volatile="Volatile Detonation",dome="Aegisguard Canister",
  amp="Colossal Titanshell",clear="Realmbreaker Round",beam="Omega Beam",crystal="Unstable Energy",
  spire="Umbral Formation",soak="Cosmic Collision",miasma="Cosmic Miasma",add="Winged Horror",
- slam="Voidclaw Slam",heat="Heat Vent",fall="Bridge Fall",finish="Omega Overload"}
+ spit="Void Spit",leap="Frantic Leap",slam="Voidclaw Slam",heat="Heat Vent",fall="Bridge Fall",finish="Omega Overload"}
 F.Timeline={
  prime={20.24,95.32,183.94,264.19},beam={46.415,215.477,384.351},
  crystal={6.844,62.333,100.117,137.753,175.417,230.978,269.011,306.672,344.750},
@@ -129,7 +130,7 @@ local function fire(s,c,kind,own)
  else
   s.clearAt=s.time;s.player.destabilize=s.time+12
   hp(s,12);raid(s,8,"clear")
-  for i=1,4 do s.raid[i].destabilize=s.time+12 end
+  for _,a in ipairs(s.raid) do a.destabilize=s.time+12 end
  end
  return true
 end
@@ -161,6 +162,7 @@ end
 function F:Interact(k,x,y)
  local s=self.state;local p=s.player
  if s.result then return false,"finished" end
+ if (p.stunnedUntil or 0)>s.time then return false,"stunned" end
  if k=="aim" and tonumber(x) and tonumber(y) then setDomeAim(s,x,y);return true end
  local c
  for _,o in ipairs(s.cannons) do
@@ -178,21 +180,41 @@ function F:Interact(k,x,y)
 end
 function F:Kick()
  local s=self.state
+ if (s.player.stunnedUntil or 0)>s.time then return false,"stunned" end
  if s.result or s.nextKick>s.time then return false,"cooldown" end
+ local target
  for _,a in ipairs(s.adds) do
   if a.hp>0 and a.kind=="wing" and a.ends and near(s.player,a,.47) then
-   a.ends=nil;a.target=nil;a.aim=nil;a.next=s.time+6;s.nextKick=s.time+15;s.playerKicks=s.playerKicks+1;return true
+   if a.cast=="spit" and a.selfKick then target=a;break end
+   target=target or a
   end
  end
- return false,"noCast"
+ if not target then return false,"noCast" end
+ target.ends,target.target,target.aim,target.cast=nil,nil,nil,nil
+ target.next=s.time+6;s.nextKick=s.time+15;s.playerKicks=s.playerKicks+1
+ return true
+end
+function F:Stun()
+ local s=self.state
+ if (s.player.stunnedUntil or 0)>s.time then return false,"stunned" end
+ if s.result or s.nextStun>s.time then return false,"cooldown" end
+ for _,a in ipairs(s.adds) do
+  if a.hp>0 and a.kind=="bug" and a.cast=="leap" and near(s.player,a,.53) then
+   a.target,a.aim,a.ends,a.cast=nil,nil,nil,nil
+   a.stunned,a.next,a.waitForCargo=s.time+3,math.huge,nil
+   s.nextStun=s.time+20;s.playerStuns=s.playerStuns+1
+   return true
+  end
+ end
+ return false,"noLeap"
 end
 function F:Defensive()
  local s=self.state
- if not s.result and s.time>=s.defensiveReady then s.defending,s.defensiveReady=s.time+6,s.time+45;return true end
+ if not s.result and (s.player.stunnedUntil or 0)<=s.time and s.time>=s.defensiveReady then s.defending,s.defensiveReady=s.time+6,s.time+45;return true end
 end
 function F:Damage()
  local s=self.state
- if s.result or s.time<s.nextShot then return false end
+ if s.result or s.time<s.nextShot or (s.player.stunnedUntil or 0)>s.time then return false end
  s.nextShot=s.time+.49;s.shotAt=s.time;s.playerShots=s.playerShots+1
  for _,a in ipairs(s.adds) do
   if a.hp>0 and a.kind=="wing" and near(s.player,a,.46) then
@@ -200,7 +222,7 @@ function F:Damage()
   end
  end
  s.shotTarget=s.boss
- local amp=s.ampUntil>s.time and 1.38 or 1
+ local amp=s.ampUntil>s.time and titanshellAmp or 1
  local shield=s.dome and near(s.boss,s.dome,s.dome.r) and .40 or 1
  s.bossHP=max(0,s.bossHP-.074*amp*shield)
  return true
@@ -210,10 +232,10 @@ local function makeAdds(s,n)
  for i=1,2 do
   local x=(i==1 and -1 or 1)*.472
   s.adds[#s.adds+1]={kind="wing",x=x,y=n%2==0 and -.30 or -.47,z=2.1,hp=85,
-   next=s.time+2+(i-1)*2.1,selfKick=(n+i+s.assignment)%3==1}
+   next=s.time+2+(i-1)*2.1,spitNext=i==2,selfKick=(n+i+s.assignment)%3==1}
  end
  for i=1,3 do
-  s.adds[#s.adds+1]={kind="bug",x=(i-2)*.19,y=-.77,z=0,hp=35,next=math.huge}
+  s.adds[#s.adds+1]={kind="bug",x=(i-2)*.19,y=-.77,z=0,hp=i==2 and 57 or 35,next=i==2 and s.time+1 or math.huge,waitForCargo=i==2 and s.time+16 or nil}
  end
 end
 local function wave(s,key,i)
@@ -248,7 +270,7 @@ function F.New(seed,checkpoint)
   boss=person(0,.67,"boss"),player=person(.08,.25,"ranged"),raid={},events={},
   health=100,raidHP=100,bossHP=100,cannons={},crystals={},marks={},pools={},adds={},darkForce={},darkForceHits=0,
   starts=F.Timeline,cycle=0,primes=0,ampFrom=0,ampUntil=0,volatileEnd=0,defending=0,defensiveReady=0,
-  invulnerable=0,mistakes=0,recoveries=0,shatters=0,playerCrystals=0,nextShot=0,playerShots=0,playerKicks=0,nextKick=0,
+  invulnerable=0,mistakes=0,recoveries=0,shatters=0,playerCrystals=0,nextShot=0,playerShots=0,playerKicks=0,nextKick=0,playerStuns=0,nextStun=0,
   omegaCount=0,soaksDone=0,cannonShots=0,playerShotsByCannon=0,volatilized=0,shotTypes={},addWaves=0,nextPulse=2}
  for i=1,10 do
   local angle=pi/4+i*2*pi/10
@@ -305,7 +327,8 @@ local function npc(s)
     if s.time>=c.aimAt and near(a,c,.12) then fire(s,c,c.plan,false) end
    end
   end
-  if a.destabilize>s.time and not s.beam then
+  -- The whole raid gets the debuff; the four designated NPC clearers move first.
+  if i<=4 and a.destabilize>s.time and not s.beam then
    for _,c in ipairs(s.crystals) do if not c.dead then go=c;break end end
   end
   local dx,dy=cap(go.x,-.49,.49),cap(go.y,-1.03,.88)
@@ -343,17 +366,55 @@ local function stepDarkForce(s)
   else o.x,o.y=o.x+o.dx*distance,o.y+o.dy*distance end
  end
 end
+local function carrier(s)
+ if s.player.ammo then return s.player end
+ for _,p in ipairs(s.raid) do if p.ammo then return p end end
+end
 local function stepAdds(s)
  for _,a in ipairs(s.adds) do
   if a.hp>0 then
-   a.hp=max(0,a.hp-(a.kind=="wing" and 3.7 or 10)*step)
-   if a.kind=="bug" then move(a,s.boss,.17)
-   elseif a.ends and s.time>=a.ends then
-    if a.selfKick and a.target and a.aim then launchDarkForce(s,a) end
-    a.target,a.aim,a.ends=nil,nil,nil;a.next=s.time+5
-   elseif not a.ends and s.time>=a.next then
-    a.target=s.player.ammo and s.player or s.raid[9].ammo and s.raid[9] or s.raid[10].ammo and s.raid[10] or s.player
-    a.aim=at(a.target.x,a.target.y);a.ends=s.time+2.6
+   local clearRate=a.kind=="wing" and 3.7 or (a.waitForCargo or a.cast=="leap") and 2.2 or 10
+   a.hp=max(0,a.hp-clearRate*step)
+   if a.hp>0 and s.time>=(a.stunned or 0) then
+    if a.ends then
+     if s.time>=a.ends then
+      local p=a.target
+      if p then
+       if a.cast=="leap" then
+        a.x,a.y=p.x,p.y
+        a.waitForCargo=nil
+        p.stunnedUntil=s.time+2
+        local carrying=p.ammo~=nil
+        volatile(s,p,p==s.player,"leapCargo")
+        if p==s.player then hp(s,16,not carrying and "leap" or nil,"leap") end
+       elseif a.cast=="spit" then
+        if a.selfKick then
+         p.spitUntil,p.spitTick=s.time+20,s.time+1
+         if p==s.player then hp(s,10,"spit","spit") end
+        end
+       elseif a.selfKick and a.aim then launchDarkForce(s,a) end
+      end
+      a.target,a.aim,a.ends,a.cast=nil,nil,nil,nil
+      a.next=a.kind=="bug" and math.huge or s.time+5
+     elseif a.cast=="leap" and not a.selfControl and a.ends-s.time<=3.35 then
+      -- NPC backup demonstrates controlling a Leap that targets an NPC carrier.
+      a.target,a.aim,a.ends,a.cast=nil,nil,nil,nil
+      a.stunned,a.next,a.waitForCargo=s.time+3,math.huge,nil
+     end
+    elseif s.time>=a.next then
+     -- Training cadence is keyed to the existing add wave, not a confirmed cast log.
+     local p=carrier(s)
+     if a.kind=="wing" then
+      a.target=a.spitNext and s.player or p or s.player
+      a.aim=at(a.target.x,a.target.y)
+      a.cast,a.ends=a.spitNext and "spit" or "force",s.time+(a.spitNext and 6 or 2.6)
+      a.spitNext=not a.spitNext
+     elseif p then
+      a.target,a.aim,a.cast,a.ends=p,at(p.x,p.y),"leap",s.time+5
+      a.selfControl=p==s.player
+     elseif a.waitForCargo and s.time<a.waitForCargo then a.next=s.time+.30
+     else a.next,a.waitForCargo=math.huge,nil end
+    elseif a.kind=="bug" and not a.waitForCargo then move(a,s.boss,.17) end
    end
   end
  end
@@ -362,7 +423,18 @@ local function simulate(self,c)
  local s=self.state
  local p=s.player
  local t=s.time+step;s.time=t
- EL.Simulation.MoveAvatar(self.avatar,p,c,step,F.scale,t,p.ammo and .95 or 1,1.15)
+ local haste=(p.ammo and .95 or 1)*((p.spitUntil or 0)>t and .5 or 1)
+ if (p.stunnedUntil or 0)>t then
+  self.avatar._jumpQueued=false
+  self.avatar._planarVX,self.avatar._planarVY=0,0
+  c,haste=noMovement,0
+ end
+ EL.Simulation.MoveAvatar(self.avatar,p,c,step,F.scale,t,haste,1.15)
+ if p.spitTick and t>=p.spitTick then
+  hp(s,3)
+  p.spitTick=p.spitTick+1
+  if p.spitTick>p.spitUntil then p.spitTick=nil end
+ end
  if abs(p.x)>F.bridge.half or p.y>F.bridge.front or p.y<F.bridge.rear then
   volatile(s,p,true,"edge")
   hp(s,120,"fall","edge")
@@ -443,7 +515,7 @@ local function simulate(self,c)
   hp(s,pulse);raid(s,pulse*.70,"spire")
  end
  s.health=min(100,s.health+5.8*step);s.raidHP=min(100,s.raidHP+4.2*step)
- local amp=s.ampUntil>t and 1.38 or 1
+ local amp=s.ampUntil>t and titanshellAmp or 1
  local shield=s.dome and near(s.boss,s.dome,s.dome.r) and .40 or 1
  s.bossHP=max(0,s.bossHP-.106*amp*shield*step)
  if s.bossHP<=0 and not s.result then s.result="won" end

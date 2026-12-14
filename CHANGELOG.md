@@ -1,3 +1,11 @@
+## 0.20.8-maximum-review
+
+- Review all eight Worldcore training entries against Maximum's Heroic review and available PTR Journal evidence. Keep Xal'atath marked as a preview.
+- Fix Keth'rezar Wrath timing, Eccutus arrow geometry, shared Staff placement and Matrix Obliteration ticks.
+- Add Vixilath add-control drills and correct cannon buffs; improve Azhemoth post-landing tank positioning.
+- Fix shared Mercurial health, Devour Soul/Burst and Archaedas Warder, 15-core transition and star-link contact.
+- Include the timestamped review in the source package.
+
 ## 0.20.6-worldcore-range-review
 
 - Forgewatcher Eccutus: aim for an eight-stack Energy Beam handoff, following the ranged PTR group's seven-to-eight stack strategy. This is a training target, not a limit.

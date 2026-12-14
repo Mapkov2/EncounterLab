@@ -272,6 +272,11 @@ local function goal(s,b,i,shot,spike)
             return h.x+vx*along+nx*side,h.y+vy*along+ny*side,(b.role=="tank" and "hold add" or "spread on adds")
         end
     end
+    if s.burnStart and s.burnAnchor and b.role=="tank" then
+        local h=s.burnAnchor
+        local d=i==s.tank and .19 or -.13
+        return s.boss.x+h.x*d,s.boss.y+h.y*d,"lead boss to burn pools"
+    end
     if s.burnStart and t-s.burnStart<5.8 and #s.crust>0 then
         local best,dist
         for _,h in ipairs(s.crust) do

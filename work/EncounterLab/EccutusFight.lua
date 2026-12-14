@@ -78,9 +78,22 @@ local function phase(s,p,skip)
  if p<3 then cast(s,"phase",F.phaseAt[p+1],p+1) else cast(s,"finish",F.forgeAt[p]+31) end
  if skip then for i=#s.events,1,-1 do if s.events[i].at<s.time then table.remove(s.events,i) end end end
 end
+local function arrowNodes(flip)
+ return {point(-.78*flip,-.47),point(-.28*flip,.44),point(.26*flip,-.44),point(.75*flip,.45)}
+end
 local function pattern(p,flip)
  local list={}
- if p==3 then
+ if p==2 then
+  local nodes=arrowNodes(flip)
+  for i=1,3 do
+   local a,b=nodes[i],nodes[i+1]
+   list[i]={}
+   for j=1,3 do
+    local t=.12+.20*j
+    list[i][j]=point(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)
+   end
+  end
+ elseif p==3 then
   for i=1,3 do
    local x=(i-2)*.49*flip
    list[i]={point(x-.04,-.04),point(x+.044,.026),point(x-.019,.11)}
@@ -137,7 +150,6 @@ local function idealTarget(s,lane,which)
   for _,o in ipairs(arr) do x,y=x+o.x,y+o.y end
   return #arr>0 and point(x/#arr,y/#arr) or b
  end
- if which=="bow" then return point(b.x+.019,b.y+.24) end
  return point(a.x+(b.x-a.x)*1.32,b.y+.21)
 end
 local function lineBetween(a,b,extended)
@@ -151,17 +163,24 @@ local function beginWeapon(s,ordinal)
   ordinal=ordinal,lines={},people={},lane=(ordinal+s.mirror+2)%3+1}
  local own=ordinal%3~=s.skipOwn[s.phase]
  if kind=="staff" then
-  q.goal=idealTarget(s,q.lane,"staff")
+  q.station=idealTarget(s,q.lane,"staff")
   q.people={own and s.player or s.raid[5],s.raid[6],s.raid[7]}
+  q.goals={}
+  for j=1,#q.people do
+   local a=pi/2+(j-1)*2*pi/#q.people
+   q.goals[j]=point(q.station.x+cos(a)*.265,q.station.y+sin(a)*.265)
+  end
+  q.goal=q.goals[1]
   q.own=own
  else
+  local nodes=kind=="arrow" and arrowNodes(s.mirror)
+  if nodes then q.origin=nodes[1] end
   for i=1,3 do
    local marked=own and i==q.lane and s.player or s.raid[4+i]
-   local goal=idealTarget(s,i,kind=="arrow" and "bow" or "blade")
+   local goal=nodes and nodes[i+1] or idealTarget(s,i,"blade")
    local x=(i-2)*.47*s.mirror
-   local from=kind=="blade" and point(x,-.86) or s.raid[7+i]
-   local start=point(x,-.54)
-   q.people[i]={p=marked,from=from,sourceGoal=start,goal=goal}
+   local from=not nodes and point(x,-.86) or nil
+   q.people[i]={p=marked,from=from,goal=goal}
    if marked==s.player then
     q.own=i;q.goal=goal
     if kind=="blade" and (s.seed+ordinal)%3==0 then q.dispelAt=q.ends-1.10 end
@@ -207,8 +226,11 @@ local function destroy(s,o,kind)
  if not o.alive then return end
  o.alive=false;o.deadAt=s.time;o.cause=kind
  if kind=="lens" then
-  s.detonated=s.detonated+1;s.obliteration=s.obliteration+1
+  s.detonated=s.detonated+1
+  if s.time>=s.obliterationEnd then s.obliteration,s.nextObliteration=0,nil end
+  s.obliteration=s.obliteration+1
   s.obliterationEnd=s.time+30
+  s.nextObliteration=s.nextObliteration or s.time+5.2
   raidHit(s,14+(s.obliteration-1)*2.5,"overload")
  else
   s.cleared=s.cleared+1
@@ -254,13 +276,12 @@ local function moveNPCs(s)
      if q.locked then
       local angle=j*2*pi/3
       go=point(q.center.x+cos(angle)*.29,q.center.y+sin(angle)*.29)
-     else go=point(q.goal.x+(j-2)*.05,q.goal.y-.015) end
+     else go=q.goals[j] end
     end
    end
   elseif q then
    for _,pair in ipairs(q.people) do
     if pair.p==a then go=pair.goal end
-    if pair.from==a then go=pair.sourceGoal end
    end
   end
   if f and f.enabled then
@@ -292,7 +313,9 @@ local function calcWeapon(s)
     q.decoy=point(v.p.x,v.p.y)
    end
    local target=q.own==i and q.decoy or v.p
-   q.lines[i]=lineBetween(v.from,target,q.kind=="blade" and .25 or 0)
+   local from=v.from
+   if q.kind=="arrow" then from=i==1 and q.origin or q.people[i-1].p end
+   q.lines[i]=lineBetween(from,target,q.kind=="blade" and .25 or 0)
   end
  end
 end
@@ -301,13 +324,16 @@ local function fireWeapon(s)
  local used,ownHits,hadTarget=0,0,0
  for _,o in ipairs(s.matrices) do
   if o.alive then
-   if o.lane==q.lane then hadTarget=hadTarget+1 end
+   if o.lane==q.lane or q.kind=="arrow" and q.own and o.lane==q.own+1 then hadTarget=hadTarget+1 end
    if q.kind=="staff" then
     if near(o,q.center,q.r) then destroy(s,o,q.kind);used=used+1;ownHits=ownHits+1 end
    else
     for i,l in ipairs(q.lines) do
      if dotSeg(o.x,o.y,l.a,l.b)<.043^2 then
-      destroy(s,o,q.kind);used=used+1;if q.own==i then ownHits=ownHits+1 end;break
+      destroy(s,o,q.kind);used=used+1;if q.own==i or q.kind=="arrow" and q.own==i-1 then
+       if q.kind~="arrow" or o.lane==q.own or o.lane==q.own+1 then ownHits=ownHits+1 end
+      end
+      break
      end
     end
    end
@@ -321,12 +347,18 @@ local function fireWeapon(s)
   end
   raidHit(s,7,"staff")
  else
-  for i,l in ipairs(q.lines) do
-   if q.own~=i and dotSeg(s.player.x,s.player.y,l.a,l.b)<.044^2 then playerHit(s,22,q.kind,"cross") end
+  if q.kind=="arrow" and q.own then
+   playerHit(s,8)
+  else
+   for i,l in ipairs(q.lines) do
+    if q.own~=i and dotSeg(s.player.x,s.player.y,l.a,l.b)<.044^2 then playerHit(s,22,q.kind,"cross") end
+   end
   end
   s.flash={lines=q.lines,ends=s.time+.34}
  end
- if q.own and hadTarget>0 and ownHits==0 then playerHit(s,0,q.kind,"aim") end
+ if q.own and hadTarget>0 and (ownHits==0 or q.kind=="arrow" and ownHits<hadTarget) then
+  playerHit(s,0,q.kind,q.kind=="arrow" and "ricochet" or "aim")
+ end
  s.weaponHits[q.kind]=(s.weaponHits[q.kind] or 0)+used
  s.lastWeapon=q.kind;s.weapon=nil
 end
@@ -486,12 +518,16 @@ local function step(self,c)
   p.staffTick=p.staffTick+1
   if p.staffTick>p.staffUntil+1e-8 then p.staffTick,p.staffUntil=nil,nil end
  end
+ if s.nextObliteration and t>=s.nextObliteration and s.nextObliteration<=s.obliterationEnd then
+  s.nextObliteration=s.nextObliteration+5.2
+  playerHit(s,s.obliteration*10)
+  raidHit(s,s.obliteration*13,"overload")
+ end
+ if t>=s.obliterationEnd then s.obliteration,s.nextObliteration=0,nil end
  if t>=s.nextPulse then
   s.nextPulse=s.nextPulse+1
   local stack=p.beamUntil>t and p.stacks or 0
-  local over=s.obliterationEnd>t and s.obliteration or 0
-  if over==0 then s.obliteration=0 end
-  local pulse=(s.static and s.static>t and 4.6 or 0)+(s.forge and 3 or 0)+stack*.48+over*2.7
+  local pulse=(s.static and s.static>t and 4.6 or 0)+(s.forge and 3 or 0)+stack*.48
   playerHit(s,pulse)
   raidHit(s,pulse*.68,"static")
  end

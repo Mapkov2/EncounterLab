@@ -2,7 +2,7 @@
 ## Title: EncounterLab
 ## Notes: Standalone 3D raid practice: Worldcore full pulls, Past Raid drills and mistake replay.
 ## Author: Mapko
-## Version: 0.20.7-eccutus-lens
+## Version: 0.20.8-maximum-review
 ## SavedVariables: EncounterLabDB, EncounterLabMouseTrace
 ## Category: Minigames
 ## X-Wago-ID: BNBmPgGx

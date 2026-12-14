@@ -50,8 +50,8 @@ local function domainRole(s)
 end
 local function domainHelp()
  return tr(
-  "Your team stays fixed. A enters on the first Abyssal Domain, B on the second. Take exactly one of the two soaks for Void-Tempered before Phantasmal Wrath. At impact, the wall locks both groups on their sides. Inside: grab nearby orbs and dodge each slam. Outside: intercept orbs and drop pools near the arena edge.",
-  "Dein Team bleibt fest. A geht bei der ersten Abyssal Domain rein, B bei der zweiten. Soake genau einen der zwei Tankkreise für Void-Tempered vor Phantasmal Wrath. Beim Einschlag trennt die Wand beide Gruppen. Drinnen: Orbs von den Seitenportalen abfangen und Schlägen ausweichen. Draußen: Orbs abfangen und Pfützen am Arenarand ablegen.")
+  "Your team stays fixed. A enters on the first Abyssal Domain, B on the second. Take exactly one of the two soaks for Void-Tempered before Phantasmal Wrath. At impact, the wall locks both groups on their sides. Inside: dodge the half-room slams; intercept only reachable orbs. Outside handles incoming orbs and drops pools at the arena edge.",
+  "Dein Team bleibt fest. A geht bei der ersten Abyssal Domain rein, B bei der zweiten. Soake genau einen der zwei Tankkreise für Void-Tempered vor Phantasmal Wrath. Beim Einschlag trennt die Wand beide Gruppen. Drinnen: der markierten Hälfte ausweichen und nur erreichbare Orbs abfangen. Draußen: ankommende Orbs abfangen und Pfützen am Arenarand ablegen.")
 end
 local function coach(s)
  local p,a,q,w=s.player,s.domain,s.slam,s.echoWave
@@ -124,7 +124,7 @@ local function coach(s)
    detail=tr("The two side portals feed the boss. You can't leave until the barrier drops.","Die zwei Seitenportale schicken Orbs zum Boss. Bleib bis zum Ende in der Kuppel.")
   else
    action=tr("Stay inside. Watch which fist the boss raises.","Bleib drinnen. Achte darauf, welche Faust der Boss hebt.")
-   detail=tr("Catch nearby orbs from the side portals between slams. The barrier lifts after four hits.","Fang zwischen den Schlägen nahe Orbs von den Seitenportalen. Nach vier Treffern fällt die Barriere.")
+   detail=tr("Dodge across the split, not all the way across the dome. Catch nearby orbs only after dodging.","Wechsle nur über die Trennlinie, nicht durch die ganze Kuppel. Fang nahe Orbs erst nach dem Ausweichen.")
   end
  else
   local own=false
@@ -135,7 +135,14 @@ local function coach(s)
     or tr("Shoot the boss and keep the center clear.","Schieß auf den Boss und halt die Mitte frei."))
   detail=own and tr("After catching it, carry the debuff out and leave room for the next slam.","Trag den Debuff nach dem Abfangen nach außen und halt Platz für den nächsten Schlag frei.")
    or tr("The phase changes at 30%. Pools stay.","Bei 30% wechselt die Phase. Pfützen bleiben.")
-  if own then badge=tr("YOUR ORB","DEIN ORB") end
+  if a and a.active then
+   badge=own and tr("OUTER / YOUR ORB","OUTER / DEIN ORB") or tr("OUTER","OUTER")
+   if not own then
+    name=F.names.domain
+    action=tr("OUTER: stay out and cover the incoming orbs.","OUTER: Bleib draußen und fang ankommende Orbs ab.")
+    detail=tr("The other team handles the fist inside. Drop Madness pools at the arena edge.","Die andere Gruppe spielt die Faust drinnen. Leg Madness-Pfützen am Arenarand ab.")
+   end
+  elseif own then badge=tr("YOUR ORB","DEIN ORB") end
  end
  return name,action,detail,not s.result and at and (tr("Next: ","Danach: ")..next..(" / %.1fs"):format(at-s.time)) or "",badge
 end

@@ -133,6 +133,26 @@ local function spawn(s,k,x,y,hp,at)
  s.adds[#s.adds+1]=a
  return a
 end
+local function poolDamage(s,pool,amount)
+ pool.hp=max(0,pool.hp-amount)
+ for _,a in ipairs(pool.members) do
+  if not a.split then
+   a.hp=pool.hp
+   if a.hp==0 then a.deadAt=s.time;a.ends=nil end
+  end
+ end
+end
+local function splitMercurial(s,a)
+ local pool=a.pool
+ -- All visible copies track one effective pool; splitting must not refill it.
+ a.hp=0;a.deadAt=s.time;a.split=true;a.ends=nil
+ local one=spawn(s,a.role,a.x-.058,a.y+.018,pool.hp,s.time+1.25)
+ local two=spawn(s,a.role,a.x+.058,a.y-.018,pool.hp,s.time+1.5)
+ one.gen,two.gen=a.gen+1,a.gen+1
+ one.pool,two.pool,one.max,two.max=pool,pool,pool.max,pool.max
+ pool.members[#pool.members+1]=one;pool.members[#pool.members+1]=two
+ s.splits=s.splits+1
+end
 local function finishProliferate(s)
  local p=s.proliferate
  local k,groups=F.Classify(nodes(s))
@@ -222,7 +242,11 @@ local function process(s,e)
  elseif name=="gravity" then gravity(s)
  elseif name=="blast" then blast(s)
  elseif name=="cinders" then cinders(s)
- elseif name=="mercurial" then spawn(s,"mercurial",.40*(e.i%2==0 and -1 or 1),.16,128,s.time+.84) end
+ elseif name=="mercurial" then
+  local q=point(math.atan2(s.boss.y,s.boss.x)+pi,.42)
+  local a=spawn(s,"mercurial",q.x,q.y,128,s.time+.84)
+  a.pool={hp=a.hp,max=a.max,members={a}}
+ end
 end
 local function seal(s)
  local c=s.constellation
@@ -259,12 +283,9 @@ function F:Kick()
  if not a then return false,"noCast" end
  s.nextKick=s.time+14;s.kicks=s.kicks+1
  if a.role=="mercurial" and a.gen<4 then
-  local one=spawn(s,a.role,a.x-.058,a.y+.018,a.hp/2,s.time+2.3)
-  local two=spawn(s,a.role,a.x+.058,a.y-.018,a.hp/2,s.time+2.8)
-  one.gen,two.gen=a.gen+1,a.gen+1
-  a.hp=0;a.deadAt=s.time;a.split=true;s.splits=s.splits+1
- else a.next=s.time+5.0 end
- a.ends=nil
+  a.pool.assisted=true
+  splitMercurial(s,a)
+ else a.next=s.time+5.0;a.ends=nil end
  return true
 end
 function F:Defensive()
@@ -281,8 +302,11 @@ function F:Damage()
   if a.hp>0 and r<.86^2 and (not best or r<best) then nearest,best=a,r end
  end
  if nearest then
-  nearest.hp=max(0,nearest.hp-12)
-  if nearest.hp==0 then nearest.deadAt=s.time end
+  if nearest.pool then poolDamage(s,nearest.pool,12)
+  else
+   nearest.hp=max(0,nearest.hp-12)
+   if nearest.hp==0 then nearest.deadAt=s.time end
+  end
   s.shotTarget=nearest
  else
   local shield=s.constellation and not s.constellation.shieldDown and .01 or 1
@@ -331,8 +355,24 @@ local function addTick(s)
  for _,a in ipairs(s.adds) do
   if a.hp>0 then
    local rate=a.role=="minor" and 2.3 or a.role=="major" and 5.2 or 9.0
-   a.hp=max(0,a.hp-rate*fixed)
+   if a.pool then
+    local pool=a.pool
+    if pool.assisted then
+     local angle=(a.id%8)*pi/4
+     go(a,xy(s.boss.x+.095*cos(angle),s.boss.y+.095*sin(angle)),.15)
+    end
+    if pool.lastTick~=s.time then
+     pool.lastTick=s.time
+     local live=0
+     for _,m in ipairs(pool.members) do if m.hp>0 then live=live+1 end end
+     -- Approximate grouped raid cleave, not a literal raid damage scalar.
+     poolDamage(s,pool,rate*(1+.36*(live-1))*fixed)
+    end
+   else a.hp=max(0,a.hp-rate*fixed) end
    if a.hp==0 then a.deadAt=s.time;a.ends=nil
+   elseif a.ends and a.pool and a.pool.assisted and a.assistAt and s.time>=a.assistAt then
+    if a.gen<3 then splitMercurial(s,a)
+    else a.ends=nil;a.next=s.time+4 end
    elseif a.ends and a.ends<=s.time then
     if a.role=="mercurial" then
      s.silenced=s.time+12;damage(s,19,"silence","failure");hurtRaid(s,13,"silence")
@@ -342,7 +382,10 @@ local function addTick(s)
     if a.role=="major" then
      if a.nextKind=="rip" then rip(s,a);a.nextKind="gravity" else gravity(s,a);a.nextKind="rip" end
      a.next=s.time+5.0;a.uninterruptible=true
-    else a.ends=s.time+(a.role=="mercurial" and 3.2 or 4) end
+    else
+     a.ends=s.time+(a.role=="mercurial" and 3.2 or 4)
+     if a.pool then a.assistAt=s.time+.26+(a.id%3)*.10 end
+    end
    end
   end
  end
@@ -420,7 +463,7 @@ local function run(self,control)
  if s.wrack>0 then s.wrack=max(0,s.wrack-3.1*fixed) end
  s.health=min(100,s.health+6.6*fixed);s.raidHP=min(100,s.raidHP+(3.8-s.wrack*.024)*fixed)
  local shield=s.constellation and not s.constellation.shieldDown and .01 or 1
- s.bossHP=max(0,s.bossHP-.106*fixed*(1+.20*s.shatterCount)*shield)
+ s.bossHP=max(0,s.bossHP-.099*fixed*(1+.20*s.shatterCount)*shield)
  if s.bossHP<=0 and not s.result then s.result="won" end
  s.phase=min(4,s.wave+1)
 end

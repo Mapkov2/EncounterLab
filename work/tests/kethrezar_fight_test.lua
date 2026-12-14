@@ -129,8 +129,23 @@ untilTime(outer,18.05)
 check("Domain aura does not reach the party outside",not outer.state.player.inside and outer.state.health>70)
 
 local b=F.New(3,"echo")
+untilTime(b,84.95)
+b.state.health,b.state.nextPulse=63,90.34
 untilTime(b,85.1)
 check("echo checkpoint restores true ranged immunity and four simultaneous Echoes",b.state.player.tempered>b.state.time and #b.state.echoWave.echoes==4)
+check("Void-Tempered resists Wrath damage and its periodic effect",b.state.health>=63 and not b.state.player.nextWrathTick)
+local wrath=F.New(2,"echo")
+untilTime(wrath,84.95)
+local wx=wrath.state
+wx.player.tempered=0
+wx.nextPulse=90.35
+untilTime(wrath,85.10)
+check("untempered Wrath starts its own two-second periodic damage",wx.player.nextWrathTick and math.abs(wx.player.nextWrathTick-(wx.player.wrathUntil-28))<.001)
+untilTime(wrath,wx.player.nextWrathTick-.10)
+wx.health=65
+untilTime(wrath,wx.player.nextWrathTick+.035)
+check("Wrath ticks before the independent Oblivion's Grasp raid pulse",wx.nextPulse==90.35 and wx.health<65)
+
 local e=F.New(2,"final")
 untilTime(e,247.6)
 check("final checkpoint shrinks from the golden ring and starts a six-second slam",e.state.radius<.68 and e.state.slam.final and e.state.slam.ends-e.state.slam.start==6)

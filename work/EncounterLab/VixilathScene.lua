@@ -252,8 +252,12 @@ function S:Draw(s,camera,paused)
    local c=a.kind=="wing" and shade.purple or shade.blue
    sprite(self,a.x,a.y,a.z+.98,a.kind=="wing" and 5.0 or 2.5,c,"KethrezarRift.tga")
    if a.ends and a.aim then
-    line(self,a,a.aim,a.selfKick and shade.danger or shade.purple,a.selfKick and 4 or 2,3,.24)
-    if a.selfKick then ring(self,a.aim.x,a.aim.y,.07,shade.danger,2.1) end
+    local leap=a.cast=="leap"
+    local aimed=leap and a.target or a.aim
+    local owned=leap and a.selfControl or a.selfKick
+    local color=leap and shade.gold or a.cast=="spit" and shade.green or shade.purple
+    line(self,a,aimed,color,owned and 4 or 2,leap and .28 or 3,.24)
+    if owned then ring(self,aimed.x,aimed.y,.07,color,2.1) end
    end
   end
  end

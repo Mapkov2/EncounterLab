@@ -2098,11 +2098,15 @@ test("Gemellus shows the native platform, all three constellations and a health-
  assert(g.cast:IsShown() and g.castText:GetText():find("Proliferate",1,true))
  g.actions[3]:GetScript("OnClick")(g.actions[3])
  assert(s.plan=="pair" and EL.GemellusFight.Classify(s.proliferate.goals)=="pair")
- s.adds={{x=p.x+.06,y=p.y,role="mercurial",gen=0,hp=82,id=1,ends=s.time+3}}
- s.addSeq=1
+ local pool={hp=82,max=82,members={}}
+ local first={x=p.x+.06,y=p.y,role="mercurial",gen=0,hp=82,id=1,ends=s.time+3,pool=pool}
+ pool.members[1]=first
+ s.adds={first};s.addSeq=1
  keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T")
  keyboard.T=nil;fire(ui.input.frame,"OnKeyUp","T")
- assert(s.splits==1 and #s.adds==3 and s.adds[1].hp==0 and s.adds[2].hp+s.adds[3].hp==82)
+ assert(s.splits==1 and #s.adds==3 and s.adds[1].hp==0)
+ assert(s.adds[2].pool==pool and s.adds[3].pool==pool and pool.hp==82 and s.adds[2].hp==82 and s.adds[3].hp==82)
+ assert(f:Damage() and pool.hp==70 and s.adds[2].hp==70 and s.adds[3].hp==70)
  ui:ShowTrainingTools();clickText(ui,"Leader of the Swarm");assert(ui.wcSoloFight.state.shattered.invaders and ui.wcSoloFight.state.plan=="swarm")
  ui:ShowTrainingTools();clickText(ui,"Two From One");assert(ui.wcSoloFight.state.shattered.swarm and ui.wcSoloFight.state.plan=="pair")
  ui:SelectEncounter("vixilath");ui:Start(false,"omega");tick()

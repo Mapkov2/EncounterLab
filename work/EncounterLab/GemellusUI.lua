@@ -99,8 +99,8 @@ local function coach(s)
   elseif cast then
    name=cast.role=="mercurial" and F.names.silence or F.names.sear
    action=tr("Interrupt the marked add.","Unterbrich das markierte Add.")
-   detail=cast.role=="mercurial" and tr("A kick splits Mercurial without healing it. Finish the smaller copies.",
-    "Ein Kick teilt Mercurial, ohne es zu heilen. Erledige die kleineren Kopien.")
+   detail=cast.role=="mercurial" and tr("Kick to split Mercurial. The copies share health; stack and cleave them.",
+    "Kick zum Teilen. Die Kopien teilen sich HP; zieh sie zusammen und cleave sie.")
     or tr("Minoris does not split when kicked.","Minoris teilt sich beim Kick nicht.")
   elseif s.wrack>1 then
    name="Astral Cinders / Wrack"

@@ -608,6 +608,12 @@ local function resolveLanes(s)
     for i=#s.lanes,1,-1 do
         local l=s.lanes[i]
         if s.time>=l.ends then table.remove(s.lanes,i)
+        elseif l.kind=="star" then
+            if s.time>=l.start and s.time+1e-8>=(l.nextTick or l.start)
+                and distanceToLane(s.player,l)<=l.width*l.width then
+                l.nextTick=s.time+1
+                hit(s,29,"Umbral Constellation","The beam slows and deals damage while you stay in it. Take the route around the stars.")
+            end
         elseif not l.hit and s.time>=l.start and distanceToLane(s.player,l)<=l.width*l.width then
             l.hit=true
             if l.kind=="circuit" then
@@ -618,10 +624,6 @@ local function resolveLanes(s)
             elseif l.kind=="eradicate" then
                 if hit(s,46,"Directive: Eradicate","Find the gap between the lightning lines before they activate.") then
                     s.stunnedUntil=s.time+6
-                end
-            elseif l.kind=="star" then
-                if hit(s,29,"Umbral Constellation","Bait your star at the rim, then keep clear of the line joining the stars.") then
-                    s.slowUntil=s.time+2.2
                 end
             elseif l.kind=="bulwark" then
                 if hit(s,39,"Directive: Bulwark","Stay out of the guardian barrier.") then
@@ -734,7 +736,7 @@ local function stepConstructs(s,dt)
     local p=s.player
     for i=#s.adds,1,-1 do
         local a=s.adds[i]
-        if a.kind=="warder" then
+        if a.kind=="warder" and a.hp>0 then
             local side=(math.floor((s.time-a.born)/8)%2==0 and -1 or 1)
             local wasDark=a.x<s.eclipse
             local ox,oy=a.x,a.y
@@ -1287,6 +1289,8 @@ local function stepFight(self,dt)
         if l.kind=="circuit" and s.time>l.shows and s.time<l.ends then
             local progress=min(1,(s.time-l.shows)/.31)
             if distanceToLane(p,l,progress)<=l.width*l.width then speed=min(speed,.086);break end
+        elseif l.kind=="star" and s.time>=l.start and s.time<l.ends then
+            if distanceToLane(p,l)<=l.width*l.width then speed=min(speed,.43*.30) end
         end
     end
     if s.liveNetwork then speed=speed*.40 end
@@ -1377,7 +1381,8 @@ local function stepFight(self,dt)
     elseif s.phase==2 then
         stepConstructs(s,dt)
         stepCustodians(s,dt)
-        if s.reforming and s.time+1e-8>=s.reforming and s.time+1e-8>=chronology.totality then finale(s) end
+        -- The deposit, not the reference pull's clock, ends Meltdown.
+        if s.reforming and s.time+1e-8>=s.reforming then finale(s) end
         if s.phase==2 and s.time-s.phaseAt>=110 then wipe(s,"Runaway Meltdown","The console was not restored in time. Keep killing and depositing each wave.") end
     else
         stepConstructs(s,dt)

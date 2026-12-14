@@ -134,6 +134,12 @@ check("logged 8-second first Sling, two flight phases and final six-crystal kill
     run(sim,153);assert(#s.cover==2 and #s.adds==0 and #s.shardlings==1)
     place(s,s.cover[1].cx,s.cover[1].cy)
     run(sim,161.115);assert(not s.aerial and s.burnStart and not s.player.dead,tostring(s.lastHit))
+    -- Dratnos' group repositions toward the burn pools only after descent.
+    assert(s.boss.x==0 and s.boss.y==0 and s.burnAnchor and s.bossPath)
+    run(sim,165)
+    assert(s.boss.x^2+s.boss.y^2>100 and s.boss.x*s.burnAnchor.x+s.boss.y*s.burnAnchor.y>0)
+    run(sim,175)
+    assert(s.boss.x==0 and s.boss.y==0 and not s.burnAnchor)
     sling(192.11,5,8.02)
     sling(224.123,5,8.01)
     sling(256.126,5,8.01)

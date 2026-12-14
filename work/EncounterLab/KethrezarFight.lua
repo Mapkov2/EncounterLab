@@ -76,12 +76,10 @@ local function startEchoes(s)
     s.echoCount=s.echoCount+1;s.nextEcho=s.nextEcho+100
     local p=s.player
     if p.tempered<=s.time then
-        hit(s,27,"wrath")
-        p.wrathUntil=s.time+30
+        summarize(s,"wrath")
+        p.wrathUntil,p.nextWrathTick=s.time+30,s.time+2
         local len=max(.01,magnitude(p.x,p.y))
         if len<=.01 then p.y=-.12 else p.x,p.y=p.x/len*.87,p.y/len*.87 end
-    else
-        hit(s,5)
     end
     raidHit(s,12,"wrath")
     local w={echoes={},start=s.time,fire=s.time+15.45,ends=s.time+22.45}
@@ -312,7 +310,7 @@ local function endOfOblivion(s)
     s.orbs={}
     s.nextAssault,s.nextOrbs=s.time+2.5,s.time+3.8
     local function release(p)
-        p.inside,p.wallReady,p.wrathUntil,p.tempered=nil,nil,nil,0
+        p.inside,p.wallReady,p.wrathUntil,p.nextWrathTick,p.tempered=nil,nil,nil,nil,0
         -- The room shrinks under you; that is not walking into Void Bound.
         local len=magnitude(p.x,p.y)
         if len>s.radius then
@@ -518,9 +516,14 @@ local function step(self,controls)
         end
     end
     if not touching then p.activePool=nil end
+    if p.nextWrathTick and t>=p.nextWrathTick then
+        hit(s,12)
+        p.nextWrathTick=p.nextWrathTick+2
+        if p.nextWrathTick>p.wrathUntil+1e-8 then p.nextWrathTick,p.wrathUntil=nil,nil end
+    end
     if t>=s.nextPulse then
         s.nextPulse=s.nextPulse+2
-        hit(s,(s.phase==2 and 7 or 4)+((p.wrathUntil or 0)>t and 12 or 0))
+        hit(s,s.phase==2 and 7 or 4)
         raidHit(s,s.phase==2 and 7.5 or 4.2,"raid")
     end
     s.health=min(100,s.health+dt*(p.inside and 5.3 or 5.0)*max(.2,1-.10*p.stacks))

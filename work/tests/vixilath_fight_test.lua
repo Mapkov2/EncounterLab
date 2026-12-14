@@ -23,6 +23,75 @@ bodyblock:Advance(.12,{})
 check("Dark Force is blocked by the first player instead of erupting on the marked carrier",
  bs.player.ammo and bs.volatilized==0 and bs.darkForceHits==1)
 
+local amp=F.New(41)
+local as=amp.state
+as.events={}
+local ac=as.cannons[1]
+as.player.x,as.player.y=ac.x,ac.y
+ac.mode="loaded"
+check("Titanshell fires a 20-second boss vulnerability",amp:Interact("amp") and as.ampUntil-as.time==20)
+local base=as.bossHP
+check("Titanshell gives 50 percent more player damage",amp:Damage() and abs(base-as.bossHP-.074*1.50)<1e-8)
+as.time=20;local expired=as.bossHP
+check("Titanshell no longer amplifies after 20 seconds",amp:Damage() and abs(expired-as.bossHP-.074)<1e-8)
+local clean=F.New(41)
+local cs=clean.state
+cs.events={}
+local cc=cs.cannons[1]
+cs.player.x,cs.player.y=cc.x,cc.y
+cc.mode="loaded"
+check("Realmbreaker gives the player a 12-second cleanup window",clean:Interact("clear") and cs.player.destabilize-cs.time==12)
+for i,a in ipairs(cs.raid) do
+ assert(a.destabilize-cs.time==12,"Realmbreaker must give Destabilize to raid member "..i)
+end
+check("Realmbreaker gives all NPCs Destabilize",true)
+
+local control=F.New(41)
+local ts=control.state
+ts.events={}
+local player=ts.player
+local wing={kind="wing",x=player.x,y=player.y,z=2.1,hp=85,cast="spit",ends=.10,target=player,selfKick=true}
+ts.adds={wing}
+check("Winged Horror's Void Spit is interrupted without a projectile",control:Kick() and not wing.ends and #ts.darkForce==0)
+wing.cast,wing.ends,wing.target="spit",.10,player
+control:Advance(.12,{})
+check("uncaught Void Spit leaves a 20s slow and periodic damage instead of an orb",player.spitUntil-ts.time>19 and player.spitTick>ts.time and #ts.darkForce==0)
+local leap=F.New(19)
+local ls=leap.state
+ls.events={}
+local lp=ls.player
+lp.ammo={expires=15,cannon=1}
+local bug={kind="bug",x=lp.x,y=lp.y,z=0,hp=35,cast="leap",ends=.10,target=lp,selfControl=true}
+ls.adds={bug}
+check("Stun cancels the Burrower's Leap without destroying the cargo",leap:Stun() and not bug.ends and lp.ammo)
+bug.cast,bug.ends,bug.target,bug.stunned="leap",.10,lp,0
+leap:Advance(.12,{})
+check("uncaught Frantic Leap stuns the target and detonates that target's ammo",not lp.ammo and lp.stunnedUntil-ls.time>1.9 and ls.volatilized==1)
+
+local oldX,oldY=lp.x,lp.y
+leap:Advance(.10,{forward=1,jump=true})
+check("a leap stun stops movement, jumping and attacks",lp.x==oldX and lp.y==oldY and lp.z==0 and not leap:Damage())
+local spawn=F.New(41)
+local ss=spawn.state
+ss.events={{key="add",at=.1,index=1}}
+ss.player.x,ss.player.y=0,-.7
+ss.player.ammo={expires=15,cannon=1}
+spawn:Advance(.10,{})
+untilTime(spawn,1.65)
+local seenLeap=false
+for _,a in ipairs(ss.adds) do
+ if a.cast=="leap" and a.target==ss.player and a.ends-ss.time>4 then seenLeap=true end
+end
+check("a spawned Burrower telegraphs Leap during a cargo window",seenLeap and spawn:Stun())
+EL.WorldcoreSoloSpecs={}
+assert(loadfile("EncounterLab/VixilathUI.lua"))("EncounterLab",EL)
+local spec=EL.WorldcoreSoloSpecs.vixilath
+local title,action=spec.coach(ls)
+check("the player sees why their ammo was lost after Leap",title=="Frantic Leap" and action:find("Stunned",1,true))
+local found
+for _,item in ipairs(spec.actions) do if item[1]=="stun" then found=true end end
+check("the trainer exposes a separate Stun action",found)
+
 local function run(seed,mode)
  local f=F.New(seed)
  local s=f.state
@@ -74,7 +143,7 @@ local function run(seed,mode)
   f:Advance(.10,movement(s,x,y))
   if mode~="low-dps" and s.time%1.8<1.40 then f:Damage() end
   if s.health<42 then f:Defensive() end
-  if mode~="volatile" then f:Kick() end
+  if mode~="volatile" then f:Kick();f:Stun() end
   if s.lastMistake~=prev then
    local m=s.lastMistake
    if m then seen[m.key]=(seen[m.key] or 0)+1 end

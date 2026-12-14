@@ -79,6 +79,26 @@ do
  for _,a in ipairs(s.markers) do if a==m then found=true end end
  check("Sear expires without creating a pool",not found and #s.zones==0)
 end
+do
+ local f=F.New(2);local s=f.state
+ s.boss.x,s.boss.y=.14,.15
+ s.time=34.99;f:Advance(.02,{})
+ local a=s.adds[1]
+ check("Mercurial spawn is opposite the boss across arena center",a and a.x*s.boss.x+a.y*s.boss.y<0 and
+  abs(a.x*s.boss.y-a.y*s.boss.x)<1e-8)
+ s.player.x,s.player.y=a.x,a.y
+ a.ends=s.time+2
+ local remaining=a.hp
+ check("Mercurial cast can be kicked",f:Kick())
+ local one,two=s.adds[2],s.adds[3]
+ check("Split preserves the original health pool",one.hp==remaining and two.hp==remaining and one.pool==two.pool)
+ check("Direct damage reaches the split pack",f:Damage())
+ check("Damage to one copy lowers both bars",one.hp==remaining-12 and two.hp==one.hp)
+ for i=1,44 do f:Advance(.1,{}) end
+ check("Raid assists early chained kicks toward eight shared-health copies",s.splits==7)
+ for i=1,100 do f:Advance(.1,{}) end
+ for _,a in ipairs(s.adds) do check("The shared pack dies together",a.hp==0) end
+end
 local modes={"stars","stars","silence","silence","edge","edge","rip","sear","low-dps","low-dps"}
 local wins,fails=0,0
 local first,last=math.huge,0

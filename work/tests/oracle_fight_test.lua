@@ -106,6 +106,32 @@ do
  f:Advance(.20,{yaw=math.pi/2,forward=1})
  assert(math.abs(s.player.x-x)+math.abs(s.player.y-y)<1e-8 and not f:Damage(),"Shattered Mind must lock controls")
 end
+do
+ local f=F.New(1);local s=f.state
+ s.time=27.03
+ for i,e in ipairs(s.events) do if e.key=="phantom" then s.index=i;break end end
+ f:Advance(.02,{})
+ local q=F.ActiveCast(s)
+ assert(q and q.key=="phantom","scenario must give the player Devour Soul")
+ assert(s.devourAbsorb and s.devourAbsorb>0,"Devour Soul must begin with a personal healing absorb")
+ local health,absorb=s.health,s.devourAbsorb
+ for i=1,11 do f:Advance(.10,{}) end
+ assert(s.health<health and s.devourAbsorb<absorb,"active Devour Soul ticks and absorbs incoming healing")
+ s.player.x,s.player.y=q.add.x,q.add.y
+ assert(f:Kick(),"the linked target can stop Devour Soul")
+ assert(s.devourAbsorb==0 and not F.ActiveCast(s),"interrupt clears the personal healing absorb")
+end
+do
+ local f=F.New(1);local s=f.state
+ s.time=40;s.events={};s.nextWhisper=60
+ s.adds={{hp=1,x=s.player.x,y=s.player.y,role="phantom",target=s.player,castStart=39,ends=44}}
+ s.bursts={{ends=42,next=40.5,ticks=3}}
+ local hp=s.raidHP
+ assert(f:Kick(),"overlap scenario must interrupt")
+ assert(s.raidHP==hp and s.lastMistake.detail=="stacked","record early interrupt but do not add a fabricated instant hit")
+ for i=1,12 do f:Advance(.1,{}) end
+ assert(#s.bursts==2 and s.raidHP<hp,"overlapping bursts tick separately")
+end
 local modes={{"rift",nil,"unsoaked"},{"kick",nil,"missedKick"},{"stack",nil,"stacked"},{"blind","turalyon","blind"},
  {"dps","turalyon","deadline"},{"dps","arator","deadline"},{"beam","final","beam"},{"mind","final","missedSoak"},
  {"hammer","turalyon","healBoss"},{"shade",nil,"caught"}}

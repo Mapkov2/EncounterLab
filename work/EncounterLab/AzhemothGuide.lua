@@ -78,8 +78,8 @@ cue("cover","Shattering Descent","raid","Get into the purple strip now. Outside 
     "Jetzt in den violetten Streifen. Draußen ist der Einschlag tödlich.","Die Hülle fängt den Einschlag ab. Stell dich hinter sie, von der Landestelle aus gesehen. Daneben zählt nicht.")
 cue("safe","Shattering Descent","raid","You are in cover. Stay in the strip until impact.","After the blast, the old dark puddles become gold. That is your damage window, not your shelter.",
     "Du bist geschützt. Bleib bis zum Einschlag im Streifen.","Erst danach werden die alten dunklen Pfützen gold. Das ist dein Schadensfenster, nicht dein Schutz.")
-cue("burn","Crumbled Azerite","range","Now step into a gold pool: double damage and healing.","The gold pools give +100% damage and healing while dealing fire ticks to you. Use your damage cooldowns. They shrink on their own.",
-    "Jetzt in eine goldene Pfütze: doppelter Schaden und doppelte Heilung.","Du bekommst +100 % Schaden und Heilung, kassierst darin aber regelmäßig Feuerschaden. Nutz deine CDs. Die Pfützen schrumpfen von allein.")
+cue("burn","Crumbled Azerite","range","Now step into a gold pool: double damage and healing.","The tank brings the boss toward the gold. Use your damage cooldowns in a pool before it shrinks, and watch the fire ticks.",
+    "Jetzt in eine goldene Pfütze: doppelter Schaden und doppelte Heilung.","Der Tank zieht den Boss Richtung Gold. Nutz deine Schadens-CDs in der Pfütze, bevor sie schrumpft, und achte auf den Feuerschaden.")
 cue("buff","Crumbled Azerite","range","Buff active. Keep shooting, watch your HP.","You only get the training damage bonus while in the gold pool. Leave if you need to survive or when the pool runs out.",
     "Buff aktiv. Mach Schaden und behalte deine HP im Blick.","Im Training zählt der Bonus, solange du im Gold stehst. Geh raus, wenn die HP knapp werden oder die Pfütze verschwindet.")
 cue("finish","Azhemoth","range","Finish Azhemoth. Hold or tap the shot key while you move.","The last practice mechanic is complete. Damage now determines when the boss falls.",

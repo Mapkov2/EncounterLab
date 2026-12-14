@@ -275,6 +275,20 @@ function A.Shoot(sim)
 end
 local function beginBurn(s)
     for _,h in ipairs(s.cover) do pool(s,h.x,h.y,3.8) end
+    -- Group tactic seen after the landing: tank near a cluster of burn pools.
+    -- Pick a covered side, but stay between the gold and the arena center.
+    local anchor,score
+    for _,h in ipairs(s.cover) do
+        local nearby=0
+        for _,patch in ipairs(s.crust) do
+            if d2(h.x,h.y,patch.x,patch.y)<=25^2 then nearby=nearby+1 end
+        end
+        if not score or nearby>score then anchor,score=h,nearby end
+    end
+    s.burnAnchor=anchor
+    s.bossPath=anchor and {fromX=0,fromY=0,x=anchor.x*.58,y=anchor.y*.58,
+        starts=s.time+.65,ends=s.time+3} or nil
+    s.recenterAt=nil
     s.aerial,s.burnStart=false,s.time
     s.burnReached,s.descentPath,s.failedDescent=nil,nil,nil
     s.boss.x,s.boss.y,s.boss.z=0,0,0
@@ -554,7 +568,8 @@ local function stepMechanics(self,dt)
     end
     if s.burnStart and t-s.burnStart>10 then
         if not s.burnReached then s.coachError={time=t,reason="Crumbled Azerite: missed buff"} end
-        s.crust={};s.burnStart=nil
+        s.crust={};s.burnStart,s.burnAnchor=nil,nil
+        s.bossPath={fromX=s.boss.x,fromY=s.boss.y,x=0,y=0,starts=t,ends=t+2.6}
     end
     if s.delugeDot and not s.player.dead then
         if t>=s.delugeDot.ends then s.delugeDot=nil

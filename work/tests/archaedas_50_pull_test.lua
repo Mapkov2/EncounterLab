@@ -112,7 +112,7 @@ local function runFull(seed,direct,duty)
     assert(s.console.playerDeposits>0 and s.console.playerDeposits+s.console.npcDeposits==15)
     assert(s.time>F.Timeline.wipe and s.time<F.Timeline.enrage and s.massSetsCleared>=7 and s.cosmosWaves>=7)
     assert(flags.wipeHP>=23 and flags.wipeHP<=46,"unexpected HP at reference wipe "..tostring(flags.wipeHP))
-    assert(math.abs(flags.phase3At-F.Timeline.totality)<8,"Mainframe drifts implausibly: "..tostring(flags.phase3At))
+    assert(flags.phase3At and s.console.discharge and math.abs(flags.phase3At-s.console.discharge-2.52)<.04,"Totality did not follow the 15th component: "..tostring(flags.phase3At))
     return s
 end
 

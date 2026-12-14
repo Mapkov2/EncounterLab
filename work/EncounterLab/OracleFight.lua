@@ -72,7 +72,7 @@ local function enter(s,phase)
  table.sort(s.events,function(a,b) return a.at==b.at and a.key<b.key or a.at<b.at end)
  s.index,s.adds,s.rifts,s.zones,s.dangers,s.threads,s.bursts=1,{},{},{},{},{},{}
  s.nextWhisper=s.time+3;s.currentCast=nil;s.beam=nil;s.mind=nil
- s.discharge=nil;s.shift=nil;s.nextVision=nil;s.energy=0
+ s.discharge=nil;s.shift=nil;s.nextVision=nil;s.energy=0;s.devourAbsorb=0
  s.player.goal=nil;s.silenced=0;s.disorientedUntil=0;s.mistSilence=0;s.nextKick=s.time
  s.boss=unit(0,phase==1 and .18 or .09,"boss")
  s.bossHP=phase==1 and 100 or phase==4 and (s.oracleHP or 62) or 100
@@ -120,7 +120,10 @@ local function invocation(s,k,n)
   a.slot=i
   a.kickAt=s.time+(ph and (4.0+(i-1)*3.35) or 0)
   a.ends=s.time+(ph and 18.2 or 25)
-  if ph then a.castStart=s.time else a.moving=true end
+  if ph then
+   a.castStart=s.time
+   if a.target==s.player then s.devourAbsorb=18;a.nextDevour=s.time+1 end
+  else a.moving=true end
  end
 end
 local function event(s,e)
@@ -189,9 +192,10 @@ end
 local function snap(s,a,npc)
  local t=s.time
  for _,o in ipairs(s.bursts) do
-  if o.ends>t and not npc then hurt(s,13,"burst","stacked");raidHit(s,15,"burst");break end
+  if o.ends>t and not npc then record(s,"burst","stacked");break end
  end
- s.bursts[#s.bursts+1]={ends=t+3,next=t+.1}
+ s.bursts[#s.bursts+1]={ends=t+3,next=t+1,ticks=3}
+ if a.target==s.player then s.devourAbsorb=0 end
  remove(a,t)
 end
 local function abilitiesBlocked(s)
@@ -284,7 +288,9 @@ local function adds(s)
    if a.role=="phantom" then
     if a.target~=p and t>=a.kickAt then snap(s,a,true)
     elseif t>=a.ends then
-     snap(s,a,false);hurt(s,25,"phantom","missedKick");raidHit(s,22,"phantom")
+     snap(s,a,true);record(s,"phantom","missedKick")
+    elseif a.target==p and t>=a.nextDevour then
+     a.nextDevour=a.nextDevour+1;hurt(s,4)
     end
    elseif a.role=="shade" then
     move(a,a.target,.129)
@@ -461,8 +467,10 @@ local function step(self,c)
  raidMove(s);adds(s);ground(s)
  for i=#s.bursts,1,-1 do
   local b=s.bursts[i]
-  if t>=b.ends then table.remove(s.bursts,i)
-  elseif t>=b.next then b.next=t+1;hurt(s,4);raidHit(s,4.7,"burst") end
+  if t>=b.next then
+   b.next=b.next+1;b.ticks=b.ticks-1;hurt(s,4);raidHit(s,4.7,"burst")
+   if b.ticks==0 then table.remove(s.bursts,i) end
+  end
  end
  if t>=s.nextWhisper then
   s.nextWhisper=t+(s.phase==3 and 2 or 3)
@@ -472,7 +480,10 @@ local function step(self,c)
   hurt(s,5+holes*2.3+ramp*2.15+((s.bleed or 0)>t and 5 or 0))
   raidHit(s,7+holes*2.6+max(0,holes-1)*2.1+ramp*4.7,holes>0 and "hole" or "enrage")
  end
- s.health=min(100,s.health+6.4*dt);s.raidHP=min(100,s.raidHP+4.4*dt)
+ local healing=6.4*dt
+ local absorbed=min(s.devourAbsorb,healing)
+ s.devourAbsorb=s.devourAbsorb-absorbed
+ s.health=min(100,s.health+healing-absorbed);s.raidHP=min(100,s.raidHP+4.4*dt)
  local rate=({.166,1.04,1.31,.121})[s.phase]
  local floor=s.phase==1 and 35 or 0
  s.bossHP=max(floor,s.bossHP-rate*dt)
