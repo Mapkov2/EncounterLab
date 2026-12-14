@@ -117,9 +117,15 @@ do
  local health,absorb=s.health,s.devourAbsorb
  for i=1,11 do f:Advance(.10,{}) end
  assert(s.health<health and s.devourAbsorb<absorb,"active Devour Soul ticks and absorbs incoming healing")
+ for i=1,35 do f:Advance(.10,{}) end
+ assert(s.devourLink==q.add and s.devourAbsorb>0 and s.health<health-10,"ordinary healing must not clear a live channel after three seconds")
+ s.bursts={{ends=s.time+2.25,next=s.time+1,ticks=3}}
+ q.add.kickAt=s.time
+ local wait,slot=F.KickWindow(s)
+ assert(math.abs(wait-2.25)<.001 and slot==q.add.slot,"personal kick respects an ongoing raid burst")
  s.player.x,s.player.y=q.add.x,q.add.y
  assert(f:Kick(),"the linked target can stop Devour Soul")
- assert(s.devourAbsorb==0 and not F.ActiveCast(s),"interrupt clears the personal healing absorb")
+ assert(s.devourAbsorb==0 and not s.devourLink and not F.ActiveCast(s),"interrupt clears the personal healing absorb")
 end
 do
  local f=F.New(1);local s=f.state

@@ -181,9 +181,16 @@ function S:Draw(s,camera,paused)
     local h=.8+r.mass*4.4
     beam(self,r,r,{.38,.40,1,.42},9,.24,h)
     sparkle(self,r.x,r.y,.24,2.0+r.mass*4.4,{.31,.45,1,.63},"AzhemothBloom.tga")
-   elseif r.own then
-    -- Do not turn the square opening into a circular pool with an assignment ring.
-    rlabel=r
+   else
+    -- Four glints pick out the corners of the square soak check. The
+    -- column recedes as the rift closes, even with multiple players soaking.
+    local radius=r.r*.85
+    for i=0,3 do
+     sparkle(self,r.x+(i%2==0 and radius or -radius),r.y+(i<2 and radius or -radius),
+      .24,1.08,{.56,.86,1,r.own and .98 or .61},"GemellusStar.tga")
+    end
+    beam(self,r,r,{.38,.67,1,r.own and .76 or .38},r.own and 5 or 3,.15,.45+r.mass*4.2)
+    if r.own then rlabel=r end
    end
   end
  end

@@ -39,7 +39,7 @@ local notes={
  beam={"Move ahead of the sweeping purple beam.","Lauf vor dem rotierenden violetten Strahl her.",
   "Watch which way it turns. Keep moving until the sweep is actually over.","Achte auf die Drehrichtung. Lauf weiter, bis der Strahl wirklich aufhört."},
  shatteredMind={"Disoriented after missing Mind Crush.","Du hast Mind Crush verpasst und bist desorientiert.",
-  "Shattered Mind lasts 10 seconds. Stack on the tank before the next hit.","Shattered Mind dauert 10 Sekunden. Stell dich beim n\u00e4chsten Treffer zum Tank."},
+  "Shattered Mind lasts 10 seconds. Stack on the tank before the next hit.","Shattered Mind dauert 10 Sekunden. Stell dich beim nächsten Treffer zum Tank."},
  mind={"Stack on the blue tank ring, then leave the mist.","Stell dich zum Tank in den blauen Ring. Danach sofort raus aus dem Nebel.",
   "Mind Crush splits damage. Players outside are disoriented for 10 seconds; the leftover mist silences.","Mind Crush teilt den Schaden. Wer draußen steht, wird desorientiert. Der Nebel danach bringt dich zum Schweigen."},
  deadline={"Keep shooting before the vision reaches 100 energy.","Mach weiter Schaden, bevor die Vision 100 Energie erreicht.",
@@ -71,7 +71,15 @@ local function coach(s)
  local name=N[key] or key
  if key=="mind" then name="Mind Crush / Mindshatter Assault" end
  local badge=focus.own and tr("YOUR ASSIGNMENT","DEINE AUFGABE") or nil
- if key=="phantom" and (s.devourAbsorb or 0)>0 then badge=tr("HEALING ABSORB / YOUR KICK","HEILABSORB / DEIN KICK") end
+ if key=="phantom" and s.devourLink then
+  local left,slot=F.KickWindow(s)
+  if left then
+   local action=left>0 and tr("Hold your kick for %.1fs. Let the raid recover.","Kick in %.1f Sek. Lass den Raid erst hochheilen."):format(left)
+    or tr("Kick the Phantasm at the end of your link now.","Kick jetzt das Phantasm am Ende deiner Linie.")
+   return name,action,tr(note[3],note[4]),tr("Kick order %d / 4","Kick-Reihenfolge %d / 4"):format(slot),
+    tr("HEALING ABSORB","HEILABSORB")
+  end
+ end
  if key=="shatteredMind" then badge=tr("DISORIENTED %.1fs","DESORIENTIERT %.1fs"):format(math.max(0,focus.ends-s.time)) end
  if s.beam and s.mind then badge=tr("CRITICAL OVERLAP","KRITISCHE ÜBERLAPPUNG") end
  local t=next and (tr("Next: ","Danach: ")..(N[next.key] or next.key)..(" / %.1fs"):format(math.max(0,next.at-s.time))) or ""

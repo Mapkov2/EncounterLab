@@ -72,7 +72,7 @@ local function enter(s,phase)
  table.sort(s.events,function(a,b) return a.at==b.at and a.key<b.key or a.at<b.at end)
  s.index,s.adds,s.rifts,s.zones,s.dangers,s.threads,s.bursts=1,{},{},{},{},{},{}
  s.nextWhisper=s.time+3;s.currentCast=nil;s.beam=nil;s.mind=nil
- s.discharge=nil;s.shift=nil;s.nextVision=nil;s.energy=0;s.devourAbsorb=0
+ s.discharge=nil;s.shift=nil;s.nextVision=nil;s.energy=0;s.devourAbsorb=0;s.devourLink=nil
  s.player.goal=nil;s.silenced=0;s.disorientedUntil=0;s.mistSilence=0;s.nextKick=s.time
  s.boss=unit(0,phase==1 and .18 or .09,"boss")
  s.bossHP=phase==1 and 100 or phase==4 and (s.oracleHP or 62) or 100
@@ -122,7 +122,7 @@ local function invocation(s,k,n)
   a.ends=s.time+(ph and 18.2 or 25)
   if ph then
    a.castStart=s.time
-   if a.target==s.player then s.devourAbsorb=18;a.nextDevour=s.time+1 end
+   if a.target==s.player then s.devourLink=a;s.devourAbsorb=a.ends-s.time;a.nextDevour=s.time+1 end
   else a.moving=true end
  end
 end
@@ -195,7 +195,7 @@ local function snap(s,a,npc)
   if o.ends>t and not npc then record(s,"burst","stacked");break end
  end
  s.bursts[#s.bursts+1]={ends=t+3,next=t+1,ticks=3}
- if a.target==s.player then s.devourAbsorb=0 end
+ if a.target==s.player then s.devourAbsorb=0;s.devourLink=nil end
  remove(a,t)
 end
 local function abilitiesBlocked(s)
@@ -405,6 +405,13 @@ local function ground(s)
   end
  end
 end
+function F.KickWindow(s)
+ local a=s.devourLink
+ if not a then return end
+ local ready=a.kickAt
+ for _,b in ipairs(s.bursts) do ready=max(ready,b.ends) end
+ return max(0,min(ready,a.ends-.35)-s.time),a.slot
+end
 function F.Focus(s)
  local t=s.time
  local best={key=s.phase==1 and "rift" or s.phase==2 and "deadline" or s.phase==3 and "hymn" or "enrage",ends=t}
@@ -481,8 +488,10 @@ local function step(self,c)
   raidHit(s,7+holes*2.6+max(0,holes-1)*2.1+ramp*4.7,holes>0 and "hole" or "enrage")
  end
  local healing=6.4*dt
- local absorbed=min(s.devourAbsorb,healing)
- s.devourAbsorb=s.devourAbsorb-absorbed
+ -- While Devour Soul channels, its target cannot heal through the tether.
+ -- Track time left on the absorb, independent of the healing rate.
+ s.devourAbsorb=s.devourLink and max(0,s.devourLink.ends-t) or 0
+ local absorbed=s.devourLink and healing or 0
  s.health=min(100,s.health+healing-absorbed);s.raidHP=min(100,s.raidHP+4.4*dt)
  local rate=({.166,1.04,1.31,.121})[s.phase]
  local floor=s.phase==1 and 35 or 0
