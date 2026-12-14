@@ -1,6 +1,23 @@
 # Xal’atath Heroic: Dungeon Journal rehearsal
 
-Use Worldcore → Xal’atath or /el xalatath. Play the full 3D encounter as a ranged damage dealer or start from Horizon’s Gates, Twilight Execution or Empress. Use F to deal damage and Personal for heavy overlaps. When a mistake triggers, the coaching card pauses and explains that mechanic. Retry from just before it, or continue if the raid has not wiped.
+Choose **Worldcore → Journal guide → Practice this boss**, or type `/el xalatath` to open practice directly. The German path is **Worldcore → Journal-Guide → Diesen Boss üben**. Play the full encounter as a ranged damage dealer or start from Horizon’s Gates, Twilight Execution or Empress. Press **F** to deal damage. Use **Personal** for heavy overlaps. When a mistake triggers, the coaching card pauses and explains that mechanic. Retry from just before it, or continue if the raid has survived.
+
+## Learn one decision at a time
+
+These four practice entries use the same mechanics as a full pull. Each starts shortly before its first assignment and continues into the rest of the fight.
+
+| Start | First decision | Feedback |
+|---|---|---|
+| Psychic Torment | At full energy, find your Nightmare. Turn your character toward it and press F. | The line turns green when you face it. Its health replaces the boss bar until you escape. |
+| Galaxy’s Cloak | Spread 8 yards before impact. Then bring Sun to Sun or Star to Star within 16 seconds. | Red rings warn of overlap. Follow the line to your matching partner. The floating objects must touch. |
+| Devour | Get inside the gold crescent, then click Deliverance and click the group of marching adds. | The ground preview shows the strike area. An empty strike spends the charge. |
+| Maw of Infinity | Take a blue fragment before it enters the dark edge. Avoid crossing the edge and watch your stacks. | Missed fragments increase the radius and add a damage shield. This entry assumes one completed crescent and a spent charge. |
+
+### Journal rules and training choices
+
+The [12.2 PTR Journal ability list](https://www.wowhead.com/ptr-2/news/patch-12-2-dungeon-journal-for-the-worldcore-raid-and-the-gearhold-lair-384106#xalatath-2909-details-abilities) was checked on 14 December 2026. The eight-yard spread, 16-second orbit duration, 20-second Torment limit, 30-second hammer window, 20-second Maw, and 0.5-second fragment damage interval come from that entry. Pulverized ticks every two seconds for 16 seconds and increases subsequent Plummet damage by 500%. It can remain active as the Eyes open. The hammer includes accepted partner damage in co-op.
+
+The twelve-player formation, six pairs, equal gate groups, suggested meeting points, turning tolerance, five-second fragment debuff duration, health tuning and drill entry offsets are simulation choices. The two Eye groups share one health pool. The trainer models a ranged player's decisions and simplifies the other roles.
 
 Blizzard [excluded the last boss from the December PTR testing schedule](https://us.forums.blizzard.com/en/wow/t/midnight-eclipse-raid-testing-schedule/2434846/1). There is no verified Heroic pull for this build to reproduce. The [12.2 Dungeon Journal export](https://www.wowhead.com/news/patch-12-2-dungeon-journal-for-the-worldcore-raid-and-the-gearhold-lair-384106) is the source for phase names and known rules. The arena layout, cast pacing, movement and targeting assignments are provisional training interpretations. The encounter says Journal Preview (Journal-Vorschau in German) in both the selector and HUD. The native Xal’atath display ID 147740 is in the build 71269 journal creature table (encounter 2909); it also serves as a fallback for the Empress. The rehearsal uses the [datamined boss and Worldsoul art](https://www.wowhead.com/news/spoilers-models-and-animations-datamined-for-midnights-final-boss-384078) from build 71269 (boss file 8649657; Worldsoul files 8200413–8200416). Using the boss file at Ascension and changing the Worldsoul on Devour are visual interpretations, not confirmed in-game placements or timing. NPC recollections use placeholder native models. No original encounter audio has been asserted. The client-owned actor API is already used by the trainer; see Blizzard_SharedXML/ScriptedAnimations/ScriptAnimatedModelSceneActor.lua in Gethe/wow-ui-source revision 440c243e015489ff216f2f57a92530ee10643c2d.
 

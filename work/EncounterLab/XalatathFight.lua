@@ -128,9 +128,35 @@ local function enter(s,phase)
  end
  s.history[#s.history+1]={phase=phase,at=s.time,hp=s.bossHP}
 end
+-- Start selected mechanics a few seconds before their first tell. Keep the
+-- same event order, cast durations and collision code as a complete pull.
+local entries={
+ torment={phase=1,offset=script.fear[1]-4},
+ orbits={phase=4,offset=final.cloak[1]-3},
+ light={phase=4,offset=final.devour[1]-4},
+ infinity={phase=4,offset=final.maw[1]-2},
+}
+local function startAt(s,entry)
+ s.entered=-entry.offset
+ s.energyStart=s.entered
+ if s.phase==4 then
+  s.cast=nil
+  s.energyStart=s.entered+4
+  if entry.offset>final.devour[1] then
+   -- Model a successful preceding crescent and spent Deliverance charge.
+   s.devourIndex,s.emPower,s.worldsoulMight=2,1,1
+   s.energyStart=s.entered+final.devour[1]+7
+  end
+ end
+ for i,e in ipairs(s.events) do
+  e.at=e.at-entry.offset
+  if e.at<0 then s.nextEvent=i+1 end
+ end
+end
 function F.New(seed,chapter)
  seed=max(1,min(2147483646,math.floor(tonumber(seed) or 1)))
- local phase=({gates=2,hammer=3,empress=4})[chapter] or 1
+ local entry=entries[chapter]
+ local phase=entry and entry.phase or ({gates=2,hammer=3,empress=4})[chapter] or 1
  local s={seed=seed,rng=seed,chapter=chapter or "pull",time=0,seq=0,
   history={},health=100,raidHP=100,bossHP=({100,69,69,44})[phase],
   player=unit(.04,-.37,"ranged"),raid={},personal=0,defensiveReady=0,invuln=0,nextShot=0,
@@ -139,6 +165,7 @@ function F.New(seed,chapter)
   pulverized=0,pulverizedStacks=0,pulverizedTicks=0,shredTicks=0,mawTicks=0}
  for i=1,F.raidSize-1 do local q=point(i*2*pi/(F.raidSize-1),i<3 and .23 or .55);s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged") end
  enter(s,phase)
+ if entry then startAt(s,entry) end
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
 end
 local function roll(s,i)
@@ -220,7 +247,8 @@ local function moveRaid(s)
   local q=point(i*2*pi/#s.raid,i<=2 and .24 or .54)
   if s.dissent and s.dissent.rival==a then q=point(pi*.64,.72) end
   if s.phase==2 then
-   local side=i%2==1 and s.gateIndex or 3-s.gateIndex
+   local side=(i%2==1 and i<#s.raid) and s.gateIndex or 3-s.gateIndex
+   a.gateIndex=side
    local gate=s.gates[side]
    if not s.player.subrealm or side~=s.gateIndex then
     q=around(gate,i*pi*.62,.070+i%3*.037)

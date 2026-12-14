@@ -2209,6 +2209,41 @@ test("Oracle tank soak reviews the actual missed soak and continues without rest
 end)
 
 
+test("Xal'atath guide distinguishes the Journal and draws each new practice entry in both languages",function()
+ local old=GetLocale
+ local ok,err=pcall(function()
+  for _,locale in ipairs({"enUS","deDE"}) do
+   GetLocale=function() return locale end
+   local de=locale=="deDE"
+   for _,entry in ipairs({{"torment",4.2},{"orbits",6.6},{"light",4.2},{"infinity",3.3}}) do
+    ui:Show();ui:ShowEncounters("worldcore")
+    clickText(ui,de and "Journal-Guide" or "Journal guide")
+    local guide=ui.modalBody:GetText()
+    assert(guide:find("Journal",1,true) and not guide:find("Maximum") and guide:find("Maw of Infinity"))
+    clickText(ui,de and "Diesen Boss üben" or "Practice this boss")
+    local button
+    for _,v in ipairs(EL.WorldcoreSoloSpecs.xalatath.checkpoints) do if v[1]==entry[1] then button=v[2]() end end
+    clickText(ui,button)
+    now=now+.10;ui:Update(.10)
+    local f=ui.wcSoloFight;local s=f.state;local scene=ui.wcSoloBoard.scene
+    assert(s.chapter==entry[1] and #scene.raid==11)
+    for i=1,math.floor(entry[2]*10) do f:Advance(.10,{}) end
+    for _,yaw in ipairs({0,1.2,3.8}) do assert(scene:Draw(s,{yaw=yaw,pitch=.55,distance=42},true)) end
+    if s.fear then
+     local cfg=EL.WorldcoreSoloSpecs.xalatath
+     assert(cfg.healthName(s)==(de and "Albtraum" or "Nightmare"))
+     s.player.yaw=math.atan2(s.fear.y-s.player.y,s.fear.x-s.player.x)
+     local _,action=cfg.coach(s)
+     assert(action:find("F",1,true) and f:Damage() and cfg.healthValue(s)<100)
+    elseif s.orbitOwn then
+     assert(scene.labels[4]:GetText():find(de and "S" or "MATCH",1,true))
+    else assert(s.black or s.crescent) end
+    ui:SelectEncounter("rashok")
+   end
+  end
+ end)
+ GetLocale=old;assert(ok,err)
+end)
 test("Xal'atath labels provisional practice and loads the native display and shared recollection health",function()
  ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore")
  assert(ui.modalBody:GetText():find("not PTR-verified",1,true))

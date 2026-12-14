@@ -131,12 +131,16 @@ EL.WorldcoreSoloSpecs.xalatath={
   local a=s.cast
   if a then return N[a.key],math.max(0,a.ends-s.time),a.ends-a.start end
  end,
- help=both("Heroic / Ranged DPS. Journal preview, not a verified PTR replay. Room geometry, timing and assignments are provisional. F shoots; Deliverance is aimed at the floor.",
-  "Heroisch / Range-DD. Journal-Vorschau, kein verifizierter PTR-Replay. Raum, Timing und Zuteilungen sind vorläufig. F schießt; Deliverance zielt auf den Boden."),
+ help=both("Journal preview for ranged DPS. Start a full pull or jump to a mechanic. F shoots. Aim Deliverance at the floor. Layout, timing and assignments are practice estimates.",
+  "Journal-Vorschau für Range-DDs. Spiele den ganzen Pull oder spring zu einer Mechanik. F schießt. Ziele mit Deliverance auf den Boden. Raum, Zeiten und Zuteilungen sind geschätzt."),
  checkpoints={{"pull",both("Full pull","Ganzer Pull"),both("Pull","Pull")},
   {"gates",both("Descent: Horizon's Gates","Descent: Horizon's Gates"),both("Gates","Gates")},
   {"hammer",both("Twilight: Execution window","Twilight: Burstfenster"),both("Twilight","Twilight")},
-  {"empress",both("Final phase: Empress","Schlussphase: Empress"),both("Empress","Empress")}},
+  {"empress",both("Final phase: Empress","Schlussphase: Empress"),both("Empress","Empress")},
+  {"torment",both("Psychic Torment · Face your Nightmare","Psychic Torment · Zum Albtraum drehen"),both("Torment","Albtraum")},
+  {"orbits",both("Galaxy's Cloak · Pair Suns and Stars","Galaxy's Cloak · Sonnen und Sterne paaren"),both("Cloak","Paare")},
+  {"light",both("Devour · Crescent and Deliverance","Devour · Sichel und Deliverance"),both("Devour","Sichel")},
+  {"infinity",both("Maw of Infinity · Intercept Shreds","Maw of Infinity · Fragmente abfangen"),both("Maw","Schlund")}},
  actions={{"aim",both("Deliverance","Deliverance")}},
 }
 

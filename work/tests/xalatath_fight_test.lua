@@ -208,6 +208,30 @@ do
  assert(not s.black and s.mawTicks==20)
 end
 print("PASS Torment energy, facing, Pulverized through Gates, Maw and stacking Shred ticks")
+do
+ local f=F.New(2,"gates");local s=f.state
+ untilAt(f,.1)
+ local mine=1
+ for _,a in ipairs(s.raid) do if a.gateIndex==s.gateIndex then mine=mine+1 end end
+ assert(mine==6 and #s.raid+1-mine==6)
+ for _,entry in ipairs({{"torment","fear",4},{"orbits","cloak",3},{"light","devour",4},{"infinity","maw",2}}) do
+  local f=F.New(25,entry[1]);local s=f.state
+  local next=s.events[s.nextEvent]
+  assert(next.key==entry[2] and next.at==entry[3] and s.time==0 and not s.cast)
+  untilAt(f,next.at-.1)
+  if entry[2]=="fear" or entry[2]=="devour" then assert(s.energy>95 and s.energy<100) end
+  untilAt(f,next.at+.1)
+  if entry[2]=="fear" then assert(s.fear and s.energy==100)
+  elseif entry[2]=="cloak" then assert(s.spread and #s.marks==12)
+  elseif entry[2]=="devour" then
+   assert(s.crescent and s.energy==100)
+   s.player.x,s.player.y=s.crescent.spot.x,s.crescent.spot.y
+   untilAt(f,11.1)
+   assert(s.charge==1 and #s.adds==5 and f:Deliverance(s.adds[3].x,s.adds[3].y) and s.evaporated==5)
+  else assert(s.black and s.devourIndex==2 and s.emPower==1 and s.charge==0) end
+ end
+end
+print("PASS equal Eye groups and all four mechanic entry points")
 local modes={{"dissent",nil,"contact"},{"fear",nil,"nightmare"},{"cone",nil,"realCone"},
  {"gate","gates","missGate"},{"hammer","hammer","escape"},{"crescent","empress","noCrescent"},
  {"deliver","empress","empty"},{"maw","empress","horizon"},{"orbit","empress","expired"},{"mixed","empress","mixedOrbit"}}

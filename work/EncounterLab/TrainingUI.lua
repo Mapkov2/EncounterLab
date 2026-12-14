@@ -156,6 +156,19 @@ local briefings={
         {"Desolation",
          "Play the two visions in sequence. Watch the moving beam and keep an exit path clear near the tank group.",
          "Spielt die beiden Visionen nacheinander. Behalte den wandernden Strahl im Blick und lass dir bei der Tankgruppe einen Fluchtweg frei."}},
+    xalatath={false,
+        {"Psychic Torment",
+         "At full energy, find your Nightmare. In this drill, turn until the line turns green and fire with F. You have 20 seconds.",
+         "Such bei voller Energie deinen Albtraum. Dreh dich in der Übung, bis die Linie grün wird, und schieß mit F. Du hast 20 Sekunden."},
+        {"Horizon’s Gates / Twilight Execution",
+         "Take the bright gate and attack the shared health pool. Once outside, keep shooting for 30 seconds. The hammer repeats the damage.",
+         "Nimm das helle Portal und greif die Erinnerungen mit geteilten HP an. Draußen 30 Sekunden durchschießen. Der Hammer wiederholt den Schaden."},
+        {"Galaxy’s Cloak",
+         "Spread 8 yards. After impact, pair Sun with Sun or Star with Star. Let the orbs touch within 16 seconds.",
+         "Erst 8 Meter Abstand. Dann Sonne zu Sonne oder Stern zu Stern. Die Kugeln müssen sich innerhalb von 16 Sekunden berühren."},
+        {"Devour / Maw of Infinity",
+         "Reach the gold crescent, then aim Deliverance at the marching adds. Intercept incoming fragments outside the dark rim.",
+         "Lauf in die goldene Sichel. Setz Deliverance auf die marschierenden Adds. Fang Fragmente vor dem dunklen Rand ab."}},
     archaedas={"1:23:49",
         {"Lockdown",
          "Spread, then untangle until every link is blue. Cross Eclipse one at a time. The 12-player drill uses a possible six-person layout.",
@@ -179,7 +192,8 @@ local function brief(ui,id,label)
     local data=briefings[id]
     ui:Modal(label)
     ui.modal:SetHeight(446);ui.modalBody:SetHeight(283)
-    local lines={selectorText("Ranged DPS  /  Based on Maximum's review at ","Range-DD  /  Nach der Besprechung von Maximum ab ")..data[1]}
+    local lines={data[1] and selectorText("Ranged DPS  /  Based on Maximum's review at ","Range-DD  /  Nach der Besprechung von Maximum ab ")..data[1]
+        or selectorText("Dungeon Journal  /  Estimated arena and timeline","Dungeon-Journal  /  Arena und Zeitplan sind geschätzt")}
     for i=2,#data do
         local cue=data[i]
         lines[i]="|cffffcc70"..(i-1)..".  "..cue[1].."|r\n"..selectorText(cue[2],cue[3])
@@ -219,7 +233,8 @@ function UI:ShowEncounters(category)
         local y=109+(i-1)*40
         self:ModalButton(label,22,y,briefings[id] and 426 or 586,function() chooseBoss(self,id) end):Selected(self.options.scenario==id)
         if briefings[id] then
-            self:ModalButton(selectorText("Briefing","Kurz erklärt"),460,y,148,function() brief(self,id,label) end)
+            local guide=id=="xalatath" and selectorText("Journal guide","Journal-Guide") or selectorText("Briefing","Kurz erklärt")
+            self:ModalButton(guide,460,y,148,function() brief(self,id,label) end)
         end
     end
     if category=="worldcore" and self.ShowWorldcoreCoop then
