@@ -129,6 +129,7 @@ function C.Read(s,de)
         local hub=net.nodes[1].degree==4
         local own=EL.ArchaedasPuzzle.PersonalCrossings(net,1)
         local action=own==0 and "Deine Linien sind frei. Gib den anderen Platz zum Entwirren."
+            or net.ring and "Zwei Linien. Stell dich zwischen deine Nachbarn, bis alle Linien blau sind."
             or hub and "Vier Linien: Geh in die Mitte." or "Drei Linien: Geh in eine freie Ecke am Rand."
         return name,action,
             ("Noch %d Kreuzungen. Bei null löst sich das Netz und ihr bekommt Access."):format(net.crossingCount)

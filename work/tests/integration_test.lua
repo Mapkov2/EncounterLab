@@ -1620,6 +1620,13 @@ test("Archaedas practice and dedicated Kick route through menu and key capture",
  ui:ShowTrainingTools()
  clickText(ui,"Corrupted Mass: stagger landings")
  assert(ui.arFight.state.checkpoint=="mass" and ui.arFight.state.phase==3)
+ if ui.options.fullscreen then ui:HandleEscape() end
+ ui:ShowTrainingTools()
+ clickText(ui,"12-player pull / 6-person ring")
+ assert(ui.arFight.state.six and #ui.arFight.state.raid==11)
+ assert(#g.scene.raid==11 and #g.scene.purgingRays==12)
+ ui:Revive()
+ assert(ui.arFight.state.checkpoint=="ring")
  ui:SelectEncounter("rashok")
 end)
 local function clickReview(label)

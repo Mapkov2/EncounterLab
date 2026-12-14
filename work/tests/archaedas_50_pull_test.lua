@@ -7,7 +7,7 @@ assert(loadfile(prefix.."ArchaedasFight.lua"))("EncounterLab",EL)
 local F=EL.ArchaedasFight
 local function runFull(seed,direct,duty)
     local practiceDuty=duty and duty>0 and duty<.70
-    local f=F.New(seed);local s=f.state
+    local f=F.New(seed,arg and arg[2]);local s=f.state
     local flags={}
     local function shoot()
         if not duty or s.phase==2 or s.time%8<8*duty then

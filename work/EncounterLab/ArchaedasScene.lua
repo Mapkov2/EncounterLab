@@ -430,7 +430,7 @@ function S.New(board)
             chargeFloor=outline,chargeWake=wake}
     end
     self.purgingRays={}
-    for i=1,10 do self.purgingRays[i]={halo=line(self.overlay),core=line(self.overlay)} end
+    for i=1,12 do self.purgingRays[i]={halo=line(self.overlay),core=line(self.overlay)} end
     self.impacts={}
     for i=1,16 do
         self.impacts[i]={burst=quad(self.overlay,"AzhemothBurst.tga","ADD"),ring=ringPool(self.overlay),
@@ -448,7 +448,7 @@ function S.New(board)
     for i=1,16 do
         self.puzzleBeams[i]={aura=line(self.overlay),core=line(self.overlay),energy=line(self.overlay),branches=linePool(self.overlay,4)}
     end
-    for i=1,9 do self.raid[i]=actor(self,"Raid"..i,nil,true) end
+    for i=1,11 do self.raid[i]=actor(self,"Raid"..i,nil,true) end
     for kind in pairs(dims) do if kind~="boss" then
         self.units[kind]={}
         for i=1,kind=="custodian" and 12 or kind=="guardian" and 12 or kind=="warder" and 3 or 6 do

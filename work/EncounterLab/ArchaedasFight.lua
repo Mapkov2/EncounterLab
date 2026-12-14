@@ -157,9 +157,9 @@ local function moveBoss(s,dt)
     local dx,dy=tank.x-b.x,tank.y-b.y
     if dx*dx+dy*dy>.022^2 then b.yaw=math.atan2(dy,dx) end
 end
-local function newNPCs()
+local function newNPCs(count)
     local t={}
-    for i=1,9 do t[i]={x=.42+.31*cos(i*2*pi/9),y=.04+.56*sin(i*2*pi/9),role=i<=2 and "tank" or "dps",id=i} end
+    for i=1,count do t[i]={x=.42+.31*cos(i*2*pi/count),y=.04+.56*sin(i*2*pi/count),role=i<=2 and "tank" or "dps",id=i} end
     return t
 end
 local function assignments(seed)
@@ -228,9 +228,21 @@ local function adds(s)
     end
     cue(s,"constructs",10)
 end
+-- The player's half uses the player and slots 3..7 in the larger pull.
+-- The other half has its own six actors, including the two NPC tanks.
+local opposite={8,9,10,11,1,2}
+local function otherSlot(s,i) return s.six and opposite[i] or i+2 end
+local function makeNetwork(s,seed,own)
+    if not s.six then return EL.ArchaedasPuzzle.New(seed,5,own and 1 or 5):Snapshot() end
+    local actors={}
+    for i=1,6 do
+        actors[i]=own and (i==1 and s.player or s.raid[i+1]) or s.raid[opposite[i]]
+    end
+    return EL.ArchaedasPuzzle.SixPlayerRing(seed,actors)
+end
 local function startNetwork(s)
     local seed=(s.seed+7919*s.lockdownWave)%2147483646+1
-    local net=EL.ArchaedasPuzzle.New(seed,5,1):Snapshot()
+    local net=makeNetwork(s,seed,true)
     local p=s.player
     local cx=limit(p.x,max(-.65,s.eclipse+.17),.66)
     local cy=limit(p.y,-.65,.65)
@@ -288,8 +300,10 @@ local function marked(self,n)
     if not own then
         cue(s,"watchLock",10)
         s.npcLockdown={ends=s.time+6,wave=n}
-        for i=3,7 do
-            local angle=i*2*pi/5
+        local count=s.six and 6 or 5
+        for j=1,count do
+            local i=otherSlot(s,j)
+            local angle=(j+2)*2*pi/count
             local a=s.raid[i]
             local m={x=a.x,y=a.y,tx=limit(s.eclipse+.42+.23*cos(angle),-.90,.9),ty=.42*sin(angle),radius=.13,
                 ends=s.time+6,kind="npcLockdown",assigned=i}
@@ -298,10 +312,14 @@ local function marked(self,n)
         return
     end
     s.lockdownEnds=s.time+6
-    for i=3,6 do
+    for i=3,s.six and 7 or 6 do
         local a=s.raid[i]
         local x=limit(a.x+(i%2==0 and .10 or -.09),s.eclipse+.07,.90)
         local y=limit(a.y+(i%2==0 and .14 or -.14),-.87,.87)
+        if s.six then
+            local angle=(i-3)*2*pi/5
+            x,y=limit(s.eclipse+.45+.27*cos(angle),-.9,.9),.43*sin(angle)
+        end
         s.marks[#s.marks+1]={x=a.x,y=a.y,tx=x,ty=y,radius=.14,ends=s.time+6,kind="npcLockdown",assigned=i}
     end
     cue(s,"spread",6)
@@ -311,10 +329,11 @@ local function stepNpcNetwork(s,dt)
     if not wave or s.time<wave.ends then return end
     local net=s.npcNetwork
     if not net then
-        net=EL.ArchaedasPuzzle.New((s.seed+6257*wave.wave)%2147483646+1,5,5):Snapshot()
+        local seed=(s.seed+6257*wave.wave)%2147483646+1
+        net=makeNetwork(s,seed,false)
         local cx=limit(s.eclipse+.45,-.58,.59)
         for i,n in ipairs(net.nodes) do
-            local a=s.raid[2+i]
+            local a=s.raid[otherSlot(s,i)]
             n.x,n.y=a.x,a.y
             n.goalX,n.goalY=cx+n.goalX*.57,n.goalY*.80
         end
@@ -322,7 +341,7 @@ local function stepNpcNetwork(s,dt)
     end
     local left=max(.02,chronology.npcClear[wave.wave]-s.time)
     for i,n in ipairs(net.nodes) do
-        local a=s.raid[2+i]
+        local a=s.raid[otherSlot(s,i)]
         local x,y=a.x,a.y
         local speed=min(.27,sqrt(dist(x,y,n.goalX,n.goalY))/left+.03)
         move(a,n.goalX,n.goalY,speed*dt)
@@ -336,7 +355,7 @@ local function stepNpcNetwork(s,dt)
         net.clearedAt=s.time
         s.networkFade=net;s.npcAccess=s.time+78
         for i=1,#net.nodes do
-            local a=s.raid[i+2]
+            local a=s.raid[otherSlot(s,i)]
             a.lockAccess=s.npcAccess;a.lockEnter=s.time+i*.20
         end
         s.npcLockdown=nil;s.npcNetwork=nil
@@ -650,11 +669,15 @@ local function otherRaid(s,dt)
     s.activeTank=(s.phase==1 or s.phase==3) and main or nil
     s.warderTank=nil
     for i,a in ipairs(s.raid) do
-        local a1=i*2*pi/9+s.phaseAt*.013
+        local a1=i*2*pi/#s.raid+s.phaseAt*.013
         local x,y=max(e+.18,.35)+.12*cos(a1),.54*sin(a1)
         a.task,a.soakTarget=nil,nil
         local lockMark
-        if s.phase~=2 and i<=2 then
+        -- Tanks join their six for the spread and network. After the solve
+        -- they resume their tank routes, even while eligible for Access.
+        local markedTank=s.six and i<=2 and s.npcLockdown
+        if i<=2 and a.lockAccess and s.time>=a.lockAccess then a.lockAccess=nil end
+        if s.phase~=2 and i<=2 and not markedTank then
             if i==main then
                 local bx,by=tankRoute(s)
                 x,y=bx+.09,by+.028
@@ -676,7 +699,7 @@ local function otherRaid(s,dt)
                 end
                 if s.time<(a.knockbackUntil or 0) then x=min(.96,x+.13) end
             end
-        elseif s.phase==1 and i>=3 then
+        elseif s.phase==1 then
             local lock
             for _,m in ipairs(s.marks) do if m.assigned==i then lock=m;break end end
             if lock then
@@ -717,7 +740,11 @@ local function otherRaid(s,dt)
                 x,y=m.x,m.y;a.task,a.soakTarget="star",nil;break
             end
         end
-        if (s.liveNetwork and i>=3 and i<=6) or (s.npcNetwork and i>=3 and i<=7) then
+        local linked=s.liveNetwork and i>=3 and i<=#s.liveNetwork.nodes+1
+        if s.npcNetwork then
+            if s.six then linked=i>=8 or i<=2 else linked=i>=3 and i<=7 end
+        end
+        if linked then
             a.task="network"
         else
             local ox,oy=a.x,a.y
@@ -972,6 +999,7 @@ local function instruction(s)
             local own=EL.ArchaedasPuzzle.PersonalCrossings(net,1)
             local hub=net.nodes[1].degree==4
             local action=own==0 and "Your links are clear. Give the others room to finish."
+                or net.ring and "Two links. Move between your neighbours until all lines turn blue."
                 or hub and "Four links: move inside the group."
                 or "Three links: take a clear outside corner."
             say(s,"Lockdown Network",action,
@@ -1107,7 +1135,7 @@ function F.New(seed,checkpoint)
         boss={x=.02,y=.15,yaw=math.pi,tx=.02,ty=.15},eclipse=-1,
         routePhase=(seed%19)*2*math.pi/19,activeTank=1,bossRange=1.04,
         events={},history={},marks={},lanes={},adds={},masses={},stars={},
-        raid=newNPCs(),assignments=assignments(seed),massWaves=0,massSetsCleared=0,cosmosWaves=0,constructs=0,tankTurn=0,
+        six=checkpoint=="ring",raid=newNPCs(checkpoint=="ring" and 11 or 9),assignments=assignments(seed),massWaves=0,massSetsCleared=0,cosmosWaves=0,constructs=0,tankTurn=0,
         soakIndex=1,purging=0,cueEnds=0,checkpoint=checkpoint or "pull",
         nextEclipseTick=1,nextCast=0,nextUse=0}
     local openingX,openingY=tankRoute(s)
@@ -1160,7 +1188,7 @@ function F.New(seed,checkpoint)
             p.tx,p.ty=p.x,p.y
             s.nextEclipseTick=s.time+1;s.bossInRange=true
         else
-            s.checkpoint="pull"
+            s.checkpoint=s.six and "ring" or "pull"
         end
         for n,t in ipairs(chronology.marks) do if t>=s.time then scheduleAt(s,t,"lockdown",n) end end
         for _,t in ipairs(chronology.constructs) do if t>=s.time then scheduleAt(s,t,"constructs") end end

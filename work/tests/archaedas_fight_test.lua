@@ -28,6 +28,34 @@ local function opening(f)
     untilTime(f,12.05)
     assert(f.state.liveNetwork,"network is not in the live arena")
 end
+check("12-player solo ring binds both groups of six to separate actors",function()
+    for _,seed in ipairs({4,12,22,44}) do
+        local f=F.New(seed,"ring");local s=f.state
+        assert(#s.raid==11 and s.checkpoint=="ring")
+        opening(f)
+        local net=s.liveNetwork
+        assert(net.ring and #net.nodes==6 and #net.edges==6 and net.crossingCount>0)
+        for i,n in ipairs(net.nodes) do
+            local a=i==1 and s.player or s.raid[i+1]
+            local degree=0
+            for _,e in ipairs(net.edges) do if e.a==i or e.b==i then degree=degree+1 end end
+            assert(degree==2 and n.x==a.x and n.y==a.y)
+        end
+        solve(f)
+        assert(s.raid[7].lockAccess==s.access and not s.raid[8].lockAccess)
+    end
+    local f=F.New(1,"ring");local s=f.state
+    moveAwayForSpread(f);untilTime(f,6.1)
+    assert(#s.marks==6 and s.raid[1].task=="spread" and not s.lockdownEnds)
+    untilTime(f,12.1)
+    assert(s.npcNetwork.ring and not s.liveNetwork and not s.access)
+    for i,id in ipairs({8,9,10,11,1,2}) do
+        local n,a=s.npcNetwork.nodes[i],s.raid[id]
+        assert(n.x==a.x and n.y==a.y and a.task=="network")
+    end
+    untilTime(f,30)
+    assert(s.npcAccess and s.raid[11].lockAccess==s.npcAccess and not s.raid[7].lockAccess and not s.access)
+end)
 check("spread becomes visible links with no teleport, automatic Access and no prompt",function()
     local f=F.New(4)
     local s=f.state

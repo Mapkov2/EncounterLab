@@ -254,8 +254,8 @@ function UI:ShowArchaedasPractice()
     self:Modal(tr("Echo of Archaedas: Practice","Echo of Archaedas: Übung wählen"))
     self.modal:SetHeight(432);self.modalBody:SetHeight(72)
     self.modalBody:SetText(tr(
-        "Pick where to start. The fight continues from there. During Intermission, walk over a dropped core to send it into the console.",
-        "Wähle deinen Einstieg. Von dort läuft der Kampf weiter. In der Intermission läufst du über einen abgelegten Kern. Er fliegt automatisch in die Konsole."))
+        "Pick a start. Walk over cores during Intermission. The optional 12-player solo drill models two links per marked player. The exact PTR links are uncertain.",
+        "Wähle den Einstieg. Lauf in der Intermission über Kerne. Im 12er-Solotraining hat jeder Markierte zwei Linien. Die genaue Verteilung auf dem PTR ist offen."))
     local choices={
         {tr("Full pull","Ganzer Pull"),"pull"},
         {tr("Apparatus: interrupt and Eclipse","Apparat: Kick und Eclipse"),"apparatus"},
@@ -264,6 +264,7 @@ function UI:ShowArchaedasPractice()
         {tr("Corrupted Mass: stagger landings","Corrupted Mass: Landungen staffeln"),"mass"},
         {tr("Solo Lockdown puzzle","Lockdown: Solo-Puzzle"),nil,1},
         {tr("Group Lockdown puzzle","Lockdown: Gruppen-Puzzle"),nil,2},
+        {tr("12-player pull / 6-person ring","12er-Pull / Sechserring"),"ring"},
     }
     self:ModalButton(tr("Back to Worldcore bosses","Zurück zu den Worldcore-Bossen"),22,342,286,
         function() self:ShowEncounters("worldcore") end)
@@ -501,6 +502,7 @@ local function draw(self,g,p,s,slot,view)
             end
         end
         local badge=s.lockdownEnds and tr("ON YOU","AUF DIR")
+            or s.liveNetwork and s.liveNetwork.ring and tr("SIX-PLAYER RING","SECHSERRING")
             or s.liveNetwork and tr("YOUR NETWORK","DEIN NETZ")
             or s.cosmos and s.cosmos.own and tr("ON YOU","AUF DIR")
             or (s.mechanic=="Forging Strike" or s.mechanic=="Eclipsed Verdict") and tr("ON TANK","AUF TANK")

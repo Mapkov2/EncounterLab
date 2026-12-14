@@ -58,6 +58,33 @@ function P.PersonalCrossings(s,slot)
     end
     return n
 end
+-- Optional 12-player rehearsal. A six-person cycle models the two-neighbour
+-- explanation. The precise PTR link graph is uncertain. Keep the existing
+-- five-person wheel and its group protocol separate.
+function P.SixPlayerRing(seed,actors)
+    local s={count=6,ring=true,phase="network",nodes={},edges={}}
+    local order={1,2,3,4,5,6}
+    for i,a in ipairs(actors) do
+        s.nodes[i]={x=a.x,y=a.y,wheel=1,degree=2}
+        s.edges[i]={wheel=1}
+    end
+    -- Deal the links at the actual blast positions. Redeal an already solved
+    -- ring before showing it, without moving any of the participants.
+    for attempt=1,12 do
+        for i=6,2,-1 do
+            seed=seed*16807%2147483647
+            local j=1+seed%i
+            order[i],order[j]=order[j],order[i]
+        end
+        for i,id in ipairs(order) do
+            local angle=(i-1)*math.pi/3
+            s.nodes[id].goalX,s.nodes[id].goalY=.52*math.cos(angle),.52*math.sin(angle)
+            s.edges[i].a,s.edges[i].b=id,order[i%6+1]
+        end
+        if not P.IsClear(P.Analyze(s)) then break end
+    end
+    return s
+end
 function P.New(seed,count,humans)
     seed=valid(seed) and clamp(floor(seed),1,2147483646) or 1
     count=count==10 and 10 or 5
