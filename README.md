@@ -6,6 +6,8 @@ EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PT
 
 ## Worldcore Heroic briefings
 
+Use **Worldcore → Journal guide** for Xal'atath, or `/el xalatath` for direct access. The [Journal rehearsal](docs/xalatath.md) offers the full pull, three phase starts and four focused entries for Torment, Sun and Star pairing, Deliverance and the Maw.
+
 Open `/el` and select **Worldcore → Briefing → Practice this boss**. The seven Heroic briefings include ranged DPS assignments and timestamps for Maximum's review. German clients show **Kurz erklärt**. The [German practice guide](docs/worldcore-heroic-rehearsal.md) links to the video and the reference pull for each encounter.
 
 The optional **12-player pull / 6-person ring** in Echo of Archaedas is a solo exercise with 11 simulated allies. The layout is provisional. The five-player puzzle remains available. The reference group wiped with 34% remaining, so later gameplay is a practice continuation. Xal'atath remains a Journal preview.

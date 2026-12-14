@@ -2,6 +2,8 @@
 
 ### Worldcore Heroic briefings
 
+Use **Worldcore → Journal guide** for Xal'atath or type `/el xalatath` for the practice menu. Start with Psychic Torment, Galaxy's Cloak, Devour or Maw of Infinity to learn one mechanic at a time. These drills continue into the rest of the fight. Positioning and timing are estimates based on the 12.2 PTR Dungeon Journal.
+
 Open `/el` and select **Worldcore → Briefing → Practice this boss**. Seven English and German briefings give ranged assignments and timestamps for Maximum's review. On German clients choose **Kurz erklärt → Diesen Boss üben**. Selecting a boss name still opens its training directly.
 
 Echo of Archaedas offers a separate 12-player solo rehearsal with six linked players. That formation is a training hypothesis. The reference pull ended at 34% boss health. The rest of the fight is a practice continuation.

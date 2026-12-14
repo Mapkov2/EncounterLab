@@ -1,3 +1,10 @@
+## 0.21.1-journal-practice
+
+- Add a separate Xal'atath Journal guide in English and German and four new practice entries for ranged players.
+- Show Nightmare facing, target health, Torment energy, Twilight burn progress and fragment stacks. Count accepted co-op damage toward the hammer.
+- Spread the full training raid eight yards for Galaxy's Cloak and match all six pairs by actual orb contact. Add a meeting point, warning circles and a countdown.
+- Carry Pulverized into Descent and model its stacking damage. Apply Maw and Shred damage on their own timers. Keep arena and timeline estimates labeled as Journal practice.
+
 ## 0.21.0-heroic-rehearsal
 
 - Add seven English and German Heroic briefings with direct access to practice and timestamps from Maximum's review.
