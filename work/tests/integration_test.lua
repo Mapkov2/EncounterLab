@@ -1196,6 +1196,39 @@ test('Twin Fangs native beam and gore follow channel, pause, replay and destruct
  for _,slot in ipairs(fx.actors) do slot.actor.ClearModel=function() cleared=cleared+1 end end
  fx:Destroy();assert(cleared==#fx.actors and fx.dead)
 end)
+test("Worldcore briefings cover seven tested encounters in English and German and open the correct drill",function()
+ local old=GetLocale
+ local stamps={"37:48","41:08","49:35","57:15","1:03:25","1:16:55","1:23:49"}
+ local bosses={"azhemoth","kethrezar","eccutus","vixilath","gemellus","oracle","archaedas"}
+ local ok,err=pcall(function()
+  for _,locale in ipairs({"enUS","deDE"}) do
+   GetLocale=function() return locale end
+   local de=locale=="deDE"
+   ui:Show();ui:ShowEncounters("worldcore")
+   for i,stamp in ipairs(stamps) do
+    local buttons={}
+    for _,b in ipairs(ui.modalWidgets) do
+     if b.caption.text==(de and "Kurz erklärt" or "Briefing") then buttons[#buttons+1]=b end
+    end
+    assert(#buttons==7)
+    local original=ui.options.scenario
+    fire(buttons[i],"OnClick")
+    local body=ui.modalBody:GetText()
+    assert(body:find(stamp,1,true) and body:find("Maximum") and body:find(de and "Range-DD" or "Ranged DPS",1,true))
+    assert(body:find("3.  ",1,true) and ui.options.scenario==original)
+    clickText(ui,de and "Zurück zu Worldcore" or "Back to Worldcore")
+    assert(ui.options.scenario==original)
+    fire(buttons[i],"OnClick")
+    clickText(ui,de and "Diesen Boss üben" or "Practice this boss")
+    assert(ui.options.scenario==bosses[i])
+    ui:ShowEncounters("worldcore")
+   end
+  end
+ end)
+ GetLocale=old
+ assert(ok,err)
+ ui:SelectEncounter("rashok")
+end)
 test("Azhemoth loads from /el, changes drill, draws Sling and preserves replay",function()
  ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Azhemoth - Worldcore")
  assert(ui.options.scenario=="azhemoth" and ui.encounterButton:GetText()=="Azhemoth - Worldcore")

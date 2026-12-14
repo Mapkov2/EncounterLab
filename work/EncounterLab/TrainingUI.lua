@@ -94,6 +94,100 @@ local picker={
 local function selectorText(en,de)
     return (GetLocale and GetLocale()=="deDE") and de or en
 end
+-- Original ranged callouts. Times refer to Maximum's review video, not pull timers.
+local briefings={
+    azhemoth={"37:48",
+        {"Crystalline Sling",
+         "Aim your crystal at a free spot on the wall. Leave the other lanes clear and sidestep on release.",
+         "Ziel mit deinem Kristall auf ein freies Wandstück. Lass die anderen Bahnen frei und geh beim Abschuss zur Seite."},
+        {"Shattering Descent",
+         "Keep the big adds apart. Finish them together so everyone can get behind a husk before the landing.",
+         "Haltet die großen Adds auseinander. Tötet sie gleichzeitig, damit alle vor der Landung hinter einer Hülle stehen."},
+        {"Crumbled Azerite",
+         "After impact, move into gold and use damage cooldowns. Follow the shrinking edge inward and watch your health.",
+         "Nach dem Einschlag ins Gold und Schadens-CDs ziehen. Rück zur Mitte der schrumpfenden Fläche nach und behalte deine HP im Blick."}},
+    kethrezar={"41:08",
+        {"Domain",
+         "Only enter on your team's turn. Outside, intercept your orb before it reaches the boss. Drop the pool at the edge.",
+         "Geh nur mit deiner Gruppe rein. Fang draußen deinen Orb ab, bevor er den Boss erreicht. Leg die Pfütze am Rand ab."},
+        {"Echoes",
+         "Stand between your Echo and its neighbour. Hold your red line through that second Echo until the beams fire together.",
+         "Stell dich zwischen dein Echo und seinen Nachbarn. Halte die rote Linie auf dem zweiten Echo, bis alle Strahlen gleichzeitig feuern."},
+        {"30%",
+         "Stay close to the split. Step fully onto the safe side for each swing. Short steps keep the middle usable.",
+         "Bleib nah an der Trennlinie. Geh bei jedem Schlag ganz auf die sichere Seite. Mit kurzen Schritten bleibt die Mitte spielbar."}},
+    eccutus={"49:35",
+        {"Titanic Matrix",
+         "Bring the warning circle to the group of matrices. As soon as it stops following you, step out. Swap beam soakers on cue.",
+         "Bring den Warnkreis zu den anderen Matrizen. Sobald er dir nicht mehr folgt, geh raus. Wechselt euch beim Abfangen des Strahls ab."},
+        {"Cynosure Staff",
+         "The three marked players steer one circle together. Spread around it so it covers the matrices and misses all three of you.",
+         "Drei Markierte lenken gemeinsam einen Kreis. Verteilt euch so um die Matrizen, dass sie im Kreis liegen und ihr alle drei draußen steht."},
+        {"Forge Order",
+         "An early dispel leaves the charge aimed at the old position. Clear that line and finish the remaining matrices before the sweep.",
+         "Nach einem frühen Dispel geht der Ansturm zur alten Position. Raus aus der Bahn und vor dem Schwenk die übrigen Matrizen abräumen."}},
+    vixilath={"57:15",
+        {"Winged Horrors",
+         "Stop the first volley of spits. Keep the ammunition route clear when placing pools.",
+         "Unterbrecht die erste Salve der Winged Horrors. Legt die Pfützen abseits des Munitionswegs ab."},
+        {"Aegis",
+         "Set the dome beside the boss. If it covers the boss too, you reduce your own raid's damage.",
+         "Setz die Kuppel neben den Boss. Steht er auch darin, schützt ihr ihn vor eurem eigenen Schaden."},
+        {"Omega Beam",
+         "Group under the dome before the beam starts and stay off the frontal line. Plan the next ammunition pickup before leaving.",
+         "Sammelt euch vor dem Strahl unter der Kuppel und bleibt aus der Frontale. Klärt vor dem Rauslaufen, wer die nächste Munition holt."}},
+    gemellus={"1:03:25",
+        {"Mercurial",
+         "Look across the room for the spawn. Interrupt to split the add, then bring the copies together at the boss.",
+         "Achte auf den Spawn gegenüber. Kicke das Add, damit es sich teilt, und zieht die Kopien beim Boss zusammen."},
+        {"Cleave",
+         "All copies share health. Hit as many stacked copies as possible with each attack.",
+         "Alle Kopien teilen sich einen Lebensbalken. Triff mit jedem Flächenangriff möglichst viele Kopien gleichzeitig."},
+        {"Proliferate",
+         "Agree on the next formation before stars appear. Avoid repeating a pattern and interrupt the small adds from isolated stars.",
+         "Sprecht die nächste Formation vor den Sternen ab. Wiederholt kein Muster und kickt die kleinen Adds der einzelnen Sterne."}},
+    oracle={"1:16:55",
+        {"Devour Soul",
+         "Follow your tether to your caster. Only you can stop it. Wait out the previous Burst before kicking so the raid damage does not stack.",
+         "Folge deinem Band zum Zauberer. Nur du kannst ihn stoppen. Lass den vorigen Burst abklingen, damit sich der Raidschaden beim Kick nicht stapelt."},
+        {"Rifts",
+         "Cover separate rifts. Adding another player to an occupied rift will not close it faster.",
+         "Verteilt euch auf verschiedene Risse. Ein zweiter Spieler im selben Riss beschleunigt das Schließen nicht."},
+        {"Desolation",
+         "Play the two visions in sequence. Watch the moving beam and keep an exit path clear near the tank group.",
+         "Spielt die beiden Visionen nacheinander. Behalte den wandernden Strahl im Blick und lass dir bei der Tankgruppe einen Fluchtweg frei."}},
+    archaedas={"1:23:49",
+        {"Lockdown",
+         "Spread, then untangle until every link is blue. Cross Eclipse one at a time. The 12-player drill uses a possible six-person layout.",
+         "Erst verteilen, dann alle Linien blau machen. Geht einzeln durch die Eclipse. Das 12er-Training zeigt eine mögliche Sechserverteilung."},
+        {"Mainframe",
+         "Interrupt your assigned apparatus. During intermission, walk over dropped cores until the console has all 15.",
+         "Kicke deinen zugewiesenen Apparat. Lauf in der Zwischenphase über die abgelegten Kerne, bis alle 15 in der Konsole sind."},
+        {"Corrupted Mass",
+         "Stagger the four landings. Leave time between hits for the raid to recover. The reference pull ended at 34%.",
+         "Staffelt die vier Landungen. Lasst zwischen den Treffern Zeit zum Hochheilen. Die Referenzgruppe ist bei 34 % gewipet."}},
+}
+local function chooseBoss(ui,id)
+    if InCombatLockdown() then ui:Hide(L["Combat started"]);return end
+    ui:SelectEncounter(id)
+    if id=="archaedas" then ui:ShowArchaedasPractice()
+    elseif id=="kethrezar" then ui:ShowKethrezarPractice()
+    elseif EL.WorldcoreSoloSpecs and EL.WorldcoreSoloSpecs[id] then ui:ShowWorldcoreSoloPractice() end
+end
+local function brief(ui,id,label)
+    if InCombatLockdown() then ui:Hide(L["Combat started"]);return end
+    local data=briefings[id]
+    ui:Modal(label)
+    ui.modal:SetHeight(446);ui.modalBody:SetHeight(283)
+    local lines={selectorText("Ranged DPS  /  Based on Maximum's review at ","Range-DD  /  Nach der Besprechung von Maximum ab ")..data[1]}
+    for i=2,#data do
+        local cue=data[i]
+        lines[i]="|cffffcc70"..(i-1)..".  "..cue[1].."|r\n"..selectorText(cue[2],cue[3])
+    end
+    ui.modalBody:SetText(table.concat(lines,"\n\n"))
+    ui:ModalButton(selectorText("Back to Worldcore","Zurück zu Worldcore"),22,354,286,function() ui:ShowEncounters("worldcore") end)
+    ui:ModalButton(selectorText("Practice this boss","Diesen Boss üben"),320,354,286,function() chooseBoss(ui,id) end)
+end
 function UI:ShowEncounters(category)
     if InCombatLockdown() then self:Hide(L["Combat started"]);return end
     self:EndReplay()
@@ -122,16 +216,14 @@ function UI:ShowEncounters(category)
         local id,name=entry.id,entry.name
         local label=entry.german and selectorText(name,entry.german) or
             ((id=="archaedas" or id=="kethrezar" or (EL.WorldcoreSoloSpecs and EL.WorldcoreSoloSpecs[id])) and name or L[name])
-        self:ModalButton(label,22,109+(i-1)*40,586,function()
-            if InCombatLockdown() then self:Hide(L["Combat started"]);return end
-            self:SelectEncounter(id)
-            if id=="archaedas" and self.ShowArchaedasPractice then self:ShowArchaedasPractice()
-            elseif id=="kethrezar" then self:ShowKethrezarPractice()
-            elseif EL.WorldcoreSoloSpecs and EL.WorldcoreSoloSpecs[id] then self:ShowWorldcoreSoloPractice() end
-        end):Selected(self.options.scenario==id)
+        local y=109+(i-1)*40
+        self:ModalButton(label,22,y,briefings[id] and 426 or 586,function() chooseBoss(self,id) end):Selected(self.options.scenario==id)
+        if briefings[id] then
+            self:ModalButton(selectorText("Briefing","Kurz erklärt"),460,y,148,function() brief(self,id,label) end)
+        end
     end
     if category=="worldcore" and self.ShowWorldcoreCoop then
-        self:ModalButton(selectorText("Co-op beta","Koop-Beta"),162,114+#raid.bosses*40,446,
+        self:ModalButton(selectorText("Co-op beta","Koop-Beta"),162,114+#raid.bosses*40,332,
             function() self:ShowWorldcoreCoop() end)
     end
     self:ModalButton(selectorText("Back","Zurück"),22,114+#raid.bosses*40,116,
