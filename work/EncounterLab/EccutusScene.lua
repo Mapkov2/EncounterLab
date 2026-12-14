@@ -292,7 +292,7 @@ function S:Draw(s,camera,paused)
  for i,u in ipairs(s.raid) do
   u=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,u,i) or u
   local c=color[u.role]
-  G.figure(self,self.raid[i],u.x*scale,u.y*scale,0,u.yaw,u.moving,c,u.coop and "MATE" or i<=2 and ("TANK %d"):format(i) or nil,i)
+  G.figure(self,self.raid[i],u.x*scale,u.y*scale,0,u.yaw,u.moving,c,u.coop and u.label or i<=2 and ("TANK %d"):format(i) or nil,i)
   if u.coop then self.npcBeamStacks[i]:Hide() else drawStacks(self,self.npcBeamStacks[i],u,s) end
  end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,color.gold,"YOU","player")

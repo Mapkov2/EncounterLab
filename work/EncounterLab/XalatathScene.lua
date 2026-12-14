@@ -335,8 +335,9 @@ function S:Draw(s,camera,paused)
  else for _,o in ipairs(self.family) do G.hideActor(o) end end
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
-  if p.subrealm and s.raid[i].gateIndex~=s.gateIndex then G.hideActor(self.raid[i])
-  else G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and "MATE" or i<=2 and ("TANK %d"):format(i) or nil,i) end
+  if a.coop and a.gateIndex~=(p.subrealm and s.gateIndex or 0)
+   or not a.coop and p.subrealm and a.gateIndex~=s.gateIndex then G.hideActor(self.raid[i])
+  else G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and a.label or i<=2 and ("TANK %d"):format(i) or nil,i) end
  end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,C.gold,"YOU","player")
  ring(self,p.x,p.y,.052,C.gold,2.4)

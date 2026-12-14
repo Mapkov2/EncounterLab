@@ -296,7 +296,7 @@ function S:Draw(s,camera,paused)
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
   local c=shade[a.role]
-  G.figure(self,self.raid[i],a.x*scale,a.y*scale,a.z or 0,a.yaw,a.moving,c,a.coop and "MATE" or i<=2 and ("TANK %d"):format(i) or nil,i)
+  G.figure(self,self.raid[i],a.x*scale,a.y*scale,a.z or 0,a.yaw,a.moving,c,a.coop and a.label or i<=2 and ("TANK %d"):format(i) or nil,i)
   if a.ammo then sprite(self,a.x,a.y,2.2,3.2,shade.gold,"KethrezarOrb.tga") end
  end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,shade.gold,"YOU","player")

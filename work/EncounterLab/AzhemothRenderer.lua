@@ -333,6 +333,7 @@ function R.New(renderer)
     self.aimCross={line(ground,4),line(ground,4)}
     self.practiceTracer=line(ground,3.8)
     self.practiceGlow=marker(ground,"AzhemothBloom.tga")
+    self.playerLabels={}
     self.addHealth={}
     for i=1,2 do
         self.addHealth[i]=overlay:CreateFontString(nil,"OVERLAY")
@@ -371,6 +372,7 @@ function R:Hide()
     self.bossGlow:Hide();self.orbBurst:Hide();self.landingMarker:Hide();self.playerCue:Hide();self.aimPoint:Hide()
     for _,l in ipairs(self.aimCross) do l:Hide() end
     for _,h in ipairs(self.addHealth) do h:Hide() end
+    for _,h in pairs(self.playerLabels) do h:Hide() end
     self.practiceTracer:Hide();self.practiceGlow:Hide()
 end
 function R:Destroy()
@@ -560,7 +562,20 @@ function R:Draw(r,s)
     for i,n in ipairs(self.raiders) do
         local bot=(s.raid or {})[i]
         if EL.WorldcoreCoop then bot=EL.WorldcoreCoop.Actor(s,bot,i) end
-        if active and bot then pose(n,bot.x,bot.y,0,bot.yaw,bot.moving and 5 or 0,speed)
+        local label=self.playerLabels[i]
+        if label then label:Hide() end
+        if active and bot and bot.coop then
+            local x,y=r:Project(bot.x,bot.y,(bot.z or 0)+3.3)
+            if x and x>=0 and x<=r.width and y>=0 and y<=r.height then
+                if not label then
+                    label=r.overlay:CreateFontString(nil,"OVERLAY")
+                    EL.Theme.Font(label,12,true);self.playerLabels[i]=label
+                end
+                label:ClearAllPoints();label:SetPoint("BOTTOM",r.overlay,"BOTTOMLEFT",x,y)
+                label:SetText(bot.label);label:Show()
+            end
+        end
+        if active and bot then pose(n,bot.x,bot.y,bot.z or 0,bot.yaw,bot.moving and 5 or 0,speed)
         else n.actor:Hide() end
     end
     if b and not s.defeated then

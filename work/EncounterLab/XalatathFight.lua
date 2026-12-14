@@ -128,6 +128,7 @@ local function enter(s,phase)
  end
  s.history[#s.history+1]={phase=phase,at=s.time,hp=s.bossHP}
 end
+F.FollowPhase=enter
 -- Start selected mechanics a few seconds before their first tell. Keep the
 -- same event order, cast durations and collision code as a complete pull.
 local entries={
@@ -571,7 +572,7 @@ local function step(self,c)
    record(s,"gate","missGate");s.gateAt=t+9;raid(s,25,"gate")
   end
   if s.releaseAt then
-   if t>=s.releaseAt then enter(s,3);return end
+   if t>=s.releaseAt and not s.coopFollower then enter(s,3);return end
   elseif p.subrealm then
    if t>=s.nextDilation then
     s.dilation=s.dilation+1;s.nextDilation=s.nextDilation+1
@@ -588,7 +589,7 @@ local function step(self,c)
  elseif s.phase==3 then
   s.bossHP=max(18,s.bossHP-.15*dt)
   s.burstDamage=s.burstDamage+.15*dt
-  if t>=s.cast.ends then
+  if t>=s.cast.ends and not s.coopFollower then
    if s.burstDamage<F.burnGoal then lose(s,"escape");return end
    s.breaks=s.breaks+1;s.bossHP=max(18,s.bossHP-s.burstDamage);enter(s,4);return
   end

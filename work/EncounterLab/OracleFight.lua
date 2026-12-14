@@ -79,6 +79,7 @@ local function enter(s,phase)
  if phase==2 or phase==3 then s.deadline=s.time+(phase==2 and 66.8 or 59) end
  s.history[#s.history+1]={phase=phase,at=s.time,hp=s.bossHP}
 end
+F.FollowPhase=enter
 function F.New(seed,chapter)
  seed=max(1,min(2147483646,math.floor(tonumber(seed) or 1)))
  local phase=({turalyon=2,arator=3,final=4})[chapter] or 1
@@ -462,7 +463,7 @@ local function step(self,c)
  if s.shift and t>=s.shift then
   s.oracleHP=max(35,s.bossHP);enter(s,2);return
  end
- if s.nextVision and t>=s.nextVision then enter(s,s.phase+1);return end
+ if s.nextVision and t>=s.nextVision and not s.coopFollower then enter(s,s.phase+1);return end
  if s.nextVision then return end
  if s.phase==2 or s.phase==3 then
   s.energy=min(100,(t-s.entered)/(s.deadline-s.entered)*100)

@@ -240,7 +240,7 @@ function K:Draw(s,camera,paused)
         local c=v.inside==p.inside and (tint[v.role] or tint.other) or {.50,.42,.65}
         local team=domain and v.group and EL.KethrezarFight.TeamLetter(v.group)
         if team and not domain.active then c=v.group==domain.group and tint.good or tint.gold end
-        local label=v.coop and "MATE" or i<=2 and ("TANK %d"):format(i) or nil
+        local label=v.coop and v.label or i<=2 and ("TANK %d"):format(i) or nil
         if team and (not domain.active or i<=2) then label=label and label.." / "..team or team end
         if s.phase==2 and i<=2 and (v.tankUntil or 0)>s.time then label=label.." / "..v.tankStacks end
         G.figure(self,np,v.x*scale,v.y*scale,0,v.yaw,v.moving,c,label,i)

@@ -2462,5 +2462,92 @@ test("Worldcore co-op beta: both clients can start all bosses, move, pause and s
  assert(ok,err)
 end)
 
+test("Worldcore group: three independent clients across all eight fights and a shared pause and wipe",function()
+ local w=EL.WorldcoreCoop
+ local prior=w.Get
+ local clients,sessions,packets={ui,EL.UI.New(),EL.UI.New()},{},{}
+ local names={"lead","one","two"}
+ local roster={lead=true,one=true,two=true}
+ local function create(name)
+  return w.New({now=GetTime,blocked=InCombatLockdown,context=function()
+   return {name=name,leader="lead",channel="PARTY",roster=roster}
+  end,send=function(msg,ch) packets[#packets+1]={msg,ch,name};return true end})
+ end
+ local function advance(n)
+  for step=1,n do
+   now=now+.10
+   for _,client in ipairs(clients) do client:Update(.1) end
+   local batch=packets;packets={}
+   for _,packet in ipairs(batch) do
+    for _,c in ipairs(sessions) do c:Receive(unpack(packet)) end
+   end
+  end
+ end
+ local ok,err=pcall(function()
+  keyboard,mouse={},{}
+  for i,client in ipairs(clients) do
+   local c=create(names[i]);sessions[i]=c
+   w.Get=function() return c end
+   client:Show();client:ShowWorldcoreCoop()
+   clickText(client,i==1 and "Host" or "Join")
+  end
+  advance(35)
+  local host=sessions[1]
+  assert(host.confirmed and #host.names==3 and clients[1].modalBody:GetText():find("3/8",1,true))
+  for _,id in ipairs(w.order) do
+   ui:ShowWorldcoreCoop()
+   clickText(ui,w.names[w.index[id]])
+   advance(34)
+   local lead=ui.wcDuoRun
+   for i,client in ipairs(clients) do
+    local run=assert(client.wcDuoRun)
+    local s=run.model.state
+    assert(run.epoch==host.epoch and run.id==id and sessions[i].seed==host.seed,id.." seed mismatch")
+    assert((s.seed or run.model.options and run.model.options.seed)==host.seed,id.." local simulation used a different seed")
+    assert(s.time>.35 and math.abs(s.time-lead.model.state.time)<.45,id.." time mismatch")
+    assert(s.coopActors[3] and s.coopActors[4] and s.coopActors[3].label~=s.coopActors[4].label,id.." missing teammate")
+    assert(w.Actor(s,s.raid[1],1)==s.raid[1] and w.Actor(s,s.raid[2],2)==s.raid[2])
+   end
+   if id=="kethrezar" then
+    assert(lead.model.state.coopActors[3].group==clients[2].wcDuoRun.model.state.player.group)
+   elseif id=="oracle" or id=="xalatath" then
+    local boss=id=="oracle" and EL.OracleFight or EL.XalatathFight
+    boss.FollowPhase(lead.model.state,3)
+    advance(18)
+    for i=2,3 do assert(clients[i].wcDuoRun.model.state.phase==3,id.." phase lag") end
+    if id=="xalatath" then
+     for _,client in ipairs(clients) do client:UseSelectedAbility() end
+     advance(24)
+     local main=lead.model.state
+     assert(math.abs(main.burstDamage-.15*(main.time-main.entered)-.16)<.005,"hammer damage scaling")
+     boss.FollowPhase(main,4)
+     advance(16)
+     for i=2,3 do assert(clients[i].wcDuoRun.model.state.phase==4) end
+    end
+   elseif id=="eccutus" then
+    clients[2]:UseSelectedAbility();clients[3]:UseSelectedAbility();advance(14)
+    assert(lead.appliedBy[2]>0 and lead.appliedBy[3]>0)
+    assert(math.abs(lead.applied-.087*2/3)<.001,"three-player damage scaling")
+    local total=lead.applied
+    advance(12);assert(lead.applied==total,"guest damage counted twice")
+    clients[3]:TogglePause();advance(12)
+    local t=lead.model.state.time
+    local other=clients[2].wcDuoRun.model.state
+    local before=other.time
+    advance(8)
+    assert(lead.model.state.time==t and other.time==before,"third client pause not propagated")
+    clients[3]:TogglePause();advance(14)
+    assert(lead.model.state.time>t and other.time>before,"group stuck after resume")
+    clients[3].wcDuoRun.model.state.result="failed";advance(13)
+    for _,client in ipairs(clients) do assert(client.wcDuoRun.out=="f","group wipe not propagated") end
+   end
+  end
+ end)
+ w.Get=prior
+ for _,client in ipairs(clients) do client:Hide() end
+ EncounterLabWindow=ui.frame
+ assert(ok,err)
+end)
+
 print(string.format('INTEGRATION %d checks; %d failed. Mock/static proof only; no live WoW proof.',checks,failures))
 os.exit(failures==0 and 0 or 1)

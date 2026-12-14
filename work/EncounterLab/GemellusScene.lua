@@ -191,7 +191,7 @@ function S:Draw(s,camera,paused)
  ring(self,b.x,b.y,.127,C.warn,2.4)
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
-  G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and "MATE" or i<=2 and ("TANK %d"):format(i) or nil,i) end
+  G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and a.label or i<=2 and ("TANK %d"):format(i) or nil,i) end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,C.gold,"YOU","player")
  ring(self,p.x,p.y,.052,C.gold,2.4)
  if s.cindersUntil>s.time then sparkle(self,p.x,p.y,2.78,4.0,C.violet) end

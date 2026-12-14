@@ -908,7 +908,7 @@ function S:Draw(s,camera,slot,paused,kickCast)
         if EL.WorldcoreCoop then h=EL.WorldcoreCoop.Actor(s,h,i) end
         if h then
             local yaw=math.atan2((s.boss and s.boss.y or .1)-h.y,(s.boss and s.boss.x or .5)-h.x)
-            figure(self,o,h.x*SIZE,h.y*SIZE,0,h.moving and h.yaw or yaw,h.moving,h.role=="tank" and self.statics.tank or self.statics.raid,h.coop and "MATE" or nil,h)
+            figure(self,o,h.x*SIZE,h.y*SIZE,0,h.moving and h.yaw or yaw,h.moving,h.role=="tank" and self.statics.tank or self.statics.raid,h.coop and h.label or nil,h)
         else hideActor(o) end
     end
     for _,model in ipairs(self.units.custodian) do
