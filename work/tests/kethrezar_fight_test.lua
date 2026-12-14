@@ -270,6 +270,6 @@ for i=1,50 do
     print(string.format("%02d %s %s %.1fs HP %.1f%% phase %d domains %d echoes %d solved %d survive %d slams %d orbs %d leaks %d mistakes %d reason %s",
         i,mode,success and "PASS" or "FAIL",s.time,s.bossHP,s.phase,s.domainCount,s.echoCount,s.echoClears,s.echoSurvivors,s.assaultCount,s.playerSoaks,s.leaks,s.mistakes,tostring(s.failKey)))
 end
-print(("KETHREZAR %d PULLS: %d full-pull KOs (%.1fÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“%.1fs), %d deliberately failed mechanics/low-DPS scenarios, %d test failures"):format(total,clears,earliest,latest,total-counts.standard,fails))
+print(("KETHREZAR %d PULLS: %d full-pull KOs (%.1f-%.1fs), %d deliberately failed mechanics/low-DPS scenarios, %d test failures"):format(total,clears,earliest,latest,total-counts.standard,fails))
 assert(total==50 and fails==0,"Kethrezar pull gate failed")
 

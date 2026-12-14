@@ -41,6 +41,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Azhemoth 50-pull gate failed' }
     & lua 'tests\archaedas_50_pull_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Archaedas 50-pull gate failed' }
+    & lua 'tests\archaedas_50_pull_test.lua' 'EncounterLab/' 'ring'
+    if ($LASTEXITCODE -ne 0) { throw 'Archaedas 12-player rehearsal failed' }
     & lua 'tests\xalatath_fight_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Xal''atath 50-pull gate failed' }
     & lua 'tests\oracle_fight_test.lua'
@@ -49,6 +51,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Gemellus 50-pull gate failed' }
     & lua 'tests\integration_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
+    & lua 'tests\worldcore_coop_test.lua' 'EncounterLab'
+    if ($LASTEXITCODE -ne 0) { throw 'Worldcore co-op tests failed' }
     & lua 'tests\input_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Input tests failed' }
     & lua 'tests\mouse_capture_test.lua'

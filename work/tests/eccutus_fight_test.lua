@@ -212,6 +212,6 @@ for i=1,50 do
  print(("%02d %s %s %.1fs HP %.1f%% phase %d blade %d arrow %d staff %d hammers %d beam %d det %d reason %s"):format(
   i,mode,ok and "PASS" or "FAIL",s.time,s.bossHP,s.phase,s.weaponHits.blade or 0,s.weaponHits.arrow or 0,s.weaponHits.staff or 0,s.hammers,s.playerBeam,s.detonated,tostring(s.failKey)))
 end
-print(("ECCUTUS %d PULLS: %d full-pull KOs (%.1fâ€“%.1fs), %d deliberately failed mechanics/low-DPS scenarios, %d test failures"):format(total,clears,earliest,latest,total-counts.standard,fails))
+print(("ECCUTUS %d PULLS: %d full-pull KOs (%.1f-%.1fs), %d deliberately failed mechanics/low-DPS scenarios, %d test failures"):format(total,clears,earliest,latest,total-counts.standard,fails))
 assert(total==50 and fails==0,"Eccutus pull gate failed")
 

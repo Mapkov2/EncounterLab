@@ -1,14 +1,16 @@
 """Validate and package only independently authored deliverables."""
+import argparse
 import hashlib
 import json
 import re
 from pathlib import Path
-import sys
 import zipfile
 
 root = Path(__file__).parent
 addon = root / 'EncounterLab'
-output = Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / 'outputs'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('output', nargs='?', type=Path, default=root.parent / 'outputs')
+output = parser.parse_args().output
 output.mkdir(parents=True, exist_ok=True)
 toc = (addon / 'EncounterLab.toc').read_text(encoding='utf-8-sig')
 assert '## Interface: 120100' in toc
@@ -56,12 +58,16 @@ addon_files = [(p, 'EncounterLab/'+p.relative_to(addon).as_posix()) for p in sor
 allowed = set(loaded) | {'EncounterLab.toc', 'README.md', 'LICENSE', 'Locales/README.md'} | {f'Media/{name}' for name in textures}
 actual = {p.relative_to(addon).as_posix() for p, _ in addon_files}
 assert actual == allowed, f'Runtime manifest mismatch: extra {actual-allowed}; missing {allowed-actual}'
-# Runtime budget: add 2 KiB for the measured 0.20.8 audit delta; assets unchanged.
-assert sum(p.stat().st_size for p, _ in addon_files if p.name not in visual_atlases and p.name not in {'AzhemothRoomFloor.tga','AzhemothCave.tga','ArchaedasFloor.tga','ArchaedasCurtain.tga','ArchaedasMetal.tga','ArchaedasRune.tga','ArchaedasVoid.tga','ArchaedasCharge.tga','KethrezarFloor.tga','KethrezarRift.tga','KethrezarOrb.tga','EccutusFloor.tga','EccutusForge.tga','VixilathBridge.tga','GemellusFloor.tga','GemellusStar.tga','OracleFloor.tga','OracleRift.tga','XalatathFloor.tga'}) < 2578 * 1024, 'Unexpected runtime size'
+# Keep the 35 shipped textures on their own budget, including the room atlases.
+# Count text independently of checkout line endings on Windows.
+media_bytes = sum(p.stat().st_size for p, _ in addon_files if p.suffix == '.tga')
+text_bytes = sum(len(p.read_bytes().replace(b'\r\n', b'\n')) for p, _ in addon_files if p.suffix != '.tga')
+assert media_bytes <= 19616374, f'Unexpected media size: {media_bytes} bytes'
+assert text_bytes <= 992 * 1024, f'Unexpected runtime text size: {text_bytes} bytes'
 assert all(not any(part in ('.git', 'work', 'outputs', '__pycache__') for part in p.relative_to(addon).parts) for p, _ in addon_files)
 release = output / f'EncounterLab-{version}.zip'
 release_report = pack(release,addon_files)
-devfiles = [(root.parent / name, name) for name in ['LICENSE', 'README.md', 'CHANGELOG.md', '.gitignore', '.gitattributes', 'docs/encounterlab-icon.png', 'docs/twin-fangs.md', 'docs/azhemoth.md', 'docs/archaedas.md','docs/kethrezar.md','docs/eccutus.md','docs/vixilath.md','docs/gemellus.md','docs/oracle.md','docs/xalatath.md','docs/worldcore-visuals.md', 'docs/worldcore-heroic-audit.md','docs/worldcore-maximum-audit.md', 'tools/make_icon.py']]
+devfiles = [(root.parent / name, name) for name in ['LICENSE', 'README.md', 'CHANGELOG.md', '.gitignore', '.gitattributes', 'docs/encounterlab-icon.png', 'docs/twin-fangs.md', 'docs/azhemoth.md', 'docs/archaedas.md','docs/kethrezar.md','docs/eccutus.md','docs/vixilath.md','docs/gemellus.md','docs/oracle.md','docs/xalatath.md','docs/worldcore-visuals.md', 'docs/worldcore-heroic-audit.md','docs/worldcore-maximum-audit.md', 'docs/worldcore-heroic-rehearsal.md', 'tools/make_icon.py']]
 devfiles += [(p, 'work/'+name) for p, name in addon_files]
 devfiles += [(root / name,'work/'+name) for name in ['make_media.py','make_azhemoth_media.py','make_archaedas_media.py','make_archaedas_fx.py','make_archaedas_charge.py','make_kethrezar_floor.py','make_eccutus_floor.py','make_vixilath_bridge.py','make_gemellus_floor.py','make_oracle_floor.py','make_xalatath_floor.py','make_sentinels_floor.py','sentinels_floor.lua','Build.ps1','Install.ps1','package.py','renderer-tests.lua','STATUS.md']]
 devfiles += [(p,'work/tests/'+p.name) for p in sorted((root/'tests').glob('*.lua'))]
@@ -69,5 +75,6 @@ source_report = pack(output / f'EncounterLab-{version}-source.zip',devfiles)
 (output/'README-EncounterLab.md').write_text((addon/'README.md').read_text(encoding='utf-8-sig'),encoding='utf-8')
 (output/'STATUS-EncounterLab.md').write_text((root/'STATUS.md').read_text(encoding='utf-8-sig'),encoding='utf-8')
 report = {'version':version,'targetInterfaces':[120100,120200],'luaFiles':len(loaded),'addonFiles':len(addon_files),'packages':[release_report,source_report], 'liveClientVerified':False}
+report.update(mediaBytes=media_bytes, normalizedTextBytes=text_bytes)
 (output/'build-manifest.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 print(json.dumps(report,indent=2))

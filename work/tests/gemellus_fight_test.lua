@@ -114,7 +114,7 @@ do
  check("Raid assists early chained kicks toward eight shared-health copies",s.splits==7)
  local last=s.adds[#s.adds]
  last.ends=s.time+1;s.nextKick=0;s.player.x,s.player.y=last.x,last.y
- check("an eighth-generation pack cannot be split past eight copies",f:Kick() and s.splits==7)
+ check("a third-generation pack cannot be split past eight copies",f:Kick() and s.splits==7)
  for i=1,100 do f:Advance(.1,{}) end
  for _,a in ipairs(s.adds) do check("The shared pack dies together",a.hp==0) end
 end

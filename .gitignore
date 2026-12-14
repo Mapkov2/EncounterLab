@@ -1,5 +1,7 @@
 outputs/
 work/scratch/
+# Output from older package.py versions that treated --help as a directory.
+/work/--help/
 __pycache__/
 *.pyc
 .env
