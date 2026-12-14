@@ -380,7 +380,7 @@ function Session:Tick(dt)
     end
 end
 
--- WoW Live UI source 440c243e015489ff216f2f57a92530ee10643c2d:
+-- Gethe/wow-ui-source ptr2 12.2.0 (71371), d5933a2b90802685e49fa74054132dffa60c145b:
 -- Blizzard_APIDocumentationGenerated.toc -> ChatInfoDocumentation.lua,
 -- ChatConstantsDocumentation.lua and UnitDocumentation.lua (prefix, send,
 -- event payload, return codes, UnitFullName and group leader).
@@ -415,13 +415,14 @@ local function readContext()
         if n then
             c.roster[n]=true
             c.addresses[n]=address
-            local leader=UnitIsGroupLeader(unit)
+            local leader=UnitIsGroupLeader(unit,category)
             if not isSecret(leader) and leader then c.leader=n end
         end
         return n
     end
     c.name=add("player")
-    local size=raid and GetNumGroupMembers(category) or GetNumSubgroupMembers(category)
+    local size
+    if raid then size=GetNumGroupMembers(category) else size=GetNumSubgroupMembers(category) end
     if isSecret(size) or not int(size,0,40) then return end
     for i=1,size do add((raid and "raid" or "party")..i) end
     if c.name and c.leader then return c end
@@ -449,17 +450,37 @@ function EL.CreateTrainingPartyTransport(prefixName, factory, allowDirect)
         local group=context()
         return (group and group.channel or "no-group"),traffic
     end
-    local instance=factory({now=GetTime,blocked=InCombatLockdown,context=context,report=report,send=function(message,channel,target)
-        if c.AreOutgoingAddonChatMessagesRestricted then
-            local restricted=c.AreOutgoingAddonChatMessagesRestricted()
-            if isSecret(restricted) or restricted then return false,"chatRestricted" end
+    local function blocked()
+        if InCombatLockdown() then return true,"combat" end
+        -- Blizzard_Game/Mainline/EventImplementation.lua uses the realm flag
+        -- for the tournament broadcaster. Ordinary chat uses current lockdown
+        -- and the send result. Never send or receive through a lockdown.
+        local check=c.InChatMessagingLockdown or c.AreOutgoingAddonChatMessagesRestricted
+        if check then
+            local restricted=check()
+            if isSecret(restricted) or restricted then return true,"chatRestricted" end
         end
-        local address=target and cache and cache.addresses[target]
-        if target and (not allowDirect or not address or channel~=cache.channel) then return false,"sendFailed" end
+        return false
+    end
+    local instance=factory({now=GetTime,blocked=blocked,context=context,report=report,send=function(message,channel,target)
+        local stop,reason=blocked()
+        if stop then return false,reason end
+        local group=context()
+        if not group or group.channel~=channel or isSecret(message) or type(message)~="string" or #message>240 then return false,"sendFailed" end
+        local address=target and group.addresses[target]
+        if target and (not allowDirect or not address or target==group.name) then return false,"sendFailed" end
         local sent,code
         if address then sent,code=pcall(c.SendAddonMessage,prefixName,message,"WHISPER",address)
         else sent,code=pcall(c.SendAddonMessage,prefixName,message,channel) end
         local sendResult=Enum and Enum.SendAddonMessageResult
+        if isSecret(code) then return false,"chatRestricted" end
+        if sent and sendResult then
+            if code==sendResult.AddOnMessageLockdown and code~=nil then return false,"chatRestricted" end
+            if code~=nil and (code==sendResult.AddonMessageThrottle or code==sendResult.ChannelThrottle) then
+                traffic.sendFail=traffic.sendFail+1
+                return false,"throttle"
+            end
+        end
         local ok=sent and (code==true or type(code)=="number" and code==(sendResult and sendResult.Success or 0))
         -- Only return a numeric Blizzard result; never copy a raw client error into UI.
         local why=not ok and (sent and type(code)=="number" and ("send:"..code) or "sendFailed") or nil
@@ -471,7 +492,7 @@ function EL.CreateTrainingPartyTransport(prefixName, factory, allowDirect)
     event:RegisterEvent("GROUP_ROSTER_UPDATE")
     event:RegisterEvent("PLAYER_REGEN_DISABLED")
     event:RegisterEvent("PLAYER_LEAVING_WORLD")
-    event:SetScript("OnEvent",function(_,ev,prefix,payload,channel,sender,alternate)
+    event:SetScript("OnEvent",function(_,ev,prefix,payload,channel,sender)
         if ev=="GROUP_ROSTER_UPDATE" then
             nextRead=0
             instance:Tick(0)
@@ -479,23 +500,12 @@ function EL.CreateTrainingPartyTransport(prefixName, factory, allowDirect)
             if instance.role~="idle" then instance:TransportStopped(ev=="PLAYER_REGEN_DISABLED" and "combat" or "groupChanged") end
             nextRead=0
         elseif not isSecret(prefix) and not isSecret(payload) and not isSecret(channel) and prefix==prefixName then
-            if instance.role=="idle" or InCombatLockdown() then return end
+            if instance.role=="idle" or blocked() or isSecret(sender) then return end
             traffic.received=traffic.received+1
             local group=context()
             if not group or channel~=group.channel and not (allowDirect and channel=="WHISPER") then return end
             local n=normalized(sender)
-            -- Some clients place the realm-qualified sender in the next field.
-            -- Use it only for group broadcasts, from a current member, and never
-            -- override a recognized realm-qualified primary sender.
-            local full=not isSecret(sender) and type(sender)=="string" and sender:find("-",1,true)
-            if channel~="WHISPER" and not full and (not n or not group.roster[n] or n==group.name) then
-                if not isSecret(alternate) and type(alternate)=="string" and alternate:find("-",1,true) then
-                    local other=normalized(alternate)
-                    if other and group.roster[other] and other~=group.name then
-                        n=other;traffic.alternate=traffic.alternate+1
-                    end
-                end
-            end
+            -- CHAT_MSG_ADDON's fifth field is the target, never the sender.
             if not n or not group.roster[n] then traffic.unmatched=traffic.unmatched+1;return end
             if n==group.name then return end
             if instance:Receive(payload,group.channel,n,channel=="WHISPER") then traffic.accepted=traffic.accepted+1 end

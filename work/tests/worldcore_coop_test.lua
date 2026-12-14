@@ -115,16 +115,33 @@ assert(not env.send("O|123","INSTANCE_CHAT","intruder-testrealm"))
 callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","WHISPER","Intruder-TestRealm")
 callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","WHISPER","Mate-OtherRealm")
 assert(#recv==1 and recv[1][2]=="INSTANCE_CHAT" and recv[1][3]=="mate-otherrealm" and recv[1][4])
--- Seen in the reference addon's live adapter: a local short label in sender,
--- with the actual cross-realm sender in the following event field.
+-- PTR 12.2 documents field five as target. Never impersonate the target.
 callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","INSTANCE_CHAT","Leader","Mate-OtherRealm")
-assert(#recv==2 and recv[2][3]=="mate-otherrealm","dropped valid shifted WoW sender")
+assert(#recv==1,"the receiving player was attributed to the target")
+callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","INSTANCE_CHAT","Mate-OtherRealm","Leader")
+assert(#recv==2 and recv[2][3]=="mate-otherrealm")
 callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","INSTANCE_CHAT","NoMatch-OtherRealm","Mate-OtherRealm")
 callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","WHISPER","Leader","Mate-OtherRealm")
 assert(#recv==2,"attributed a whisper or unexpected qualified sender to its target")
 local _,traffic=env.report()
-assert(traffic.alternate==1 and traffic.accepted==2)
+assert(traffic.alternate==0 and traffic.accepted==2)
 restricted=true
 local accepted,reason=env.send("O|123","INSTANCE_CHAT","mate-otherrealm")
 assert(not accepted and reason=="chatRestricted" and #output==2)
+local locked=true
+C_ChatInfo.InChatMessagingLockdown=function() return locked end
+assert(env.blocked() and not env.send("Q","INSTANCE_CHAT"))
+locked=false
+InCombatLockdown=function() return true end
+assert(not env.send("Q","INSTANCE_CHAT","mate-otherrealm") and #output==2)
+InCombatLockdown=function() return false end
+issecretvalue=function(v) return v=="Secret" end
+callback(nil,"CHAT_MSG_ADDON","EL_TEST","Q","INSTANCE_CHAT","Secret","Mate-OtherRealm")
+assert(#recv==2)
+Enum.SendAddonMessageResult.AddOnMessageLockdown=11
+Enum.SendAddonMessageResult.ChannelThrottle=8
+C_ChatInfo.SendAddonMessage=function() return 11 end
+assert(select(2,env.send("Q","INSTANCE_CHAT"))=="chatRestricted")
+C_ChatInfo.SendAddonMessage=function() return 8 end
+assert(select(2,env.send("Q","INSTANCE_CHAT"))=="throttle")
 print("Worldcore co-op protocol: eight bosses and recovery from lost ACK and silent group delivery passed")
