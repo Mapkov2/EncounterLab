@@ -142,6 +142,12 @@ function K:Draw(s,camera,paused)
         patch(o.x,o.y,o.r,"ArchaedasVoid.tga",{.39,.10,.70,.97})
         ring(o.x,o.y,o.r,{.59,.23,.90,.54},1.6)
     end
+    if p.stacks>0 and p.dropAt then
+        local footprint=F.PoolRadius(p.stacks)
+        local remaining=max(0,min(1,(p.dropAt-s.time)/5))
+        ring(p.x,p.y,footprint,tint.violet,3)
+        ring(p.x,p.y,footprint*max(.04,remaining),tint.bad,1.8)
+    end
     for _,portal in ipairs(domain and domain.portals or {}) do
         orb(portal.x,portal.y,1.85,4.5+sin(s.time*4+portal.x)*.20,{.82,.81,1,.88},"KethrezarRift.tga")
     end

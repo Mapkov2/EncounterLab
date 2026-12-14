@@ -147,6 +147,10 @@ untilTime(wrath,wx.player.nextWrathTick+.035)
 check("Wrath ticks before the independent Oblivion's Grasp raid pulse",wx.nextPulse==90.35 and wx.health<65)
 
 local e=F.New(2,"final")
+for _,side in ipairs({-1,1}) do
+ local q={x=.23*side,side=side,final=true}
+ check("no permanent safe stripe between successive half-room hits",F.InSlam(q,{x=0}) and F.InSlam(q,{x=side*.002}) and not F.InSlam(q,{x=-side*.002}))
+end
 untilTime(e,247.6)
 check("final checkpoint shrinks from the golden ring and starts a six-second slam",e.state.radius<.68 and e.state.slam.final and e.state.slam.ends-e.state.slam.start==6)
 local p=F.New(19)
@@ -158,7 +162,9 @@ untilTime(p,.5)
 p.state.orbs={{x=0,y=-.66,slot=5,speed=.08,own=true}}
 p:Advance(.05)
 check("orb stacks refresh expiry",p.state.player.stacks==2 and p.state.player.dropAt>prev+.40)
+local preview=F.PoolRadius(p.state.player.stacks)
 untilTime(p,5.6)
+check("drop matches the stacked footprint",p.state.pools[1].r==preview and F.PoolRadius(0)==0)
 check("stacked pool persists with a larger material radius",#p.state.pools==1 and p.state.pools[1].r>.05)
 local threshold=F.New(2)
 untilTime(threshold,18)

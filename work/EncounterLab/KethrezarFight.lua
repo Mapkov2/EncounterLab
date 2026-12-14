@@ -220,10 +220,14 @@ local function orbStep(s)
         end
     end
 end
+function F.PoolRadius(stacks)
+    if stacks<=0 then return 0 end
+    return min(.097,.030+.012*stacks)
+end
 local function dot(s,p,own)
     if p.stacks==0 then return end
     if s.time>=p.dropAt then
-        local r=min(.097,.030+.012*p.stacks)
+        local r=F.PoolRadius(p.stacks)
         s.pools[#s.pools+1]={x=p.x,y=p.y,r=r,own=own,start=s.time}
         if own then
             s.playerDrops=s.playerDrops+1
@@ -248,10 +252,13 @@ local function beginSlam(s)
     s.slam={start=s.time,ends=s.time+(final and 6 or 2.8),side=side,x=x,y=final and .12 or a.y,
         r=final and .105 or .12,tank=t,final=final}
 end
-function F.SlamSplit(q) return q.x*.28 end
+-- The tank point is offset. The cleave bisects the floor, otherwise standing
+-- at x=0 avoids both halves without ever doing the short side change.
+function F.SlamSplit(q) return 0 end
+function F.InSlam(q,p) return (p.x-F.SlamSplit(q))*q.side>=0 end
 local function resolveSlam(s)
     local q,p=s.slam,s.player
-    local wrongSide=(p.x-F.SlamSplit(q))*q.side>0
+    local wrongSide=F.InSlam(q,p)
     local inDomain=q.final or p.inside
     local soaker=tank(s,q.tank)
     local playerSoak=inDomain and within(p,q,q.r)

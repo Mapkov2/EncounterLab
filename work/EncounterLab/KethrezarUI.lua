@@ -76,9 +76,10 @@ local function coach(s)
   badge="30% HP"
  elseif q and (q.final or p.inside) then
   name=q.final and F.names.assault or F.names.crush
-  action=tr("Dodge to the unmarked half. Leave the soak to the tank.","Weich auf die unmarkierte Hälfte aus. Lass den Tank soaken.")
-  detail=q.final and tr("Tank %d soaks. Cross the bright split before impact; the whole marked side erupts.",
-    "Tank %d soakt. Wechsle vor dem Treffer über die helle Trennlinie. Die ganze markierte Hälfte bricht auf."):format(q.tank)
+  action=F.InSlam(q,p) and tr("Step across the bright line into the unmarked half.","Geh über die helle Linie in die freie Hälfte.")
+    or tr("Safe side. Hold here and leave the circle to the tank.","Sichere Seite. Bleib hier und lass den Kreis dem Tank.")
+  detail=q.final and tr("Tank %d soaks. Stay near the split so the next switch takes one step.",
+    "Tank %d soakt. Bleib nahe der Trennlinie, dann reicht beim Wechsel ein Schritt."):format(q.tank)
     or tr("The whole marked side is unsafe. Catch the released orb after the hit.","Die ganze markierte Hälfte ist unsicher. Fang den freigesetzten Orb nach dem Treffer ab.")
   if p.stacks>0 then
    detail=tr(q.final and "Dodge first. Drop your pool in %.1fs on safe outer floor." or "Dodge first. Drop your pool in %.1fs near the dome rim without crossing it.",
