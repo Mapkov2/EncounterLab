@@ -152,6 +152,11 @@ local function structure(self,s)
    label(self,j+2,c.crate.x,c.crate.y,3.6,"MUNITIONS",shade.blue)
   elseif self.labels[j+2] then self.labels[j+2]:Hide() end
   if c.flash and s.time-c.flash<1.0 then
+   if c.previous=="amp" then
+    local fade=1-(s.time-c.flash)
+    line(self,c,s.boss,{.31,.67,1,.54*fade},12,3,4)
+    line(self,c,s.boss,{.91,.98,1,fade},4,3,4)
+   end
    sprite(self,c.x,c.y+.14,3.3,6.5,hot,"AzhemothBurst.tga")
   end
  end
@@ -269,7 +274,7 @@ function S:Draw(s,camera,paused)
    sprite(self,a.x,a.y,a.z+.98,a.kind=="wing" and 5.0 or 2.5,c,"KethrezarRift.tga")
    if a.ends and a.aim then
     local leap=a.cast=="leap"
-    local aimed=leap and a.target or a.aim
+    local aimed=(leap or a.cast=="spit") and a.target or a.aim
     local owned=leap and a.selfControl or a.selfKick
     local color=leap and shade.gold or a.cast=="spit" and shade.green or shade.purple
     line(self,a,aimed,color,owned and 4 or 2,leap and .28 or 3,.24)

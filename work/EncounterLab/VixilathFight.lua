@@ -4,12 +4,18 @@ local abs,min,max,sqrt,sin,cos,pi=math.abs,math.min,math.max,math.sqrt,math.sin,
 local step,titanshellAmp=1/60,1.50
 local noMovement={}
 F.scale=39
+-- Five completed Heroic casts in 68RWBjHrAbczP3VY/33 took 8.18–8.20 s.
+F.spitDuration=8.19
 F.bridge={half=.53,rear=-1.08,front=.95}
 F.names={prime="Cannon Primed!",ammo="Munitions Cache",volatile="Volatile Detonation",dome="Aegisguard Canister",
  amp="Colossal Titanshell",clear="Realmbreaker Round",beam="Omega Beam",crystal="Unstable Energy",
  spire="Umbral Formation",soak="Cosmic Collision",miasma="Cosmic Miasma",add="Winged Horror",
  spit="Void Spit",leap="Frantic Leap",slam="Voidclaw Slam",heat="Heat Vent",fall="Bridge Fall",finish="Omega Overload"}
 F.Timeline={
+ -- First Void Spit per Winged Horror. Include interrupted attempts. Where
+ -- only the successful cast is logged, subtract its duration from the hit.
+ wing={33.661,35.784,85.578,110.682,113.302,197.274,197.717,204.967,
+       274.841,277.837,342.735,363.865,365.674},
  prime={20.24,95.32,183.94,264.19},beam={46.415,215.477,384.351},
  crystal={6.844,62.333,100.117,137.753,175.417,230.978,269.011,306.672,344.750},
  soak={22.130,82.586,125.160,167.620,228.048,270.941,313.466,355.989},
@@ -36,10 +42,14 @@ local function mismatch(s,k,detail)
   s.lastMistake={time=s.time,key=k,name=F.names[k],detail=detail};s.mistakes=s.mistakes+1
  end
 end
+function F.AegisMultiplier(s,unit)
+ local d=s.dome
+ return d and d.at<=s.time and s.time<d.ends and near(unit,d,d.r) and .40 or 1
+end
 local function hp(s,amount,k,detail)
  if k then mismatch(s,k,detail) end
  if s.time<s.invulnerable then return end
- s.health=s.health-amount*(s.defending>s.time and .48 or 1)
+ s.health=s.health-amount*F.AegisMultiplier(s,s.player)*(s.defending>s.time and .48 or 1)
  if s.health<=0 then
   s.health,s.invulnerable=35,s.time+2.8;s.recoveries=s.recoveries+1
  end
@@ -123,6 +133,9 @@ local function fire(s,c,kind,own)
  if own then s.playerShotsByCannon=s.playerShotsByCannon+1 end
  if kind=="dome" then
   s.dome={x=s.domeAim.x,y=s.domeAim.y,r=.225,at=s.time,ends=s.time+18}
+  for _,e in ipairs(s.events) do
+   if e.key=="beam" and e.at<=s.dome.ends then s.dome.stackAt=e.at-3 end
+  end
   if near(s.boss,s.dome,s.dome.r) and own then mismatch(s,"dome","onBoss") end
  elseif kind=="amp" then
   s.ampFrom,s.ampUntil=s.time,s.time+20
@@ -223,17 +236,12 @@ function F:Damage()
  end
  s.shotTarget=s.boss
  local amp=s.ampUntil>s.time and titanshellAmp or 1
- local shield=s.dome and near(s.boss,s.dome,s.dome.r) and .40 or 1
+ local shield=F.AegisMultiplier(s,s.boss)
  s.bossHP=max(0,s.bossHP-.074*amp*shield)
  return true
 end
-local function makeAdds(s,n)
+local function makeAdds(s)
  s.addWaves=s.addWaves+1
- for i=1,2 do
-  local x=(i==1 and -1 or 1)*.472
-  s.adds[#s.adds+1]={kind="wing",x=x,y=n%2==0 and -.30 or -.47,z=2.1,hp=85,
-   next=s.time+2+(i-1)*2.1,spitNext=i==2,selfKick=(n+i+s.assignment)%3==1}
- end
  for i=1,3 do
   s.adds[#s.adds+1]={kind="bug",x=(i-2)*.19,y=-.77,z=0,hp=i==2 and 57 or 35,next=i==2 and s.time+1 or math.huge,waitForCargo=i==2 and s.time+16 or nil}
  end
@@ -261,7 +269,10 @@ local function wave(s,key,i)
   local own=(i+s.assignment)%3==1 and spareRunner(s)
   local a=own and p or s.raid[7]
   s.soak={target=a,ends=s.time+8,r=.186,own=own,x=a.x,y=a.y}
- elseif key=="add" then makeAdds(s,i)
+ elseif key=="add" then makeAdds(s)
+ elseif key=="wing" then
+  s.adds[#s.adds+1]={kind="wing",x=i%2==1 and -.472 or .472,y=i%3==0 and -.30 or -.47,
+   z=2.1,hp=85,next=s.time,spitNext=true,selfKick=(i+s.assignment)%3==1}
  elseif key=="finish" then wipe(s,"finish") end
 end
 function F.New(seed,checkpoint)
@@ -309,7 +320,7 @@ local function npc(s)
    go=at(s.soak.x+cos(angle)*.10,s.soak.y+sin(angle)*.10)
   end
   for _,m in ipairs(s.marks) do if m.target==a then go=m.spot end end
-  if s.dome and s.time>s.dome.at and s.beam then
+  if s.dome and s.time>s.dome.at and (s.beam or s.dome.stackAt and s.time>=s.dome.stackAt) then
    go=at(s.dome.x+cos(angle)*.10,s.dome.y+sin(angle)*.10)
   end
   for j,c in ipairs(s.cannons) do
@@ -402,12 +413,12 @@ local function stepAdds(s)
       a.stunned,a.next,a.waitForCargo=s.time+3,math.huge,nil
      end
     elseif s.time>=a.next then
-     -- Training cadence is keyed to the existing add wave, not a confirmed cast log.
+     -- Subsequent casts and personal assignments are rehearsal choices.
      local p=carrier(s)
      if a.kind=="wing" then
       a.target=a.spitNext and s.player or p or s.player
       a.aim=at(a.target.x,a.target.y)
-      a.cast,a.ends=a.spitNext and "spit" or "force",s.time+(a.spitNext and 6 or 2.6)
+      a.cast,a.ends=a.spitNext and "spit" or "force",s.time+(a.spitNext and F.spitDuration or 2.6)
       a.spitNext=not a.spitNext
      elseif p then
       a.target,a.aim,a.cast,a.ends=p,at(p.x,p.y),"leap",s.time+5
@@ -489,13 +500,13 @@ local function simulate(self,c)
   local b=s.beam
   if t>=b.next then
    b.next=t+.5
-   local safe=s.dome and near(p,s.dome,s.dome.r)
+   local safe=F.AegisMultiplier(s,p)<1
    local front=abs(p.x-b.x)<.105 and p.y<s.boss.y
-   if not safe then
-    hp(s,front and 30 or 16,not b.warned and "beam" or nil,"cover")
-    b.warned=true
-   else hp(s,front and 11 or 4.3) end
-   raid(s,s.dome and 3.5 or 9.4,"beam")
+   hp(s,front and 30 or 16,not safe and not b.warned and "beam" or nil,"cover")
+   if not safe then b.warned=true end
+   local exposure=F.AegisMultiplier(s,p)
+   for _,a in ipairs(s.raid) do exposure=exposure+F.AegisMultiplier(s,a) end
+   raid(s,9.4*exposure/(1+#s.raid),"beam")
   end
   if t>=b.ends then s.beam=nil end
  end
@@ -516,7 +527,7 @@ local function simulate(self,c)
  end
  s.health=min(100,s.health+5.8*step);s.raidHP=min(100,s.raidHP+4.2*step)
  local amp=s.ampUntil>t and titanshellAmp or 1
- local shield=s.dome and near(s.boss,s.dome,s.dome.r) and .40 or 1
+ local shield=F.AegisMultiplier(s,s.boss)
  s.bossHP=max(0,s.bossHP-.106*amp*shield*step)
  if s.bossHP<=0 and not s.result then s.result="won" end
 end

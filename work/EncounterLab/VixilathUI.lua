@@ -61,8 +61,8 @@ local function coach(s)
   name=F.names.beam
   action=s.dome and tr("Get INSIDE the gold dome. Stay out of the central beam.","IN die goldene Kuppel. Bleib aus der mittleren Strahlbahn.")
    or tr("No dome active. Fire Aegis or use Personal now.","Keine Kuppel aktiv. Schieß Aegis oder zieh jetzt Personal.")
-  detail=tr("Aegis reduces damage, but the boss is also shielded inside it.","Aegis reduziert Schaden, schützt aber auch den Boss, falls er drinnen steht.")
-  badge=tr("DANGER","GEFAHR")
+  detail=tr("Aegis cuts damage by 60% for everyone inside, even the boss.","Aegis senkt den Schaden für alle in der Kuppel um 60%, auch für den Boss.")
+  badge=F.AegisMultiplier(s,p)<1 and tr("INSIDE AEGIS","IN AEGIS") or tr("DANGER","GEFAHR")
  elseif (p.stunnedUntil or 0)>s.time then
   name=F.names.leap
   action=tr("Stunned for %.1fs.","Noch %.1f Sek. betäubt."):format(p.stunnedUntil-s.time)
@@ -165,7 +165,7 @@ EL.WorldcoreSoloSpecs.vixilath={
   end
   local control=controlCast(s)
   if control then
-   local span=control.cast=="leap" and 5 or 6
+   local span=control.cast=="leap" and 5 or F.spitDuration
    local action=control.cast=="leap" and tr("Stun","Stun") or ("Kick [%s]"):format(ui.input:BindingLabel("kick"))
    return F.names[control.cast].."  /  "..action,math.max(0,control.ends-s.time),span
   end

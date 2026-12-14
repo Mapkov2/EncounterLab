@@ -46,6 +46,24 @@ for i,a in ipairs(cs.raid) do
 end
 check("Realmbreaker gives all NPCs Destabilize",true)
 
+do
+ local f=F.New(41,"omega")
+ untilTime(f,35.9)
+ local wings={}
+ for _,a in ipairs(f.state.adds) do if a.kind=="wing" then wings[#wings+1]=a end end
+ check("two Winged Horrors start before the first Omega Beam",#wings==2 and wings[1].cast=="spit" and wings[2].cast=="spit")
+ check("second Void Spit hits near 43.964s",abs(wings[2].ends-43.964)<.03)
+ local g=F.New(8)
+ local s=g.state
+ s.events={};s.nextPulse=50;s.health=80
+ s.dome={at=0,ends=10,x=s.player.x,y=s.player.y,r=.12}
+ s.beam={next=0,ends=1,x=s.player.x+.25}
+ g:Advance(1/60,{})
+ check("Aegis takes 60 percent off a nonfrontal hit",abs(s.health-(80-16*.4+5.8/60))<.001)
+ check("a distant boss remains unshielded",F.AegisMultiplier(s,s.boss)==1)
+ s.time=10
+ check("shield expires even before the next simulation tick",F.AegisMultiplier(s,s.player)==1)
+end
 local control=F.New(41)
 local ts=control.state
 ts.events={}
