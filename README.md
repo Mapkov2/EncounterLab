@@ -12,6 +12,18 @@ Open `/el` and select **Worldcore → Briefing → Practice this boss**. The sev
 
 The optional **12-player pull / 6-person ring** in Echo of Archaedas is a solo exercise with 11 simulated allies. The layout is provisional. The five-player puzzle remains available. The reference group wiped with 34% remaining, so later gameplay is a practice continuation. Xal'atath remains a Journal preview.
 
+## Worldcore co-op beta
+
+Two to eight players can rehearse any full Worldcore pull together outside combat. Everyone needs the same build. Earlier Duo builds use an incompatible protocol.
+
+1. Form a WoW party or raid. Everyone opens `/el coop`.
+2. The group leader chooses **Host** and the others choose **Join**. Check the names and P1–P8 slots before choosing a boss.
+3. Opening the co-op menu pauses the group. Resume, retry or change boss together. Reopen the lobby to change participants.
+
+The leader shares the pull, clock, boss health and result. The HUD shows the lowest reported raid health. Movement is interpolated between updates. Player boss hits share the damage budget of one ranged player. Target assignments, adds and ground effects run locally. The separate Archaedas network puzzle is unchanged. Xal'atath remains a Journal preview.
+
+If a join stalls, compare `/el coopstatus` on both clients. It reports the build, route, state, reason and packet counters. With two players, a silent group channel can fall back to direct addon messages inside the group. Combat or chat lockdown stops practice.
+
 ## Encounters
 
 - **Worldcore (Heroic):** Azhemoth, Keth'rezar, Forgewatcher Eccutus, Vixilath, Gemellus Prime, The Oracle and Echo of Archaedas full-pull rehearsals from ranged DPS perspective. Use the Worldcore category, or type `/el kethrezar` for Domain teams, orb interception and pool placement, the Echo beam puzzle, and the 30% finale. The Echoes and final phase can also be started independently. Use `/el eccutus` to rehearse matrix placement, all three weapons and Forge Order. Use `/el vixilath` for ammo, cannon controls, crystal cleanup and Omega Beam. Gemellus Prime (`/el gemellus`) includes alternate constellation orders and star-phase checkpoints. The Oracle (`/el oracle`) includes both visions and a separate Desolation drill. Xal’atath (`/el xalatath`) is a provisional Heroic rehearsal from the Dungeon Journal, marked Journal Preview (not PTR-verified) in the boss picker.

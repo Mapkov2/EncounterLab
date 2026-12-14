@@ -8,11 +8,17 @@ Open `/el` and select **Worldcore → Briefing → Practice this boss**. Seven E
 
 Echo of Archaedas offers a separate 12-player solo rehearsal with six linked players. That formation is a training hypothesis. The reference pull ended at 34% boss health. The rest of the fight is a practice continuation.
 
-### Worldcore Duo Beta
+### Worldcore co-op beta
 
-Both players need the same EncounterLab build and a shared WoW party or raid. Both open `/el coop` (or **Co-op beta** in Worldcore). The WoW group leader chooses **Host**, the other player chooses **Join**, then the leader chooses any of the eight bosses. The result screen lets the lead advance to the next boss or replay the last one. Open the **Co-op** button during a pull to return to the lobby.
+Two to eight players can rehearse any full Worldcore pull together outside combat. Everyone needs the same build. Earlier Duo builds use an incompatible protocol.
 
-This practice mode shares the start, mate position, boss damage, group pause and result, with NPCs filling the raid. Personal mechanic instances, adds and placed hazards are still local: this is not a shared-world version of the raid. It does not replace the standalone Archaedas Lockdown group puzzle. Xal'atath is still a Journal preview. Duo runs are unranked and support whole pulls only.
+1. Form a WoW party or raid. Everyone opens `/el coop`.
+2. The group leader chooses **Host** and the others choose **Join**. Check the names and P1–P8 slots before choosing a boss.
+3. Opening the co-op menu pauses the group. Resume, retry or change boss together. Reopen the lobby to change participants.
+
+The leader shares the pull, clock, boss health and result. The HUD shows the lowest reported raid health. Movement is interpolated between updates. Player boss hits share the damage budget of one ranged player. Target assignments, adds and ground effects run locally. The separate Archaedas network puzzle is unchanged. Xal'atath remains a Journal preview.
+
+If a join stalls, compare `/el coopstatus` on both clients. It reports the build, route, state, reason and packet counters. With two players, a silent group channel can fall back to direct addon messages inside the group. Combat or chat lockdown stops practice.
 
 Practice raid mechanics inside World of Warcraft before your next pull.
 

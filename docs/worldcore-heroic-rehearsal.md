@@ -1,6 +1,12 @@
 # EncounterLab · Worldcore Heroic
 
-**0.21.0-heroic-rehearsal · 14. Dezember 2026 · Range-DD**
+**0.22.0-group-practice · 14. Dezember 2026 · Range-DD**
+
+## Zusammen üben
+
+Zwei bis acht Spieler können außerhalb des Kampfes gemeinsam starten. Alle brauchen dieselbe neue Version. Bildet eine WoW-Gruppe und öffnet `/el coop`. Die Gruppenleitung wählt **Hosten**, alle anderen wählen **Beitreten**. Prüft vor dem Start, ob die Lobby alle Namen und Plätze anzeigt. Öffnet jemand während des Pulls das Koop-Menü, pausiert die Gruppe.
+
+Ihr teilt Start, Zeit, Bewegung, Bossschaden und Ergebnis. Die Spieler teilen sich den Schaden eines Fernkämpfers, damit die Übungsphasen erhalten bleiben. Persönliche Aufgaben, Adds und Bodenflächen werden auf jedem Client einzeln simuliert. Bei Verbindungsproblemen zeigt `/el coopstatus` Version, Kanal, Status und Nachrichtenanzahl.
 
 Öffne `/el` und wähle **Worldcore → Kurz erklärt → Diesen Boss üben**. Über den Bossnamen kommst du direkt zur Übung. Die Hinweise im Addon sind auf Deutsch und Englisch verfügbar. Mit **F** greifst du bei Standardbelegung an.
 

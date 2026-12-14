@@ -1,3 +1,10 @@
+## 0.22.0-group-practice
+
+- Fix a Duo connection failure on 12.2 when the realm flag is set while chat is unlocked. Handle active chat lockdown, sending errors and message throttling. Verify the sender and current group on receipt.
+- Open `/el coop` for two to eight participants. The leader waits for confirmation and starts a full pull. Use `/el coopstatus` to compare builds, routing and packet counters. All participants need the updated addon.
+- Share the clock, participant movement, pause, boss damage and result. Scale player hits to the rehearsal pace. Synchronize Oracle visions and the Twilight Execution transition. Personal mechanics and adds remain local.
+- Test eight-client transport with loss and reordering, two- and three-player UI sessions and 30 timing checks across seven Heroic pulls. Live multiplayer validation remains open.
+
 ## 0.21.1-journal-practice
 
 - Add a separate Xal'atath Journal guide in English and German and four new practice entries for ranged players.
