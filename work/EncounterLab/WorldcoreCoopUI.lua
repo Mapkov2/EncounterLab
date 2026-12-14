@@ -55,7 +55,10 @@ function W.ApplyDamage(s,id,amount)
   if s.nextVision then return end
  elseif id=="xalatath" then
   if s.phase==2 or s.fear then return end
-  if s.phase==1 then lower=74 elseif s.phase==3 then lower=18 end
+  if s.phase==1 then lower=74 elseif s.phase==3 then
+   lower=18
+   s.burstDamage=s.burstDamage+math.min(amount,math.max(0,s[key]-lower))
+  end
  end
  s[key]=math.max(lower,s[key]-amount)
 end

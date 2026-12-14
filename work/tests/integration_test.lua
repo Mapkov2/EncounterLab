@@ -2237,6 +2237,13 @@ test("Xal'atath labels provisional practice and loads the native display and sha
  assert(s.cast.ends-s.cast.start==30)
  ui:SelectEncounter("rashok")
 end)
+test("Xal'atath Twilight counts accepted co-op damage once and repeats it in the hammer",function()
+ local f=EL.XalatathFight.New(8,"hammer");local s=f.state
+ EL.WorldcoreCoop.ApplyDamage(s,"xalatath",7)
+ assert(s.bossHP==62 and s.burstDamage==7)
+ for i=1,301 do f:Advance(.10,{}) end
+ assert(s.breaks==1 and s.phase==4 and math.abs(s.bossHP-46)<.02)
+end)
 test("Xal'atath Deliverance uses a real ground point and explains a real miss",function()
  ui:Show();ui:SelectEncounter("xalatath");ui:Start(false,"empress")
  local function tick() now=now+.20;ui:Update(.20) end
