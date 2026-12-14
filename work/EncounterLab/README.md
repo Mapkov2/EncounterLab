@@ -1,5 +1,11 @@
 # EncounterLab
 
+### Worldcore Heroic briefings
+
+Open `/el` and select **Worldcore → Briefing → Practice this boss**. Seven English and German briefings give ranged assignments and timestamps for Maximum's review. On German clients choose **Kurz erklärt → Diesen Boss üben**. Selecting a boss name still opens its training directly.
+
+Echo of Archaedas offers a separate 12-player solo rehearsal with six linked players. That formation is a training hypothesis. The reference pull ended at 34% boss health. The rest of the fight is a practice continuation.
+
 ### Worldcore Duo Beta
 
 Both players need the same EncounterLab build and a shared WoW party or raid. Both open `/el coop` (or **Co-op beta** in Worldcore). The WoW group leader chooses **Host**, the other player chooses **Join**, then the leader chooses any of the eight bosses. The result screen lets the lead advance to the next boss or replay the last one. Open the **Co-op** button during a pull to return to the lobby.
@@ -63,4 +69,4 @@ In-game assets remain part of the installed WoW client and belong to Blizzard En
 
 ### Azhemoth Heroic PTR reconstruction
 
-Use `/el` > **Azhemoth - Worldcore** > **Full pull**. Play as Ranged DPS with two NPC tanks and automatic, assignment-aware callouts. Tap your practice ability key (F by default) to damage the boss or an add between mechanics. Old crystal positions and overlapping puddles have distinct warnings. Use **Explain mechanic** for detail and **Retry mechanic** after a wipe. **Sling** isolates aiming and sidestepping. The PTR timings and raid simulation are an approximation, not a live timing guide.
+Use `/el` → **Worldcore** → **Azhemoth - Worldcore** → **Full pull**. Play as ranged DPS with two NPC tanks and automatic callouts. Tap your practice ability key (F by default) to damage the boss or an add between mechanics. Old crystal positions and overlapping puddles have distinct warnings. Use **Explain mechanic** for detail and **Retry mechanic** after a wipe. **Sling** isolates aiming and sidestepping. The PTR timings and raid simulation are approximate.

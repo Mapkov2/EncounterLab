@@ -4,6 +4,12 @@ Practice raid mechanics inside World of Warcraft before your next pull.
 
 EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PTR**. Open it with **`/el`**, choose an encounter, and start practicing. No raid group or other addon is required.
 
+## Worldcore Heroic briefings
+
+Open `/el` and select **Worldcore → Briefing → Practice this boss**. The seven Heroic briefings include ranged DPS assignments and timestamps for Maximum's review. German clients show **Kurz erklärt**. The [German practice guide](docs/worldcore-heroic-rehearsal.md) links to the video and the reference pull for each encounter.
+
+The optional **12-player pull / 6-person ring** in Echo of Archaedas is a solo exercise with 11 simulated allies. The layout is provisional. The five-player puzzle remains available. The reference group wiped with 34% remaining, so later gameplay is a practice continuation. Xal'atath remains a Journal preview.
+
 ## Encounters
 
 - **Worldcore (Heroic):** Azhemoth, Keth'rezar, Forgewatcher Eccutus, Vixilath, Gemellus Prime, The Oracle and Echo of Archaedas full-pull rehearsals from ranged DPS perspective. Use the Worldcore category, or type `/el kethrezar` for Domain teams, orb interception and pool placement, the Echo beam puzzle, and the 30% finale. The Echoes and final phase can also be started independently. Use `/el eccutus` to rehearse matrix placement, all three weapons and Forge Order. Use `/el vixilath` for ammo, cannon controls, crystal cleanup and Omega Beam. Gemellus Prime (`/el gemellus`) includes alternate constellation orders and star-phase checkpoints. The Oracle (`/el oracle`) includes both visions and a separate Desolation drill. Xal’atath (`/el xalatath`) is a provisional Heroic rehearsal from the Dungeon Journal, marked Journal Preview (not PTR-verified) in the boss picker.

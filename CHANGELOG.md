@@ -1,3 +1,16 @@
+## 0.21.0-heroic-rehearsal
+
+- Add seven English and German Heroic briefings with direct access to practice and timestamps from Maximum's review.
+- Match Azhemoth's gold buff and raid movement to shrinking pools. Close the gap between Keth'rezar's final cleaves and preview the pool footprint.
+- Follow Eccutus' Matrix targets until placement and preserve the charge after a dispel. Time Winged Horror casts and resolve Vixilath's Aegis per occupant, including the boss.
+- Spawn Gemellus adds per isolated star. Require stacked copies for cleave. Keep the Oracle's healing absorb active during the channel and show the player's interrupt window.
+- Offer a separate 12-player Archaedas solo rehearsal with six linked actors. The exact link pattern and the fight after the reference wipe remain provisional.
+- Add the six-person variant and Worldcore co-op protocol to the offline build checks. Include the [practice guide and pull references](docs/worldcore-heroic-rehearsal.md).
+
+## 0.20.9 and 0.20.10
+
+- Restore the archived Worldcore visuals and video review builds. Source packages retain the actual runtime textures from the archives.
+
 ## 0.20.8-maximum-review
 
 - Review all eight Worldcore training entries against Maximum's Heroic review and available PTR Journal evidence. Keep Xal'atath marked as a preview.
