@@ -376,6 +376,7 @@ function Sim:_movePlayer(input, dt)
                 local walking = input.walk == true
                 local speed = walking and 2.5 or (forward < 0 and 4.5 or 7)
                 if not walking and state.time < state.abilities.sprintUntil then speed = speed * 1.6 end
+                speed=speed*(self._avatarSpeedScale or 1)
                 local c, s = math.cos(player.yaw), math.sin(player.yaw)
                 self._planarVX = (c * forward - s * strafe) * speed
                 self._planarVY = (s * forward + c * strafe) * speed
@@ -409,6 +410,30 @@ function Sim:_movePlayer(input, dt)
         end
     end
     self:_updatePlayerPresentation(input, forced ~= nil, dt)
+end
+
+-- Shared character controller for encounters that store arena coordinates other
+-- than the yard coordinate system used by Rashok and Azhemoth. Movement itself
+-- is exactly the same implementation; only travel units and encounter slows vary.
+function Simulation.NewAvatar()
+    return setmetatable({state={player={},abilities={sprintUntil=0}},_planarVX=0,_planarVY=0,_verticalVelocity=0},Sim)
+end
+
+function Simulation.MoveAvatar(controller,node,input,dt,scale,time,mult,bound)
+    local p=controller.state.player
+    p.x,p.y,p.z=node.x*scale,node.y*scale,node.z or 0
+    p.yaw,p.displayYaw=node.yaw or PI*.5,node.displayYaw or node.yaw or PI*.5
+    p.previousYaw=p.yaw
+    controller.state.time=time
+    controller._avatarSpeedScale=mult or 1
+    controller:_movePlayer(input,dt)
+    local oldX,oldY=node.x,node.y
+    node.x,node.y,node.z=clamp(p.x/scale,-bound,bound),clamp(p.y/scale,-bound,bound),p.z
+    node.yaw,node.displayYaw=p.yaw,p.displayYaw
+    node.moving=math.abs(node.x-oldX)+math.abs(node.y-oldY)>1e-8
+    node.walking,node.movingBackward=p.walking,p.movingBackward
+    node.tx,node.ty=node.x,node.y
+    return controller._planarVX/scale,controller._planarVY/scale
 end
 
 function Sim:_moveWaves(dt)

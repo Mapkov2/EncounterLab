@@ -44,7 +44,7 @@ function UI:UpdateControls()
     end
 end
 function UI:SelectEncounter(id)
-    id=(id=="sszorak" or id=="sentinels" or id=="twinfangs") and id or "rashok"
+    id=(id=="sszorak" or id=="sentinels" or id=="twinfangs" or id=="azhemoth" or id=="archaedas" or id=="kethrezar" or id=="eccutus" or id=="vixilath" or id=="gemellus" or id=="oracle" or id=="xalatath") and id or "rashok"
     if self.sim and (self.sim.state.scenario or "rashok")~=id then
         self:RecordAbandoned();self.sim:Destroy();self.sim=nil;self.rehearsal=nil
         self.lastRunOptions=nil;self.recorded=false
@@ -59,24 +59,83 @@ function UI:SelectEncounter(id)
     self.preview.tornadoes={}
     self.preview.raiders=nil
     self.preview.impacts=nil;self.preview.flood=nil;self.preview.beamActive=nil
-    if id=="sentinels" then self.preview.arenaRadius=40 end
+    if id=="sentinels" then self.preview.arenaRadius=40 elseif id=="azhemoth" then self.preview.arenaRadius=EL.Azhemoth.radius end
     local p=self.preview.player
     p.x,p.y,p.yaw=id=="sszorak" and 0 or 24.32,id=="sszorak" and -8 or 14.44,id=="sszorak" and math.pi/2 or -math.pi*5/6
+    if id=="azhemoth" then
+        p.x,p.y,p.yaw,p.displayYaw=0,-21,math.pi/2,math.pi/2
+        p.previousX,p.previousY,p.previousYaw,p.previousDisplayYaw=p.x,p.y,p.yaw,p.yaw
+        self.preview.boss.x,self.preview.boss.y,self.preview.boss.z,self.preview.boss.radius=0,0,0,5
+    end
     self.camera.yaw,self.camera.pitch,self.camera.distance=p.yaw,math.pi*.075,60
+    if id=="azhemoth" then self.camera.pitch,self.camera.distance=.48,39 end
     self.renderer:ResetMotion()
     self.input:Acquire()
 end
-function UI:ShowEncounters()
+-- Keep internal encounter IDs and slash commands unchanged. Only the
+-- selector groups them; choosing a raid never changes an active drill.
+local picker={
+    worldcore={title="Worldcore", german="Worldcore", bosses={
+        {id="azhemoth", name="Azhemoth - Worldcore"},
+        {id="kethrezar", name="Keth'rezar - Heroic"},
+        {id="eccutus", name="Forgewatcher Eccutus - Heroic"},
+        {id="vixilath", name="Vixilath - Heroic"},
+        {id="gemellus", name="Gemellus Prime - Heroic"},
+        {id="oracle", name="The Oracle - Heroic"},
+        {id="archaedas", name="Echo of Archaedas - Heroic"},
+        {id="xalatath", name="Xal'atath - Journal Preview", german="Xal'atath - Journal-Vorschau"},
+    }},
+    past={title="Past Raids", german="Frühere Raids", bosses={
+        {id="rashok", name="Rashok"}, {id="sszorak", name="Sszorak"},
+        {id="sentinels", name="Entombed Sentinels - Mythic"},
+        {id="twinfangs", name="Twin Fangs - Heroic"},
+    }},
+}
+local function selectorText(en,de)
+    return (GetLocale and GetLocale()=="deDE") and de or en
+end
+function UI:ShowEncounters(category)
+    if InCombatLockdown() then self:Hide(L["Combat started"]);return end
     self:EndReplay()
     self.selectingEncounter=true
     self:ApplyLayout()
-    self:Modal(L["Encounters"])
-    self.modal:SetHeight(417);self.modalBody:SetHeight(134)
-    self.modalBody:SetText(L["Choose an encounter. Its drills and settings appear in the training menu.\n\nRashok: lava waves and frontals.\nSszorak: dodge moving Tempest tornadoes.\nSentinels: Mythic toxin pairing.\nTwin Fangs: Heroic intermission dodging."])
-    self:ModalButton(L["Rashok"],22,200,586,function() self:SelectEncounter("rashok") end):Selected(self.options.scenario=="rashok")
-    self:ModalButton(L["Sszorak"],22,242,586,function() self:SelectEncounter("sszorak") end):Selected(self.options.scenario=="sszorak")
-    self:ModalButton(L["Entombed Sentinels - Mythic"],22,284,586,function() self:SelectEncounter("sentinels") end):Selected(self.options.scenario=="sentinels")
-    self:ModalButton(L["Twin Fangs - Heroic"],22,326,586,function() self:SelectEncounter("twinfangs") end):Selected(self.options.scenario=="twinfangs")
+    local raid=picker[category]
+    if not raid then
+        self:Modal(L["Encounters"])
+        self.modal:SetHeight(252);self.modalBody:SetHeight(48)
+        self.modalBody:SetText(selectorText("Choose a raid category, then an encounter.",
+            "Wähle zuerst eine Raid-Kategorie und dann einen Boss."))
+        self:ModalButton(selectorText(picker.worldcore.title,picker.worldcore.german),22,116,586,
+            function() self:ShowEncounters("worldcore") end)
+        self:ModalButton(selectorText(picker.past.title,picker.past.german),22,155,586,
+            function() self:ShowEncounters("past") end)
+        return
+    end
+    self:Modal(selectorText(raid.title,raid.german))
+    self.modal:SetHeight(172+#raid.bosses*40);self.modalBody:SetHeight(45)
+    self.modalBody:SetText(category=="worldcore" and selectorText(
+        "Journal Preview: Xal'atath is playable, but the timing and arena are not PTR-verified.",
+        "Journal-Vorschau: Xal'atath ist spielbar, aber Timing und Arena sind nicht PTR-bestätigt.")
+        or selectorText("Choose an encounter to see its drills and settings.",
+        "Wähle einen Boss, um die Übungen und Einstellungen zu öffnen."))
+    for i,entry in ipairs(raid.bosses) do
+        local id,name=entry.id,entry.name
+        local label=entry.german and selectorText(name,entry.german) or
+            ((id=="archaedas" or id=="kethrezar" or (EL.WorldcoreSoloSpecs and EL.WorldcoreSoloSpecs[id])) and name or L[name])
+        self:ModalButton(label,22,109+(i-1)*40,586,function()
+            if InCombatLockdown() then self:Hide(L["Combat started"]);return end
+            self:SelectEncounter(id)
+            if id=="archaedas" and self.ShowArchaedasPractice then self:ShowArchaedasPractice()
+            elseif id=="kethrezar" then self:ShowKethrezarPractice()
+            elseif EL.WorldcoreSoloSpecs and EL.WorldcoreSoloSpecs[id] then self:ShowWorldcoreSoloPractice() end
+        end):Selected(self.options.scenario==id)
+    end
+    if category=="worldcore" and self.ShowWorldcoreCoop then
+        self:ModalButton(selectorText("Co-op beta","Koop-Beta"),162,114+#raid.bosses*40,446,
+            function() self:ShowWorldcoreCoop() end)
+    end
+    self:ModalButton(selectorText("Back","Zurück"),22,114+#raid.bosses*40,116,
+        function() self:ShowEncounters() end)
 end
 function UI:ShowTrainingTools()
     self:Modal(L["Sszorak - Tempest"])
@@ -97,9 +156,6 @@ end
 local new=UI.New
 function UI.New()
     local self=new()
-    self.drillOptionsButton=UI.CreateButton(self.side,L["Drill options"],105,26,function() self:ShowTrainingTools() end)
-    self.drillOptionsButton:SetPoint("TOPLEFT",self.side,"TOPLEFT",123,-424)
-    self:UpdateControls()
     local function control(text,width,x,callback)
         local b=UI.CreateButton(self.bottom,text,width,26,callback)
         b:SetFrameLevel(self.bottom:GetFrameLevel()+1)

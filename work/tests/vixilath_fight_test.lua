@@ -1,0 +1,123 @@
+io.stdout:setvbuf("no")
+local EL={}
+assert(loadfile("EncounterLab/Simulation.lua"))("EncounterLab",EL)
+assert(loadfile("EncounterLab/VixilathFight.lua"))("EncounterLab",EL)
+local F=EL.VixilathFight
+local sqrt,abs,pi=math.sqrt,math.abs,math.pi
+local function near(a,b,r) return (a.x-b.x)^2+(a.y-b.y)^2<r*r end
+local function untilTime(f,t,c) while f.state.time<t-.00001 and not f.state.result do f:Advance(.1,c) end end
+local function check(n,b) assert(b,n);print("PASS "..n) end
+local function movement(s,x,y)
+ local p=s.player;local d=sqrt((p.x-x)^2+(p.y-y)^2)
+ return {yaw=math.atan2(y-p.y,x-p.x),forward=d>.013 and math.min(1,d/.023) or 0}
+end
+local bodyblock=F.New(41)
+local bs=bodyblock.state
+bs.events={}
+bs.player.x,bs.player.y=0,.28
+bs.player.ammo={cannon=1,expires=15}
+for _,a in ipairs(bs.raid) do a.x,a.y=.40,.36 end
+bs.raid[1].x,bs.raid[1].y=0,.04
+bs.adds={{kind="wing",x=0,y=-.04,z=2.1,hp=85,ends=0,target=bs.player,aim={x=0,y=.28},selfKick=true}}
+bodyblock:Advance(.12,{})
+check("Dark Force is blocked by the first player instead of erupting on the marked carrier",
+ bs.player.ammo and bs.volatilized==0 and bs.darkForceHits==1)
+
+local function run(seed,mode)
+ local f=F.New(seed)
+ local s=f.state
+ local prev,seen=nil,{}
+ while s.time<442 and not s.result do
+  local p=s.player
+  local x,y=.17,.21
+  local override,task=nil,nil
+  if s.dome and (s.beam or s.time>s.dome.at and s.time-s.dome.at<15) and mode~="no-cover" then x,y=s.dome.x+.06,s.dome.y-.07;override=true end
+  if not override then
+   for _,c in ipairs(s.cannons) do
+    if c.ownRunner and c.mode=="primed" and mode~="skip-cannon" then
+     task=c
+     if p.ammo then
+      local g=F.CargoGoal(s,c,p);x,y=g.x,g.y
+      if near(p,c,.115) then f:Interact("load") end
+      if mode=="volatile" then
+       for _,o in ipairs(s.crystals) do if not o.dead then x,y=o.x,o.y;break end end
+      end
+     else
+      x,y=c.crate.x,c.crate.y
+      if abs(p.x-x)>.04 and p.y>-.55 then y=p.y end
+      if near(p,c.crate,.115) then f:Interact("get") end
+     end
+     break
+    elseif c.ownGunner and c.mode=="loaded" and mode~="skip-cannon" then
+     task=c;x,y=c.x,c.y
+     if s.soak and s.soak.own and s.time<c.aimAt-3 then x,y=0,.41 end
+     if near(p,c,.12) and s.time>=c.aimAt then
+      if c.plan=="dome" and mode=="boss-shield" then f:Interact(c.plan,s.boss.x,s.boss.y)
+      else f:Interact(c.plan) end
+     end
+     break
+    end
+   end
+   if not task and s.soak then
+    if s.soak.own then x,y=0,.41 else x,y=s.soak.x,s.soak.y end
+   end
+   if not task and p.destabilize>s.time then
+    for _,o in ipairs(s.crystals) do if not o.dead then x,y=o.x,o.y;break end end
+   end
+   if not task then
+    for _,m in ipairs(s.marks) do
+     if m.own then x,y=m.spot.x,m.spot.y;if mode=="edge" then x=.60 end;break end
+    end
+   end
+   if mode=="no-cover" and s.beam then x,y=-.35,-.3 end
+  end
+  f:Advance(.10,movement(s,x,y))
+  if mode~="low-dps" and s.time%1.8<1.40 then f:Damage() end
+  if s.health<42 then f:Defensive() end
+  if mode~="volatile" then f:Kick() end
+  if s.lastMistake~=prev then
+   local m=s.lastMistake
+   if m then seen[m.key]=(seen[m.key] or 0)+1 end
+   prev=m
+  end
+ end
+ return f,seen
+end
+local b=F.New(2,"omega");untilTime(b,20.30)
+check("first priming opens both caches before Omega",b.state.cannons[1].mode=="primed" and b.state.cannons[2].cache)
+local p=b.state.player;local c=b.state.cannons[1]
+p.x,p.y=c.crate.x,c.crate.y
+check("runner physically takes matching crate",b:Interact("get") and p.ammo.cannon==1)
+p.x,p.y=c.x,c.y
+check("load consumes crate and locks same operator for 20 seconds",b:Interact("load") and not p.ammo and c.mode=="loaded" and not b:Interact("dome"))
+untilTime(b,45)
+check("NPC gunner can fire on a prepared lane or objective expires",c.mode=="spent" or c.mode=="expired")
+local f=F.New(3)
+f.state.cannons[1].mode="loaded";f.state.cannons[1].previous="dome"
+f.state.player.x,f.state.player.y=f.state.cannons[1].x,f.state.cannons[1].y
+local ok,why=f:Interact("dome")
+check("same cannon cannot repeat the last shell",not ok and why=="repeat")
+local modes={"skip-cannon","skip-cannon","no-cover","no-cover","boss-shield","volatile","edge","edge","low-dps","low-dps"}
+local clear,fails=0,0
+local first,last=math.huge,0
+for i=1,50 do
+ local mode=i<=40 and "standard" or modes[i-40]
+ local seed=25709+i*101
+ if mode=="boss-shield" then while seed%4~=0 do seed=seed+1 end end
+ local trial,h=run(seed,mode)
+ local s=trial.state;local success
+ if mode=="standard" then
+  success=s.result=="won" and s.omegaCount>=2 and s.cannonShots>=6 and s.shatters>=3 and s.playerShotsByCannon>=1 and s.soaksDone>=6
+  if success then clear=clear+1;first=math.min(first,s.time);last=math.max(last,s.time) end
+ elseif mode=="skip-cannon" then success=(h.prime or 0)>0
+ elseif mode=="no-cover" then success=(h.beam or 0)>0
+ elseif mode=="boss-shield" then success=(h.dome or 0)>0
+ elseif mode=="volatile" then success=(h.volatile or 0)>0
+ elseif mode=="edge" then success=(h.fall or 0)>0
+ elseif mode=="low-dps" then success=s.result=="failed" and s.bossHP>0 end
+ if not success then fails=fails+1 end
+ print(("%02d %s %s %.1fs HP %.1f%% omega %d cannon %d player cannon %d clear %d soak %d volatile %d reason %s"):format(
+  i,mode,success and "PASS" or "FAIL",s.time,s.bossHP,s.omegaCount,s.cannonShots,s.playerShotsByCannon,s.shatters,s.soaksDone,s.volatilized,tostring(s.failKey)))
+end
+print(("VIXILATH 50 PULLS: %d full-pull KOs (%.1f–%.1fs), 10 deliberate failure runs, %d test failures"):format(clear,first,last,fails))
+assert(fails==0,"Vixilath 50-pull gate failed")

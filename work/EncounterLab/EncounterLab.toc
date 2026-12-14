@@ -1,8 +1,8 @@
-## Interface: 120100
+## Interface: 120100, 120200
 ## Title: EncounterLab
-## Notes: Standalone 3D practice. Rashok, Sszorak, Sentinels and Twin Fangs drills, mistake replay and local highscores.
+## Notes: Standalone 3D raid practice: Worldcore full pulls, Past Raid drills and mistake replay.
 ## Author: Mapko
-## Version: 0.10.0
+## Version: 0.20.7-eccutus-lens
 ## SavedVariables: EncounterLabDB, EncounterLabMouseTrace
 ## Category: Minigames
 ## X-Wago-ID: BNBmPgGx
@@ -18,6 +18,9 @@ Simulation.lua
 Sszorak.lua
 Sentinels.lua
 TwinFangs.lua
+Azhemoth.lua
+AzhemothRaid.lua
+AzhemothGuide.lua
 Rehearsal.lua
 SceneAssets.lua
 ArenaRoom.lua
@@ -25,6 +28,7 @@ ViewMotion.lua
 Renderer.lua
 TempestRenderer.lua
 TwinFangsRenderer.lua
+AzhemothRenderer.lua
 SentinelsRenderer.lua
 SentinelsArena.lua
 Input.lua
@@ -32,4 +36,32 @@ Interface.lua
 TrainingUI.lua
 SentinelsUI.lua
 TwinFangsUI.lua
+AzhemothUI.lua
+ArchaedasPuzzle.lua
+ArchaedasSync.lua
+ArchaedasFight.lua
+ArchaedasCoach.lua
+ArchaedasScene.lua
+ArchaedasUI.lua
+KethrezarFight.lua
+KethrezarScene.lua
+KethrezarUI.lua
+EccutusFight.lua
+EccutusScene.lua
+WorldcoreSoloUI.lua
+EccutusUI.lua
+VixilathFight.lua
+VixilathScene.lua
+VixilathUI.lua
+GemellusFight.lua
+GemellusScene.lua
+GemellusUI.lua
+OracleFight.lua
+OracleScene.lua
+OracleUI.lua
+XalatathFight.lua
+XalatathScene.lua
+XalatathUI.lua
+WorldcoreCoop.lua
+WorldcoreCoopUI.lua
 Bootstrap.lua

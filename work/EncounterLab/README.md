@@ -1,10 +1,18 @@
 # EncounterLab
 
+### Worldcore Duo Beta
+
+Both players need the same EncounterLab build and a shared WoW party or raid. Both open `/el coop` (or **Co-op beta** in Worldcore). The WoW group leader chooses **Host**, the other player chooses **Join**, then the leader chooses any of the eight bosses. The result screen lets the lead advance to the next boss or replay the last one. Open the **Co-op** button during a pull to return to the lobby.
+
+This practice mode shares the start, mate position, boss damage, group pause and result, with NPCs filling the raid. Personal mechanic instances, adds and placed hazards are still local: this is not a shared-world version of the raid. It does not replace the standalone Archaedas Lockdown group puzzle. Xal'atath is still a Journal preview. Duo runs are unranked and support whole pulls only.
+
 Practice raid mechanics inside World of Warcraft before your next pull.
 
-EncounterLab is a standalone 3D training arena for **WoW Retail 12.1**. Open it with **`/el`**, choose an encounter, and start practicing. No raid group or other addon is required.
+EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PTR**. Open it with **`/el`**, choose an encounter, and start practicing. No raid group or other addon is required.
 
 ## Encounters
+
+- **Worldcore (Heroic):** Azhemoth, Keth'rezar, Forgewatcher Eccutus, Vixilath, Gemellus Prime, The Oracle and Echo of Archaedas full-pull rehearsals from ranged DPS perspective. Use the Worldcore category, or type `/el kethrezar` for Domain teams, orb interception and pool placement, the Echo beam puzzle, and the 30% finale. The Echoes and final phase can also be started independently. Use `/el eccutus` to rehearse matrix placement, all three weapons and Forge Order. Use `/el vixilath` for ammo, cannon controls, crystal cleanup and Omega Beam. Gemellus Prime (`/el gemellus`) includes alternate constellation orders and star-phase checkpoints. The Oracle (`/el oracle`) includes both visions and a separate Desolation drill. Xal’atath (`/el xalatath`) is a provisional Heroic rehearsal from the Dungeon Journal, marked Journal Preview (not PTR-verified) in the boss picker.
 
 - **Rashok:** dodge lava waves and frontal attacks across three practice loops.
 - **Sszorak:** practice Tempest tornado dodging, with different starting points and adjustable speed.
@@ -20,11 +28,11 @@ EncounterLab is a standalone 3D training arena for **WoW Retail 12.1**. Open it 
 - Local high scores, checkpoints and mistake replay where supported by the drill.
 - English interface with a localization table ready for translations.
 
-These are focused practice simulations, not complete boss encounters. Timings, room art and simulated raid behavior are approximations. All training happens in a private addon scene; this does not automate your live character or send real chat messages/pings. The arena closes when combat starts.
+Past Raid drills focus on selected mechanics; Worldcore offers full-pull rehearsals. Timings, room art and simulated raid behavior are approximations. All training happens in a private addon scene; this does not automate your live character or send real chat messages/pings. The arena closes when combat starts.
 
 ## Install
 
-Download **EncounterLab-0.10.0.zip** from a release, extract the `EncounterLab` folder into `World of Warcraft/_retail_/Interface/AddOns/`, then restart WoW or reload the interface. Choose EncounterLab in the addon list and type `/el`.
+Download the **EncounterLab runtime ZIP**, extract the `EncounterLab` folder into `World of Warcraft/_retail_/Interface/AddOns/`, then restart WoW or reload the interface. Choose EncounterLab in the addon list and type `/el`.
 
 Use the runtime ZIP for installation. The source ZIP and GitHub source download also include development tools.
 
@@ -52,3 +60,7 @@ Translation instructions are in `work/EncounterLab/Locales/README.md`.
 Copyright 2026 Mapko. **All Rights Reserved**; see [LICENSE](LICENSE).
 
 In-game assets remain part of the installed WoW client and belong to Blizzard Entertainment.
+
+### Azhemoth Heroic PTR reconstruction
+
+Use `/el` > **Azhemoth - Worldcore** > **Full pull**. Play as Ranged DPS with two NPC tanks and automatic, assignment-aware callouts. Tap your practice ability key (F by default) to damage the boss or an add between mechanics. Old crystal positions and overlapping puddles have distinct warnings. Use **Explain mechanic** for detail and **Retry mechanic** after a wipe. **Sling** isolates aiming and sidestepping. The PTR timings and raid simulation are an approximation, not a live timing guide.

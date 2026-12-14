@@ -5,11 +5,20 @@ local loaded=false
 
 local function show(command)
     if not loaded then return end
+    if command == "coopstatus" then EL.Print(EL.WorldcoreCoop.Status()); return end
     if command == "version" then EL.Print(EL.VERSION.." / "..EL.SCENARIO_VERSION); return end
     if InCombatLockdown() then EL.Print(L["Please wait until combat ends."]); return end
     if not EL.instance then EL.instance=EL.UI.New() end
     local ui=EL.instance
-    if command == "scores" then ui:Show(); ui:ShowScores()
+    if command == "coop" then ui:Show();ui:ShowWorldcoreCoop()
+    elseif command == "archaedas" then ui:Show();ui:SelectEncounter("archaedas")
+    elseif command == "kethrezar" then ui:Show();ui:SelectEncounter("kethrezar");ui:ShowKethrezarPractice()
+    elseif command == "eccutus" then ui:Show();ui:SelectEncounter("eccutus");ui:ShowWorldcoreSoloPractice()
+    elseif command == "vixilath" then ui:Show();ui:SelectEncounter("vixilath");ui:ShowWorldcoreSoloPractice()
+    elseif command == "xalatath" then ui:Show();ui:SelectEncounter("xalatath");ui:ShowWorldcoreSoloPractice()
+    elseif command == "oracle" then ui:Show();ui:SelectEncounter("oracle");ui:ShowWorldcoreSoloPractice()
+    elseif command == "gemellus" then ui:Show();ui:SelectEncounter("gemellus");ui:ShowWorldcoreSoloPractice()
+    elseif command == "scores" then ui:Show(); ui:ShowScores()
     elseif command == "mousetrace" then ui:Show(); ui.input:ArmTrace()
     elseif command == "help" then ui:Show(); ui:ShowHelp()
     elseif command == "debug" then ui:Show(); ui:ShowDiagnostics()
@@ -34,6 +43,7 @@ events:SetScript("OnEvent",function(_,event,arg)
         EncounterLabDB=EL.Store.Initialize(EncounterLabDB)
         EncounterLabDB.mouseRecovery=pending
         loaded=true
+        EL.WorldcoreCoop.Get()
         events:UnregisterEvent("ADDON_LOADED")
         SLASH_ENCOUNTERLAB1="/el"
         SLASH_ENCOUNTERLAB2="/encounterlab"

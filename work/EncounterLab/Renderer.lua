@@ -241,14 +241,27 @@ function Renderer:HideTraceStamp()
 end
 
 function Renderer:SetEncounter(id)
-    id=(id=="sszorak" or id=="sentinels" or id=="twinfangs") and id or "rashok"
+    id=(id=="sszorak" or id=="sentinels" or id=="twinfangs" or id=="azhemoth") and id or "rashok"
     if not self.room then self.room=EL.ArenaRoom.New(self.frame) end
     self.room:SetEncounter(id)
+    for i,tile in ipairs(self.floor) do
+        if id=="azhemoth" then
+            tile:SetTexture(MEDIA.."AzhemothRoomFloor.tga")
+            local x,y=(i-1)%TILE_COUNT,math.floor((i-1)/TILE_COUNT)
+            tile:SetTexCoord(x/TILE_COUNT,(x+1)/TILE_COUNT,1-(y+1)/TILE_COUNT,1-y/TILE_COUNT)
+            tile:SetVertexColor(1,1,1,1)
+        else
+            tile:SetTexture(MEDIA.."Basalt.tga")
+            tile:SetTexCoord(0,1,0,1)
+            local s=(((i-1)%TILE_COUNT+math.floor((i-1)/TILE_COUNT))%2==0 and .085 or .108)*4.8
+            tile:SetVertexColor(s,s,s,1)
+        end
+    end
     if id=="sentinels" and not self.sentinelsArena then self.sentinelsArena=EL.SentinelsArena.New(self.floorFrame) end
     if id~="sentinels" and self.sentinelsArena then self.sentinelsArena:Hide() end
     if self.encounter==id then return end
     self.encounter=id
-    if id=="sszorak" or id=="sentinels" or id=="twinfangs" then
+    if id=="sszorak" or id=="sentinels" or id=="twinfangs" or id=="azhemoth" then
         self.frame:SetLightAmbientColor(.52,.59,.52)
         self.frame:SetLightDiffuseColor(.54,.65,.48)
         self.backdrop:SetColorTexture(.012,.024,.022,1)
@@ -262,7 +275,7 @@ function Renderer:SetEncounter(id)
     self.diagnostics.bossModel="unresolved"
     self.bossAnimation,self.bossAnimationSpeed=nil,nil
     self.diagnostics.bossDisplayID=nil
-    self.bossLabel:SetText(id=="sszorak" and L["Sszorak"] or L["Rashok"])
+    self.bossLabel:SetText(id=="azhemoth" and L["Azhemoth"] or id=="sszorak" and L["Sszorak"] or L["Rashok"])
     self.assets:SetArenaRadius(id=="sentinels" and 40 or (id=="sszorak" or id=="twinfangs") and 42 or 100)
     if id=="sszorak" and not self.tempestRenderer then self.tempestRenderer=EL.TempestRenderer.New(self) end
     if id~="sszorak" and self.tempestRenderer then self.tempestRenderer:Hide() end
@@ -270,6 +283,9 @@ function Renderer:SetEncounter(id)
     if id~="sentinels" and self.sentinelsRenderer then self.sentinelsRenderer:Hide() end
     if id=="twinfangs" and not self.twinFangsRenderer then self.twinFangsRenderer=EL.TwinFangsRenderer.New(self) end
     if id~="twinfangs" and self.twinFangsRenderer then self.twinFangsRenderer:Hide() end
+    if id=="azhemoth" and not self.azhemothRenderer then self.azhemothRenderer=EL.AzhemothRenderer.New(self) end
+    if id=="azhemoth" then self.backdrop:SetColorTexture(.059,.046,.039,1);self.frame:SetLightAmbientColor(.69,.60,.50);self.frame:SetLightDiffuseColor(.86,.76,.58) end
+    if id~="azhemoth" and self.azhemothRenderer then self.azhemothRenderer:Hide() end
     for _,fill in ipairs(self.frontalFills) do
         if id=="twinfangs" then fill:SetColorTexture(.35,1,.06,.38)
         else fill:SetColorTexture(1,.12,.025,.32) end
@@ -458,6 +474,7 @@ function Renderer:DrawFloor()
         -- Fully behind/near tiles are omitted; grid lines are near-plane clipped.
         setQuad(t, x1, y1, x2, y2, x3, y3, x4, y4)
     end
+    if self.encounter=="azhemoth" then return end
     for i = 0, TILE_COUNT do
         local v = -FLOOR_HALF_SIZE + i * TILE_SIZE
         self:DrawWorldLine(self.grid[i + 1], -FLOOR_HALF_SIZE, v, 0, FLOOR_HALF_SIZE, v, 0)
@@ -531,6 +548,9 @@ function Renderer:CheckAssets(now)
     if self.playerActor:IsLoaded() then
         self.diagnostics.playerModel = "ready"
     elseif self.assetChecks > 20 then self.diagnostics.playerModel = "not loaded" end
+    if self.encounter=="azhemoth" then
+        self.diagnostics.bossModel=self.azhemothRenderer.boss.ready and "ready" or "custom fallback";self.statusLabel:SetText("");return
+    end
     if self.encounter=="twinfangs" then
         self.twinFangsRenderer:Check(now)
         self.diagnostics.bossModel=self.twinFangsRenderer.vexhul.loaded and self.twinFangsRenderer.ithraz.loaded and "ready" or "loading"
@@ -627,7 +647,9 @@ function Renderer:Render(state, camera, alpha, elapsed)
     local now = GetTime()
     local roomFloor=self.room and self.room:Update(now,self) or false
     local sentinelFloor=self.encounter=="sentinels" and self.sentinelsArena
-    local nativeFloor = self.assets:UpdateFloor(now,roomFloor or not not sentinelFloor) or roomFloor or not not sentinelFloor
+    local az=self.encounter=="azhemoth"
+    local assetFloor=self.assets:UpdateFloor(now,az or roomFloor or not not sentinelFloor)
+    local nativeFloor=not az and (assetFloor or roomFloor or not not sentinelFloor)
     if nativeFloor then
         if not self.nativeFloor then
             for i=1,#self.floor do hideQuad(self.floor[i]) end
@@ -636,9 +658,14 @@ function Renderer:Render(state, camera, alpha, elapsed)
     else self:DrawFloor() end
     self.nativeFloor = nativeFloor
     if sentinelFloor then sentinelFloor:Render(self) end
-    self:DrawRing(self.border, 0, 0, state.arenaRadius or 70)
-    self:DrawRing(self.practiceBoundary, 0, 0, state.arenaRadius or 75)
-    for i = 2, self.practiceBoundary.sides, 2 do self.practiceBoundary.lines[i]:Hide() end
+    if az then
+        hideRing(self.border);hideRing(self.practiceBoundary)
+        for _,l in ipairs(self.grid) do l:Hide() end
+    else
+        self:DrawRing(self.border, 0, 0, state.arenaRadius or 70)
+        self:DrawRing(self.practiceBoundary, 0, 0, state.arenaRadius or 75)
+        for i = 2, self.practiceBoundary.sides, 2 do self.practiceBoundary.lines[i]:Hide() end
+    end
     self.playerActor:SetPosition(p.x, p.y, p.z or 0)
     self.playerActor:SetYaw(camera and camera.playerFacingYaw or p.displayYaw or p.yaw or 0)
     self.playerActor:SetAlpha(p.dead and 0.45 or 1)
@@ -676,7 +703,10 @@ function Renderer:Render(state, camera, alpha, elapsed)
         self:DrawWorldLine(self.gatewayLine,a.x,a.y,0,b.x,b.y,0)
     else hideRing(self.gatewayA);hideRing(self.gatewayB);self.gatewayLine:Hide() end
     positionLabel(self, self.playerLabel, p.x, p.y, (p.z or 0) + 2.2, self.hints)
-    if boss then
+    if az and boss and not state.defeated and not state.aerial then
+        self.bossActor:Hide();self.bossLabel:Hide()
+        self:DrawRing(self.bossRing,boss.x,boss.y,boss.radius or 5.5)
+    elseif boss and not az then
         self.bossActor:SetPosition(boss.x / self.bossScale, boss.y / self.bossScale, (boss.z or 0) / self.bossScale)
         self.bossActor:SetYaw(boss.yaw or 0)
         local bossMoved=self.prevBX and ((boss.x-self.prevBX)^2+(boss.y-self.prevBY)^2)>0.000001
@@ -696,7 +726,7 @@ function Renderer:Render(state, camera, alpha, elapsed)
         elseif bossAnim~=self.bossAnimation then self.bossActor:SetAnimation(bossAnim,0,1);self.bossAnimation=bossAnim end
         self.prevBX,self.prevBY=boss.x,boss.y
         self:DrawRing(self.bossRing, boss.x, boss.y, boss.radius or 5)
-        positionLabel(self, self.bossLabel, boss.x, boss.y, 8, self.hints or state.scenario=="sszorak")
+        positionLabel(self, self.bossLabel, boss.x, boss.y, 8, self.hints or state.scenario=="sszorak" or state.scenario=="azhemoth")
     else hideRing(self.bossRing); self.bossLabel:Hide() end
     local pools, waves = state.pools or {}, state.waves or {}
     local visualTime = state.time - (state.status == "running" and (1-alpha)/60 or 0)
@@ -746,6 +776,7 @@ function Renderer:Render(state, camera, alpha, elapsed)
     if self.tempestRenderer and state.scenario=="sszorak" then self.tempestRenderer:Draw(self,state,self.replayTrail) end
     if self.sentinelsRenderer and state.scenario=="sentinels" then self.sentinelsRenderer:Draw(self,state) end
     if self.twinFangsRenderer and state.scenario=="twinfangs" then self.twinFangsRenderer:Draw(self,state,self.replayTrail) end
+    if self.azhemothRenderer and state.scenario=="azhemoth" then self.azhemothRenderer:Draw(self,state) end
     self:CheckAssets(now)
 end
 
@@ -759,7 +790,7 @@ function Renderer:GetDiagnostics()
     result.nativeActors=result.nativeActors+(self.sentinelsRenderer and 22 or 0)
     result.nativeActors=result.nativeActors+(self.twinFangsRenderer and #self.twinFangsRenderer.actors or 0)
     result.roomModels = self.room and self.room.loaded or 0
-    result.nativeFloor = self.encounter~="sentinels" and assets.floorReady
+    result.nativeFloor = self.encounter~="sentinels" and self.encounter~="azhemoth" and assets.floorReady
     result.nativePools, result.nativeWaves = assets.poolLoaded, assets.waveLoaded
     result.projectedGround = self.encounter=="sentinels" or not self.nativeFloor
     result.hints = self.hints
@@ -775,6 +806,7 @@ function Renderer:Destroy()
     self.assets:Destroy()
     if self.sentinelsRenderer then self.sentinelsRenderer:Destroy() end
     if self.twinFangsRenderer then self.twinFangsRenderer:Destroy() end
+    if self.azhemothRenderer then self.azhemothRenderer:Destroy() end
     if self.room then self.room:Destroy() end
     if self.sentinelsArena then self.sentinelsArena:Hide() end
     self.frame:Hide(); self.floorFrame:Hide(); self.ground:Hide(); self.overlay:Hide()

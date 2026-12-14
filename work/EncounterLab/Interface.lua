@@ -8,8 +8,8 @@ abilityNames.gateway_set=L["Gateway placed"]
 local hitNames = {["Lava pool"]=L["Lava pool"],["Lava wave"]=L["Lava wave"],["Bonus wave"]=L["Bonus wave"],Frontal=L["Frontal"]}
 local abilityErrors = {Unavailable=L["Player is dead or training is paused"],Cooldown=L["On cooldown"],["Set teleport first"]=L["Place a teleport point first"],["Set gateway first"]=L["Place a gateway first"],["Move within 5 of an endpoint"]=L["Move within 5 yards of a gateway endpoint"]}
 local abilityOrder = {"blink","roll","sprint","leap","teleport","gateway","immunity"}
-local bindingLabels = {forward=L["Forward"],backward=L["Backward"],left=L["Strafe left"],right=L["Strafe right"],turnLeft=L["Turn left"],turnRight=L["Turn right"],jump=L["Jump"],walk=L["Walk / run"],revive=L["Revive"],ability=L["Movement ability"],pause=L["Pause"]}
-local bindingOrder = {"forward","backward","left","right","turnLeft","turnRight","jump","walk","revive","ability","pause"}
+local bindingLabels = {forward=L["Forward"],backward=L["Backward"],left=L["Strafe left"],right=L["Strafe right"],turnLeft=L["Turn left"],turnRight=L["Turn right"],jump=L["Jump"],walk=L["Walk / run"],revive=L["Revive"],ability=L["Movement ability"],pause=L["Pause"],kick=L["Kick (Archaedas)"]}
+local bindingOrder = {"forward","backward","left","right","turnLeft","turnRight","jump","walk","revive","ability","pause","kick"}
 
 local function fill(frame, r, g, b, a)
     local texture = frame:CreateTexture(nil, "BACKGROUND")
@@ -145,18 +145,22 @@ function UI.New()
     end),side,12,201)
     at(label(side,"Run seed",11,.66,.71,.78),side,12,244)
     self.seedBox = at(edit(side,216,tostring(self.options.seed or EL.Store.GetDailySeed(date("%Y-%m-%d")))),side,12,264)
+    self.seedBox:SetScript("OnTextChanged",function(_,userInput) if userInput then self.azSeedOverride=true end end)
     self.seedBox:SetScript("OnEditFocusGained",function() self:PauseForFocus(L["Editing run seed"]) end)
     self.seedBox:SetScript("OnEditFocusLost",function() if self.frame:IsShown() then self.input:Acquire() end end)
     at(button(side,"Daily seed",105,26,function()
+        self.azSeedOverride=true
         self.seedBox:ClearFocus(); self.seedBox:SetText(tostring(EL.Store.GetDailySeed(date("%Y-%m-%d"))))
         self:Notice(L["The daily seed gives everyone the same sequence."])
     end),side,12,298)
     at(button(side,"Random seed",105,26,function()
+        self.azSeedOverride=true
         self.seedBox:ClearFocus(); self.seedBox:SetText(tostring((time() + math.floor(GetTime()*1000)) % 2147483646 + 1))
     end),side,123,298)
     self.startButton = at(button(side,"Start training",216,32,function() self:Start() end,true),side,12,346)
     self.retryButton = at(button(side,"Restart same run",216,26,function() self:Start(true) end),side,12,384)
     self.highscoresButton = at(button(side,"Highscores",216,26,function() self:ShowScores() end),side,12,424)
+    self.drillOptionsButton = at(button(side,"Drill options",105,26,function() self:ShowTrainingTools() end),side,123,424)
     at(button(side,"Controls",105,26,function() self:ShowSettings() end),side,12,458)
     at(button(side,"Help",105,26,function() self:ShowHelp() end),side,123,458)
     self.fullscreenButton = at(button(side,"",216,26,function() self:ToggleFullscreen() end),side,12,492)
@@ -375,18 +379,29 @@ function UI:Start(repeatRun)
     options.sszorakCheckpoint=repeatRun and self.lastRunOptions and self.lastRunOptions.sszorakCheckpoint or self.options.sszorakCheckpoint
     options.sentinelsNumber=repeatRun and self.lastRunOptions and self.lastRunOptions.sentinelsNumber or self.options.sentinelsNumber
     options.sentinelsReveal=repeatRun and self.lastRunOptions and self.lastRunOptions.sentinelsReveal or self.options.sentinelsReveal
+    options.azhemothDrill=repeatRun and self.lastRunOptions and self.lastRunOptions.azhemothDrill or self.options.azhemothDrill
+    if options.scenario=="azhemoth" and options.azhemothDrill~="sling" then
+        if not repeatRun and not self.azSeedOverride then
+            local entropy=(time()+math.floor(GetTime()*1000))%2147483646+1
+            self.azSeed=(self.azSeed or entropy)*48271%2147483647
+            seed=self.azSeed
+            options.seed=seed
+        end
+    end
+    self.azSeedOverride=nil
     if options.scenario~="rashok" then options.loop=1 end
     self.lastRunOptions=options
     self.options.seed=seed
     EL.Store.SaveOptions(self.options)
     self.seedBox:SetText(tostring(seed))
     if self.sim then self:RecordAbandoned(); self.sim:Destroy() end
-    self.sim=options.scenario=="twinfangs" and EL.TwinFangs.New(options) or options.scenario=="sentinels" and EL.Sentinels.New(options) or options.scenario=="sszorak" and EL.Sszorak.New(options) or EL.Simulation.New(options)
+    self.sim=options.scenario=="azhemoth" and EL.Azhemoth.New(options) or options.scenario=="twinfangs" and EL.TwinFangs.New(options) or options.scenario=="sentinels" and EL.Sentinels.New(options) or options.scenario=="sszorak" and EL.Sszorak.New(options) or EL.Simulation.New(options)
     self.renderer:SetEncounter(options.scenario)
-    self.rehearsal=(options.scenario=="sszorak" or options.scenario=="twinfangs") and EL.Rehearsal.New(self.sim) or nil
+    self.rehearsal=(options.scenario=="sszorak" or options.scenario=="twinfangs" or options.scenario=="azhemoth") and EL.Rehearsal.New(self.sim) or nil
     self.recorded=false
     self.aiming=nil
     self.camera.yaw,self.camera.pitch,self.camera.distance=self.sim.state.player.yaw,math.pi*.075,60
+    if options.scenario=="azhemoth" then self.camera.pitch,self.camera.distance=.48,39 end
     self.renderer:ResetMotion()
     self.renderer:SetHints(options.assist)
     self.renderFailure=nil
@@ -444,7 +459,7 @@ function UI:Update(elapsed)
     if self.sim then
         local previousYaw=state.player.yaw
         local diagnostics=self.renderer.diagnostics
-        self.loadingScene=not self.renderer.projectionValid or diagnostics.playerModel~="ready" or (state.scenario~="sentinels" and state.scenario~="twinfangs" and diagnostics.bossModel~="ready")
+        self.loadingScene=not self.renderer.projectionValid or diagnostics.playerModel~="ready" or (state.scenario~="sentinels" and state.scenario~="twinfangs" and state.scenario~="azhemoth" and diagnostics.bossModel~="ready")
         if not self.loadingScene then
             controls.strafe=controls.strafe*(self.renderer.lateralInputSign or 1)
             self.sim:Advance(elapsed,controls)
@@ -676,15 +691,24 @@ function UI:ShowSettings()
     self:ModalButton(self.options.invertY and L["Invert Y: on"] or L["Invert Y: off"],320,374,288,function() self.options.invertY=not self.options.invertY; self:SaveOptions(); self:ShowSettings() end)
     self:ModalButton(L["Reset custom bindings"],22,417,286,function() self.options.bindings=EL.Input.DEFAULT_BINDINGS; self.options.bindingPreset="custom"; self:SaveOptions(); self:ShowSettings() end)
     self:ModalButton(L["Diagnostics"],320,417,288,function() self:ShowDiagnostics() end)
-    self:ModalButton(self.options.fullscreen and L["Windowed mode [F11]"] or L["Fullscreen [F11]"],22,459,586,function() self:ToggleFullscreen(); self:ShowSettings() end)
+    self:ModalButton(self.options.fullscreen and L["Windowed mode [F11]"] or L["Fullscreen [F11]"],22,459,286,function() self:ToggleFullscreen(); self:ShowSettings() end)
+    local enabled=self.options.worldcoreTrainingSounds
+    local de=GetLocale and GetLocale()=="deDE"
+    local title=de and (enabled and "Worldcore-Trainingssounds: an" or "Worldcore-Trainingssounds: aus")
+        or (enabled and "Worldcore training sounds: on" or "Worldcore training sounds: off")
+    local sounds=self:ModalButton(title,320,459,288,function()
+        self.options.worldcoreTrainingSounds=not self.options.worldcoreTrainingSounds
+        self:SaveOptions();self:ShowSettings()
+    end)
+    sounds:Selected(enabled)
 end
 
 function UI:ShowScores(filter)
     self.boardFilter=filter or self.boardFilter or "reference"
-    self:Modal(self.options.scenario=="twinfangs" and EL.F("Highscores: %s",L["Twin Fangs - Heroic"]) or self.options.scenario=="sszorak" and EL.F("Highscores: %s",self:SelectedDrillName()) or EL.F("Highscores Â· Loop %d",self.options.loop))
+    self:Modal(self.options.scenario=="azhemoth" and EL.F("Highscores: %s",L[EL.Azhemoth.DrillName(self.options)]) or self.options.scenario=="twinfangs" and EL.F("Highscores: %s",L["Twin Fangs - Heroic"]) or self.options.scenario=="sszorak" and EL.F("Highscores: %s",self:SelectedDrillName()) or EL.F("Highscores Â· Loop %d",self.options.loop))
     self.modalBody:ClearAllPoints(); self.modalBody:SetPoint("TOPLEFT",22,-118); self.modalBody:SetHeight(370)
     local seedFilter=self.boardSeedOnly and tonumber(self.seedBox:GetText()) or nil
-    local entries=EL.Store.GetBoard(self.boardFilter,self.options.scenario~="rashok" and 1 or self.options.loop,seedFilter,self.options.scenario=="twinfangs" and EL.TwinFangs.Version() or self.options.scenario=="sszorak" and EL.Sszorak.Version(self.options) or EL.SCENARIO_VERSION)
+    local entries=EL.Store.GetBoard(self.boardFilter,self.options.scenario~="rashok" and 1 or self.options.loop,seedFilter,self.options.scenario=="azhemoth" and EL.Azhemoth.Version(self.options) or self.options.scenario=="twinfangs" and EL.TwinFangs.Version() or self.options.scenario=="sszorak" and EL.Sszorak.Version(self.options) or EL.SCENARIO_VERSION)
     local lines={}
     for i,entry in ipairs(entries) do
         lines[#lines+1]=EL.F("%d.  %.2f%% alive Â· %d hits Â· %d points Â· Seed %d",i,entry.survivalPercent or 0,entry.deaths or 0,entry.score or 0,entry.seed or 0)
@@ -713,6 +737,7 @@ function UI:ShowHistory()
         local text=EL.F("Loop %d Â· %.1f%% Â· %d hits Â· Seed %d Â· %s",e.loop,e.survivalPercent or 0,e.deaths,e.seed,modeNames[e.mode] or "")
         if e.version and e.version:match("^sentinels%-") then text=EL.F("Sentinels / %.2f s / Seed %d",e.matchTime or 0,e.seed) end
         if e.version and e.version:match("^twinfangs%-") then text=EL.F("%s: %s",L["Twin Fangs - Heroic"],text)
+        elseif e.version and e.version:match("^azhemoth%-") then text=EL.F("%s: %s",L["Azhemoth - Worldcore"],text)
         elseif e.version and e.version:match("^sszorak%-") then text=EL.F("%s: %s",self:VersionName(e.version),text)
         else text=EL.F("%s: %s",L["Rashok"],text) end
         lines[#lines+1]=e.interrupted and EL.F("%s Â· Interrupted",text) or text

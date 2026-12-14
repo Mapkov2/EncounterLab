@@ -2,8 +2,8 @@ local _, EL = ...
 local L = EL.L
 local Input = {}
 EL.Input = Input
-local defaults = { forward="W", backward="S", left="Q", right="E", turnLeft="A", turnRight="D", jump="SPACE", walk="NUMPADDIVIDE", revive="R", ability="F", pause="P" }
-local order = { "forward", "backward", "left", "right", "turnLeft", "turnRight", "jump", "walk", "revive", "ability", "pause" }
+local defaults = { forward="W", backward="S", left="Q", right="E", turnLeft="A", turnRight="D", jump="SPACE", walk="NUMPADDIVIDE", revive="R", ability="F", pause="P", kick="T" }
+local order = { "forward", "backward", "left", "right", "turnLeft", "turnRight", "jump", "walk", "revive", "ability", "pause", "kick" }
 local nativeActions = { forward="MOVEFORWARD", backward="MOVEBACKWARD", left="STRAFELEFT", right="STRAFERIGHT", turnLeft="TURNLEFT", turnRight="TURNRIGHT", jump="JUMP", walk="TOGGLERUN" }
 local reserved = { ESCAPE=true, ENTER=true, SLASH=true, TAB=true, LALT=true, RALT=true, LCTRL=true, RCTRL=true, LSHIFT=true, RSHIFT=true, F11=true }
 local mouseErrors={
@@ -84,7 +84,9 @@ function Input.New(ui)
         if not self.active and not self:Acquire() then return end
         if not self:GameplayAllowed() then return end
         if ui.aiming and button == "LeftButton" then
-            local x, y = ui.renderer:GetGroundPoint(GetCursorPosition())
+            local x,y
+            if ui.WorldcoreSoloGroundPoint then x,y=ui:WorldcoreSoloGroundPoint(GetCursorPosition())
+            else x,y=ui.renderer:GetGroundPoint(GetCursorPosition()) end
             if x then ui:UseAbility(ui.aiming, x, y) end
             ui.aiming = nil
             return
@@ -397,6 +399,8 @@ function Input:KeyDown(key)
     elseif self:Matches("revive", assigned) then ui:Revive()
     elseif self:Matches("ability", assigned) then ui:UseSelectedAbility()
     elseif self:Matches("pause", assigned) then ui:TogglePause()
+    elseif ui.ArchaedasKick and ui.options.scenario=="archaedas" and self:Matches("kick", assigned) then ui:ArchaedasKick()
+    elseif ui.WorldcoreSoloCanKick and ui:WorldcoreSoloCanKick() and self:Matches("kick", assigned) then ui:WorldcoreSoloAction("kick")
     elseif self:Matches("walk", assigned) then self.walking = not self.walking end
     -- Action handlers can clear movement; latch the press to reject OS key repeat.
     self.presses[key] = true
@@ -423,6 +427,7 @@ function Input:Sample()
     local out = self.sample
     out.forward, out.strafe, out.turn, out.yaw, out.jump = 0, 0, 0, nil, false
     out.lockFacing=false
+    out.shoot=false
     out.walk = self.walking or false
     if not self.active then return out end
     if combat() then self.ui:Hide(L["Combat started"]) return out end
@@ -471,6 +476,7 @@ function Input:Sample()
     end
     if out.lockFacing then self.pendingMouseFacingYaw = nil end
     out.jump = self.jumpQueued or false
+    out.shoot = self:Held("ability")==1
     self.jumpQueued = false
     return out
 end

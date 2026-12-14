@@ -1,0 +1,542 @@
+local _,EL=...
+local F={}; F.__index=F; EL.XalatathFight=F
+local min,max,sqrt,sin,cos,pi,abs=math.min,math.max,math.sqrt,math.sin,math.cos,math.pi,math.abs
+local dt=1/60
+local gateWindup,returnWindow=3,2
+local harbingerHandoff=108
+F.scale=35
+F.names={dissent="Whispers of Dissension",betray="Betrayal",fear="Psychic Torment",
+ barrage="Barrage",plummet="Plummet",swarm="Swarm",scar="Scar",promise="False Promises",cone="Entrap",
+ blade="Blade of the Black Empire",gate="Horizon's Gates",memory="Dark Recollections",dilate="Spacetime Dilation",
+ hammer="Twilight Execution",escape="Break Free",ascend="Ascension",devour="Devour the Worldsoul",
+ crescent="Crescent of Light",march="March of the Eclipse",deliver="Deliverance",maw="Maw of Infinity",
+ shreds="Shreds of Infinity",fracture="Fracture the Cosmos",cloak="Galaxy's Cloak",nova="Supernova",
+ fusion="Fusion Nova",heaven="Heavenfall",arm="Armageddon",weeps="Azeroth Weeps"}
+F.memories={"Beguiled","Abandoned","Subjugated","Devoured","Unbridled","Profaned"}
+F.names.gateWindup="One With the Worldsoul"
+F.names.gateSoon="Horizons approaching"
+F.names.release="Recollections defeated"
+F.names.sustain="The Harbinger"
+F.names.empress="Empress of the Eclipse"
+local script={
+ dissent={6,51,96},barrage={12,57},plummet={16,62,107},swarm={25,71},promise={32,79},blade={40,86},
+ fear={45,91},
+}
+local final={
+ fracture={8,55,98,141,174},cloak={12,59,103,145},heaven={25,70,113,159},devour={32,78,122,166},
+ maw={42,88,133,176},arm={52,95,141,184},
+}
+local function xy(x,y) return {x=x,y=y} end
+local center=xy(0,0)
+local function point(a,r) return xy(cos(a)*r,sin(a)*r) end
+local function around(b,a,r) return xy(b.x+cos(a)*r,b.y+sin(a)*r) end
+local function angle(a,b) return math.atan2(a.y-b.y,a.x-b.x) end
+local function diff(a,b) return (a-b+pi)%(2*pi)-pi end
+local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
+local function inside(a,b,r) return dist(a,b)<r*r end
+local function unit(x,y,role) return {x=x,y=y,z=0,yaw=pi/2,role=role} end
+local function rand(s,n) s.rng=s.rng*48271%2147483647;return s.rng%n+1 end
+local function go(a,b,speed)
+ local x,y=b.x-a.x,b.y-a.y
+ local l=sqrt(x*x+y*y)
+ if l<.002 then a.moving=false;return end
+ local k=min(l,speed*dt)/l
+ a.x,a.y,a.yaw,a.moving=a.x+k*x,a.y+k*y,math.atan2(y,x),true
+end
+local function hitline(p,a,b,r)
+ local x,y=b.x-a.x,b.y-a.y
+ local k=max(0,min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y)))
+ return (p.x-a.x-k*x)^2+(p.y-a.y-k*y)^2<r*r
+end
+local function record(s,k,detail)
+ if not s.lastMistake or s.lastMistake.detail~=detail or s.time-s.lastMistake.time>3.7 then
+  s.lastMistake={time=s.time,key=k,name=F.names[k],detail=detail};s.mistakes=s.mistakes+1
+ end
+end
+local function lose(s,k)
+ if not s.result then s.result,s.failKey,s.reason="failed",k,F.names[k] end
+end
+local function hurt(s,n,k,detail)
+ if k then record(s,k,detail or k) end
+ if s.time>=s.invuln then
+  s.health=s.health-n*(s.personal>s.time and .51 or 1)
+  if s.health<=0 then s.health,s.invuln,s.recoveries=32,s.time+3,s.recoveries+1 end
+ end
+end
+local function raid(s,n,k)
+ s.raidHP=max(0,s.raidHP-n)
+ if s.raidHP==0 then lose(s,k) end
+end
+local function place(s,k,q,fields)
+ s.seq=s.seq+1
+ local v=unit(q.x,q.y,k)
+ v.id,v.key,v.born=s.seq,k,s.time
+ for a,b in pairs(fields or {}) do v[a]=b end
+ return v
+end
+local function add(s,k,q,fields)
+ local v=place(s,k,q,fields);s.adds[#s.adds+1]=v;return v
+end
+local function mark(s,k,q,fields)
+ local v=place(s,k,q,fields);s.marks[#s.marks+1]=v;return v
+end
+local function drop(s,m,k,r,l)
+ s.zones[#s.zones+1]={key=k,x=m.x,y=m.y,r=r,ends=s.time+l}
+end
+local function plan(s,map)
+ s.events,s.nextEvent={},1
+ for k,ats in pairs(map) do for i,t in ipairs(ats) do s.events[#s.events+1]={key=k,at=s.entered+t,i=i} end end
+ table.sort(s.events,function(a,b) return a.at==b.at and a.key<b.key or a.at<b.at end)
+end
+local function enter(s,phase)
+ s.phase,s.entered=phase,s.time
+ s.adds,s.marks,s.zones,s.orbits,s.pulses={},{},{},{},{}
+ s.fear,s.crescent,s.black,s.dissent,s.cast=nil,nil,nil,nil,nil
+ s.barrage,s.orbitOwn,s.delivery,s.promise=nil,nil,nil,nil
+ s.releaseAt=nil
+ s.shredUntil,s.pulverized=0,0
+ s.shield,s.silence,s.charge,s.energy,s.worldsoulMight=0,0,0,0,0
+ s.nextPulse=s.time+2
+ s.boss=unit(0,phase==1 and .18 or .09,"boss")
+ s.player.subrealm=false
+ s.player.goal=nil
+ if phase==1 then plan(s,script)
+ elseif phase==2 then
+  plan(s,{})
+  s.gates={point(pi*.76,.62),point(-pi*.24,.62)}
+  s.gateIndex=rand(s,2);s.gatesOpenAt=s.time+gateWindup;s.gateAt=s.gatesOpenAt+13
+  s.cast={key="gateWindup",start=s.time,ends=s.gatesOpenAt}
+  s.memoryHP,s.memoryOpen=100,false
+  s.dilation,s.nextDilation=0,nil
+  s.memoryDeadline=s.time+49
+  for i=1,6 do add(s,"memory",point(i*pi/3,.38),{idName=i,hp=100,side=i<=3 and 1 or 2}) end
+ elseif phase==3 then
+  plan(s,{})
+  s.burstDamage=0
+  s.cast={key="hammer",start=s.time,ends=s.time+30}
+ elseif phase==4 then
+  plan(s,final);s.cast={key="ascend",start=s.time,ends=s.time+4}
+  s.devourIndex=1;s.energyStart=s.cast.ends
+ end
+ s.history[#s.history+1]={phase=phase,at=s.time,hp=s.bossHP}
+end
+function F.New(seed,chapter)
+ seed=max(1,min(2147483646,math.floor(tonumber(seed) or 1)))
+ local phase=({gates=2,hammer=3,empress=4})[chapter] or 1
+ local s={seed=seed,rng=seed,chapter=chapter or "pull",time=0,seq=0,
+  history={},health=100,raidHP=100,bossHP=({100,69,69,44})[phase],
+  player=unit(.04,-.37,"ranged"),raid={},personal=0,defensiveReady=0,invuln=0,nextShot=0,
+  shots=0,mistakes=0,recoveries=0,clearedFears=0,closedMemories=0,breaks=0,
+  cleansed=0,evaporated=0,intercepts=0,clash=0,crest=0,emPower=0,pulverized=0}
+ for i=1,10 do local q=point(i*2*pi/10,i<3 and .23 or .55);s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged") end
+ enter(s,phase)
+ return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
+end
+local function roll(s,i)
+ return (i+s.seed)%3~=0
+end
+local function makeOrbit(s,target,tone,base,slot)
+ local o={key="cloak",target=target,tone=tone,base=base,slot=slot,start=s.time,untilAt=s.time+16}
+ s.orbits[#s.orbits+1]=o
+ return o
+end
+function F.OrbitXY(o,t)
+ return around(o.target,o.base+(t-o.start)*1.48,.085)
+end
+local function cast(s,k,t)
+ s.cast={key=k,start=s.time,ends=s.time+t};return s.cast
+end
+local function schedule(s,e)
+ local t,p,b,k,i=s.time,s.player,s.boss,e.key,e.i
+ local a=rand(s,16)*pi/8
+ if k=="dissent" then
+  s.dissent={ends=t+8,marked=roll(s,i),rival=s.raid[5],start=t}
+ elseif k=="barrage" then
+  s.barrage={start=t,ends=t+6,next=t+1}
+ elseif k=="plummet" then
+  local t1=roll(s,i+1) and p or s.raid[5]
+  mark(s,k,t1,{r=.13,ends=t+5,target=t1,group=1})
+  mark(s,k,s.raid[8],{r=.13,ends=t+5,target=s.raid[8],group=2})
+ elseif k=="swarm" or k=="fracture" then
+  for j=-1,1 do
+   local c=point(a+pi/2,j*.36)
+   local m=mark(s,k,c,{r=k=="swarm" and .075 or .060,ends=t+(k=="swarm" and 3.2 or 2.85)})
+   m.a,m.b=around(c,a+pi,1),around(c,a,1)
+  end
+ elseif k=="promise" then
+  cast(s,k,16)
+  s.promise={ends=t+16,next=t+2}
+  for j=1,3 do
+   local d=a+j*2*pi/3
+   local q=point(d,.63)
+   local m=mark(s,"cone",q,{dir=d+pi+.11,r=1.38,width=.40,ends=t+5+3*(j-1),real=j~=i%3+1})
+   m.tell=point(d,.75)
+  end
+ elseif k=="blade" or k=="heaven" or k=="arm" then
+  local q=s.raid[i%2+1]
+  mark(s,k,q,{target=q,r=k=="heaven" and .36 or .14,ends=t+(k=="heaven" and 5 or 3.1)})
+ elseif k=="fear" then
+  local dir=angle(p,b)+pi*.58
+  local q=around(p,dir,.27)
+  if dist(q,center)>.80^2 then q=point(dir,.38) end
+  s.fear=add(s,"nightmare",q,{hp=58,max=58,ends=t+20})
+  cast(s,k,20);hurt(s,14)
+ elseif k=="cloak" then
+  for j=1,4 do
+   local q=s.raid[4+j]
+   local m=mark(s,k,q,{target=q,r=.15,ends=t+3.4,slot=j})
+   m.tone=(j<3 and "sun" or "star")
+  end
+  local tone=roll(s,i) and "sun" or "star"
+  mark(s,k,p,{target=p,r=.15,ends=t+3.4,slot=5,tone=tone})
+ elseif k=="devour" then
+  local q=cast(s,k,7)
+  s.crescent={start=t,ends=q.ends,dir=a,spot=point(a,.79),r=.24}
+  s.energy=100
+ elseif k=="maw" then
+  local q=cast(s,k,20)
+  s.black={x=b.x,y=b.y,r=.24,start=t,ends=q.ends,spawn=t+1,n=0}
+ end
+end
+local function moveRaid(s)
+ local t=s.time
+ for i,a in ipairs(s.raid) do
+  local q=point(i*pi/5,i<=2 and .24 or .54)
+  if s.dissent and s.dissent.rival==a then q=point(pi*.64,.72) end
+  if s.phase==2 then
+   local side=i%2==1 and s.gateIndex or 3-s.gateIndex
+   local gate=s.gates[side]
+   if not s.player.subrealm or side~=s.gateIndex then
+    q=around(gate,i*pi*.62,.070+i%3*.037)
+   else q=point(i*pi/6,.39+i%3*.07) end
+  end
+  if s.black then q=around(s.black,i*pi/5,.59) end
+  if s.crescent then q=around(s.crescent.spot,i*pi/5,.078) end
+  for _,m in ipairs(s.marks) do
+   if m.target==a and m.key=="plummet" then q=point(m.group==1 and pi*.68 or -pi*.16,.66) end
+  end
+  if s.orbitOwn and a==s.orbitOwn.match and s.orbitOwn.orbit then q=s.orbitOwn.goal end
+  go(a,q,.31)
+ end
+end
+function F.Defensive(self)
+ local s=self.state
+ if not s.result and s.defensiveReady<=s.time then
+  s.personal,s.defensiveReady=s.time+6,s.time+43;return true
+ end
+end
+function F:Damage()
+ local s=self.state
+ if s.result or s.nextShot>s.time or s.silence>s.time then return false end
+ if s.phase==2 and (not s.player.subrealm or s.releaseAt) then return false end
+ local haste=s.player.subrealm and (1+.10*s.dilation) or 1
+ s.nextShot=s.time+.48/haste;s.shots=s.shots+1;s.shotAt=s.time
+ local p=s.player
+ if s.fear then
+  local f=s.fear
+  if abs(diff(p.yaw,angle(f,p)))>.74 then return false end
+  f.hp=max(0,f.hp-12);s.shotTarget=f
+  if f.hp==0 then
+   f.deadAt=s.time;s.fear=nil;s.cast=nil;s.clearedFears=s.clearedFears+1
+  end
+ elseif s.phase==2 then
+  if not p.subrealm or s.memoryHP<=0 then return false end
+  s.memoryHP=max(0,s.memoryHP-2.45);s.shotTarget=s.adds[s.gateIndex==1 and 2 or 5]
+ elseif s.phase==3 then
+  s.burstDamage=s.burstDamage+.16;s.bossHP=max(18,s.bossHP-.16);s.shotTarget=s.boss
+ else
+  local n=(s.phase==1 and .065 or .072)*(1+s.emPower)
+  if s.shield>0 then local a=min(n,s.shield);s.shield=s.shield-a;n=n-a end
+  s.bossHP=max(s.phase==1 and 74 or 0,s.bossHP-n);s.shotTarget=s.boss
+ end
+ return true
+end
+F.crescentRules={inner=.60,outer=.947,halfArc=.43}
+function F.InCrescent(q,p)
+ local r,c=dist(p,center),F.crescentRules
+ return r>=c.inner^2 and r<=c.outer^2 and abs(diff(angle(p,center),q.dir))<=c.halfArc
+end
+function F:Deliverance(x,y)
+ local s=self.state
+ if s.result or s.charge<=0 or type(x)~="number" or type(y)~="number" or x*x+y*y>.96^2 then return false end
+ local q=xy(x,y)
+ s.charge=s.charge-1;s.delivery={x=x,y=y,start=s.time,ends=s.time+1.1}
+ local n=0
+ for _,a in ipairs(s.adds) do
+  if a.key=="march" and not a.deadAt and inside(a,q,.26) then a.deadAt=s.time;n=n+1 end
+ end
+ s.evaporated=s.evaporated+n
+ if n==0 then record(s,"deliver","empty") end
+ return true
+end
+local function rounds(s)
+ local p,t,b=s.player,s.time,s.boss
+ if s.dissent and t>=s.dissent.ends then s.dissent=nil end
+ if s.dissent and s.dissent.marked and inside(p,s.dissent.rival,.116) and t>=(s.dissent.next or 0) then
+  s.dissent.next=t+1.75;hurt(s,23,"betray","contact")
+ end
+ if s.barrage then
+  if t>=s.barrage.ends then s.barrage=nil
+  elseif t>=s.barrage.next then
+   s.barrage.next=t+1;hurt(s,6)
+  end
+ end
+ if s.promise then
+  if t>=s.promise.ends then s.promise=nil
+  elseif t>=s.promise.next then
+   s.promise.next=t+2;hurt(s,5);raid(s,4,"promise")
+  end
+ end
+ if s.fear and t>=s.fear.ends then
+  s.fear.deadAt=t;s.fear=nil;s.cast=nil
+  hurt(s,140,"fear","nightmare");raid(s,30,"fear")
+ end
+ for i=#s.marks,1,-1 do
+  local m=s.marks[i]
+  if m.target then m.x,m.y=m.target.x,m.target.y end
+  if m.key=="heaven" and m.channeling and t+1e-8>=m.nextPulse and m.nextPulse<=m.ends+1e-8 then
+   m.pulses=m.pulses+1;m.nextPulse=m.channeling+.30*(m.pulses+1)
+   local proximity=max(5,20-sqrt(dist(p,m))*18)
+   hurt(s,proximity*.032,inside(p,m,m.r) and "heaven" or nil,"falloff")
+   raid(s,.30,"heaven")
+  end
+  if t+1e-8>=m.ends then
+   local k=m.key
+   local keep=false
+   local here=inside(p,m,m.r)
+   if k=="plummet" then
+    if here then
+     if s.pulverized>t then hurt(s,61,k,"pulverized") else hurt(s,18) end
+     s.pulverized=t+16
+    end
+    if m.target==p and inside(p,s.raid[8],.20) then hurt(s,24,k,"doubleDrop");raid(s,15,k) end
+   elseif k=="cone" and m.real and here and abs(diff(angle(p,m),m.dir))<m.width then hurt(s,77,k,"realCone")
+   elseif k=="swarm" or k=="fracture" then
+    if hitline(p,m.a,m.b,m.r) then hurt(s,k=="swarm" and 50 or 32,k,k) end
+    if k=="swarm" then s.zones[#s.zones+1]={key="scar",a=m.a,b=m.b,r=m.r*.86,ends=t+16} end
+   elseif k=="heaven" and not m.channeling then
+    local n=max(5,20-sqrt(dist(p,m))*18)
+    hurt(s,n*.45,here and k or nil,"falloff");raid(s,5,k)
+    m.channeling,m.pulses,m.nextPulse,m.ends=t,0,t+.30,t+6
+    keep=true
+   elseif k=="arm" or k=="blade" then
+    if here then hurt(s,37,k,k) end
+   elseif k=="cloak" then
+    if m.target~=p and here then hurt(s,19,k,"spread") end
+    local o=makeOrbit(s,m.target,m.tone,m.slot*.86,m.slot)
+    if m.target==p then
+     local matching=m.tone=="sun" and s.raid[5] or s.raid[7]
+     local goal=point(m.tone=="sun" and .45 or -.75,.48)
+     s.orbitOwn={orbit=o,match=matching,tone=m.tone,goal=goal}
+    end
+   end
+   if not keep then table.remove(s.marks,i) end
+  end
+ end
+ for i=#s.zones,1,-1 do
+  local q=s.zones[i]
+  if t>=q.ends then table.remove(s.zones,i)
+  elseif (q.a and hitline(p,q.a,q.b,q.r) or not q.a and inside(p,q,q.r)) and t>=(q.next or 0) then
+   q.next=t+.95;hurt(s,12,q.key,q.key)
+  end
+ end
+ if s.crescent and t>=s.crescent.ends then
+  local q=s.crescent
+  if F.InCrescent(q,p) then s.charge=s.charge+1;s.emPower=s.emPower+1;s.crest=s.crest+1
+  else hurt(s,140,"devour","noCrescent");raid(s,30,"devour") end
+  for j=1,5 do
+   local q2=point(q.dir+pi+(j-3)*.10,.86)
+   add(s,"march",q2,{aim=q.spot,ends=t+8})
+  end
+  s.worldsoulMight=s.worldsoulMight+1
+  s.devourIndex=s.devourIndex+1;s.energyStart=t
+  s.energy=0;s.crescent=nil
+ end
+ if s.black then
+  local q=s.black
+  if t>=q.ends then s.black=nil
+  else
+   if inside(p,q,q.r) and t>=(p.mawAt or 0) then
+    p.mawAt=t+1.2;hurt(s,140,"maw","horizon")
+    local e=around(q,angle(p,q),q.r+.09);p.x,p.y=e.x,e.y
+   end
+   if t>=q.spawn then
+    q.n=q.n+1;q.spawn=t+2.6
+    local why=roll(s,q.n+math.floor(s.entered))
+    local a=why and angle(p,q)+(q.n%2==0 and -.39 or .44) or rand(s,12)*pi/6
+    add(s,"shred",around(q,a,.76),{aim=q,own=why})
+   end
+  end
+ end
+ for _,a in ipairs(s.adds) do
+  if not a.deadAt and a.key=="march" then
+   go(a,a.aim,.206)
+   if inside(a,p,.075) or t>=a.ends then
+    if inside(a,p,.075) then hurt(s,44,"march","chargeLane") end
+    a.deadAt=t
+   end
+  elseif not a.deadAt and a.key=="shred" then
+   go(a,a.aim,.18)
+   if inside(a,p,.083) and not inside(p,a.aim,a.aim.r+.035) then
+    a.deadAt=t;s.intercepts=s.intercepts+1;s.shredDot=(s.shredUntil or 0)>t and (s.shredDot or 0)+1 or 1;s.shredUntil=t+5
+   elseif not a.own and dist(a,a.aim)<.45^2 then a.deadAt=t
+   elseif inside(a,a.aim,a.aim.r) then
+    a.deadAt=t
+    if s.black==a.aim then s.black.r=min(.57,s.black.r+.035);s.shield=s.shield+1.9 end
+   end
+  end
+ end
+ for i,o in ipairs(s.orbits) do
+  if not o.done then
+   if t>=o.untilAt then
+    o.done=true
+    if o.target==p then hurt(s,59,"nova","expired") end
+   elseif t>o.start+1.2 then
+    local q=F.OrbitXY(o,t)
+    for j=i+1,#s.orbits do
+     local z=s.orbits[j]
+     if not z.done and inside(q,F.OrbitXY(z,t),.056) then
+      o.done,z.done=true,true
+      if o.target==p or z.target==p then
+       if o.tone~=z.tone then s.clash=s.clash+1;hurt(s,58,"fusion","mixedOrbit")
+       else s.cleansed=s.cleansed+1 end
+      end
+      break
+     end
+    end
+   end
+  end
+ end
+ if s.orbitOwn and s.orbitOwn.orbit.done then s.orbitOwn=nil end
+end
+function F.Focus(s)
+ local t,p=s.time,s.player
+ if s.phase==2 then
+  if s.releaseAt then return "release",s.releaseAt,false end
+  if t<s.gatesOpenAt then return "gateWindup",s.gatesOpenAt,true end
+  return p.subrealm and "memory" or "gate",p.subrealm and s.memoryDeadline or s.gateAt,true
+ end
+ if s.phase==3 then return "hammer",s.entered+30,false end
+ if s.fear then return "fear",s.fear.ends,true end
+ local first,second,ends,ends2,own,score,score2=nil,nil,t,t,false,-1,-1
+ local function offer(key,untilAt,mine,priority)
+  if untilAt<=t then return end
+  local value=priority-max(0,untilAt-t)*.32
+  if key==first then
+   if value>score then ends,own,score=untilAt,mine,value end
+  elseif value>score then
+   second,ends2,score2=first,ends,score
+   first,ends,own,score=key,untilAt,mine,value
+  elseif value>score2 then
+   second,ends2,score2=key,untilAt,value
+  end
+ end
+ if s.crescent then offer("crescent",s.crescent.ends,true,130) end
+ if s.charge>0 then
+  for _,a in ipairs(s.adds) do if a.key=="march" and not a.deadAt then offer("deliver",a.ends,true,105) end end
+ end
+ if s.black then
+  local nearRim=inside(p,s.black,s.black.r+.085)
+  offer("maw",s.black.ends,true,nearRim and 124 or 83)
+ end
+ if s.orbitOwn then
+  local at=s.orbitOwn.orbit.untilAt
+  offer("cloak",at,true,(at-t<4) and 113 or 94)
+ end
+ if s.dissent and s.dissent.marked then offer("dissent",s.dissent.ends,true,95) end
+ for _,m in ipairs(s.marks) do
+  local k=m.key
+  if m.target==p then offer(k,m.ends,true,107)
+  elseif k=="cone" and m.real then
+   offer(k,m.ends,false,inside(p,m,m.r) and abs(diff(angle(p,m),m.dir))<m.width+.05 and 118 or 70)
+  elseif k=="swarm" or k=="fracture" then
+   offer(k,m.ends,false,hitline(p,m.a,m.b,m.r+.05) and 120 or 74)
+  elseif k=="heaven" or k=="plummet" or k=="arm" or k=="blade" then
+   offer(k,m.ends,false,inside(p,m,m.r+.12) and 97 or 66)
+  end
+ end
+ if s.promise then offer("promise",s.promise.ends,false,40) end
+ if s.barrage then offer("barrage",s.barrage.ends,false,63) end
+ if s.cast and (s.cast.key=="ascend") then offer("ascend",s.cast.ends,false,110) end
+ if first then return first,ends,own,score2>=60 and second or nil,ends2 end
+ if s.phase==1 and t-s.entered>=harbingerHandoff-4 then return "gateSoon",t,false end
+ return s.phase==4 and (t-s.entered>=110 and "weeps" or "empress") or "sustain",t,false
+end
+local function step(self,c)
+ local s=self.state
+ s.time=s.time+dt
+ local t,p=s.time,s.player
+ EL.Simulation.MoveAvatar(self.avatar,p,c,dt,F.scale,t,s.silence>t and .58 or 1,1.08)
+ local r=sqrt(dist(p,center));if r>.946 then p.x,p.y=p.x*.946/r,p.y*.946/r end
+ local e=s.events[s.nextEvent]
+ while e and t>=e.at do schedule(s,e);s.nextEvent=s.nextEvent+1;e=s.events[s.nextEvent] end
+ if s.cast and t>=s.cast.ends and s.phase~=3 then s.cast=nil end
+ moveRaid(s);rounds(s)
+ local elapsed=t-s.entered
+ if s.phase==1 then
+  s.bossHP=max(74,s.bossHP-(s.fear and .123 or .147)*dt)
+  -- Don't erase a cast that is still in the air (last Plummet used to vanish).
+  if elapsed>=harbingerHandoff and not s.fear and #s.marks==0 then enter(s,2);return end
+ elseif s.phase==2 then
+  local q=s.gates[s.gateIndex]
+  if not p.subrealm and t>=s.gatesOpenAt and inside(p,q,.15) then
+   p.subrealm=true;s.memoryOpen=t;s.nextDilation=t+1
+  end
+  if not p.subrealm and t>=s.gateAt then
+   record(s,"gate","missGate");s.gateAt=t+9;raid(s,25,"gate")
+  end
+  if s.releaseAt then
+   if t>=s.releaseAt then enter(s,3);return end
+  elseif p.subrealm then
+   if t>=s.nextDilation then
+    s.dilation=s.dilation+1;s.nextDilation=s.nextDilation+1
+    hurt(s,1.8+.28*s.dilation);raid(s,1.2+.22*s.dilation,"dilate")
+   end
+   s.memoryHP=max(0,s.memoryHP-dt*1.72)
+   for _,a in ipairs(s.adds) do if a.key=="memory" then a.hp=s.memoryHP end end
+   if s.memoryHP==0 then
+    s.closedMemories=s.closedMemories+1;s.releaseAt=t+returnWindow
+    for _,a in ipairs(s.adds) do if a.key=="memory" then a.deadAt=t end end
+   end
+  end
+  if not s.releaseAt and t>=s.memoryDeadline then lose(s,"dilate");return end
+ elseif s.phase==3 then
+  s.bossHP=max(18,s.bossHP-.15*dt)
+  s.burstDamage=s.burstDamage+.15*dt
+  if t>=s.cast.ends then
+   if s.burstDamage<10.5 then lose(s,"escape");return end
+   s.breaks=s.breaks+1;s.bossHP=max(18,s.bossHP-s.burstDamage);enter(s,4);return
+  end
+ else
+  local nextDevour=final.devour[s.devourIndex]
+  if not s.crescent and nextDevour then
+   s.energy=max(0,min(100,100*(t-s.energyStart)/(s.entered+nextDevour-s.energyStart)))
+  end
+  local amount=.101*(1+s.emPower*.28)*dt
+  if s.shield>0 then local a=min(amount,s.shield);s.shield=s.shield-a;amount=amount-a end
+  s.bossHP=max(0,s.bossHP-amount)
+  if s.bossHP<=0 and not s.result then s.result="won" end
+  if elapsed>=207 then lose(s,"weeps") end
+ end
+ if t>=s.nextPulse then
+  s.nextPulse=t+2
+  local q=s.black and 10 or 0
+  local w=s.phase==4 and max(0,(elapsed-110)/12) or 0
+  local might=1+.10*s.worldsoulMight
+  hurt(s,(5+q+w)*might+(s.shredUntil and t<s.shredUntil and 2.5*s.shredDot or 0))
+  raid(s,(6+q*.5+w*1.4+(s.phase==3 and 3 or 0))*might,s.black and "maw" or "weeps")
+ end
+ s.health=min(100,s.health+6.5*dt);s.raidHP=min(100,s.raidHP+4.9*dt)
+end
+function F:Advance(elapsed,c)
+ if self.state.result then return end
+ c=c or {}
+ self.acc=self.acc+min(.25,elapsed)
+ if c.jump then self.avatar._jumpQueued=true end
+ while self.acc>=dt-1e-8 and not self.state.result do
+  local before=self.state.lastMistake
+  self.acc=max(0,self.acc-dt);step(self,c)
+  if self.learningStops and before~=self.state.lastMistake then self.acc=0;break end
+ end
+end
+

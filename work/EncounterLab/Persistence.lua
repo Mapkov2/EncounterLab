@@ -40,8 +40,8 @@ local function mode(value)
 end
 
 local abilities = { blink=true, roll=true, sprint=true, leap=true, teleport_set=true, teleport=true, gateway_set=true, gateway=true, immunity=true }
-local bindingOrder = { "forward", "backward", "left", "right", "turnLeft", "turnRight", "jump", "walk", "revive", "ability", "pause" }
-local defaultBindings = { forward="W", backward="S", left="Q", right="E", turnLeft="A", turnRight="D", jump="SPACE", walk="NUMPADDIVIDE", revive="R", ability="F", pause="P" }
+local bindingOrder = { "forward", "backward", "left", "right", "turnLeft", "turnRight", "jump", "walk", "revive", "ability", "pause", "kick" }
+local defaultBindings = { forward="W", backward="S", left="Q", right="E", turnLeft="A", turnRight="D", jump="SPACE", walk="NUMPADDIVIDE", revive="R", ability="F", pause="P", kick="T" }
 local function bindings(input)
     input = type(input) == "table" and input or {}
     local result, used = {}, {}
@@ -73,7 +73,10 @@ end
 local function options(input)
     input = type(input) == "table" and input or {}
     local result = {
-        scenario = (input.scenario == "sszorak" or input.scenario == "sentinels" or input.scenario == "twinfangs") and input.scenario or "rashok",
+        scenario = (input.scenario == "sszorak" or input.scenario == "sentinels" or input.scenario == "twinfangs" or input.scenario == "azhemoth" or input.scenario == "archaedas" or input.scenario == "kethrezar" or input.scenario == "eccutus" or input.scenario == "vixilath" or input.scenario == "gemellus" or input.scenario == "oracle" or input.scenario == "xalatath") and input.scenario or "rashok",
+        worldcoreTrainingSounds = input.worldcoreTrainingSounds ~= false,
+        archaedasMusic = input.archaedasMusic ~= false,
+        azhemothDrill = input.azhemothDrill == "sling" and "sling" or "flow",
         sentinelsNumber = integer(input.sentinelsNumber, 0, 0, 3),
         sentinelsReveal = integer(input.sentinelsReveal, 2, 1, 5),
         sszorakDrill = "tempest",

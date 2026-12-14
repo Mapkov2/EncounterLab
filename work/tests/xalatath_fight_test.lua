@@ -1,0 +1,163 @@
+io.stdout:setvbuf("no")
+local EL={}
+assert(loadfile("EncounterLab/Simulation.lua"))("EncounterLab",EL)
+assert(loadfile("EncounterLab/XalatathFight.lua"))("EncounterLab",EL)
+local F=EL.XalatathFight
+local sqrt,abs,cos,sin,pi=math.sqrt,math.abs,math.cos,math.sin,math.pi
+local function xy(x,y) return {x=x,y=y} end
+local center=xy(0,0)
+local function d(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
+local function ang(a,b) return math.atan2(a.y-b.y,a.x-b.x) end
+local function diff(a,b) return (a-b+pi)%(2*pi)-pi end
+local function near(a,b,r) return d(a,b)<r*r end
+local function at(a,r,b) b=b or center;return xy(b.x+cos(a)*r,b.y+sin(a)*r) end
+local function move(p,q)
+ local k=sqrt(d(p,q))
+ return {yaw=ang(q,p),forward=k>.017 and math.min(1,k/.027) or 0}
+end
+local function hitline(p,a,b,r)
+ local x,y=b.x-a.x,b.y-a.y
+ local k=math.max(0,math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y)))
+ return d(p,xy(a.x+x*k,a.y+y*k))<r*r
+end
+local function aimOrbit(s,wantSame)
+ local p=s.player
+ local z=s.orbitOwn
+ local o=z.orbit
+ local x=F.OrbitXY(o,s.time+.24)
+ local best,chosen
+ for _,a in ipairs(s.orbits) do
+  if not a.done and a.target~=p and ((a.tone==o.tone)==wantSame) then
+   local r=F.OrbitXY(a,s.time+.24)
+   local q=xy(p.x+r.x-x.x,p.y+r.y-x.y)
+   local k=d(q,p)
+   if not best or k<best then best,chosen=k,q end
+  end
+ end
+ return chosen
+end
+local function safeSpot(s)
+ local p,t=s.player,s.time
+ local function score(q)
+  local v=d(q,xy(.05,-.38))+.75*d(q,p)
+  for _,m in ipairs(s.marks) do
+   if m.key=="cone" and m.real and near(q,m,m.r) and abs(diff(ang(q,m),m.dir))<m.width+.11 then v=v+1.6 end
+   if m.a and hitline(q,m.a,m.b,m.r+.055) then v=v+1.45 end
+   if m.target and m.target~=p and near(q,m,m.r+.075) then v=v+2.10 end
+  end
+  for _,m in ipairs(s.zones) do
+   if m.a and hitline(q,m.a,m.b,m.r+.03) then v=v+1.3 end
+  end
+  return v
+ end
+ local aim,best=p,score(p)
+ for _,r in ipairs({.34,.53,.70,.85}) do for j=1,16 do
+  local q=at(j*pi/8,r)
+  local v=score(q)
+  if v<best then best,aim=v,q end
+ end end
+ return aim
+end
+local function tactics(s,mode)
+ local p,t=s.player,s.time
+ if s.fear then
+  if mode=="fear" then return move(p,at(ang(p,s.fear),.44,s.fear)) end
+  return {yaw=ang(s.fear,p),forward=0}
+ end
+ if s.phase==2 and not p.subrealm then return move(p,mode=="gate" and s.gates[3-s.gateIndex] or s.gates[s.gateIndex]) end
+ if s.crescent then
+  return move(p,mode=="crescent" and at(s.crescent.dir+pi,.72) or s.crescent.spot)
+ end
+ if s.black then
+  local q=s.black
+  if mode=="maw" then return move(p,q) end
+  local best,target
+  for _,a in ipairs(s.adds) do
+   if not a.deadAt and a.key=="shred" and a.own and not near(a,q,q.r+.13) then
+    local q2=at(ang(a,q),math.max(q.r+.12,sqrt(d(a,q))-.13),q)
+    local k=d(q2,p)
+    if not best or k<best then best,target=k,q2 end
+   end
+  end
+  return move(p,target or at(ang(p,q),q.r+.16,q))
+ end
+ if s.orbitOwn then
+  if mode=="orbit" then return move(p,at(pi,.83)) end
+  local aim=aimOrbit(s,mode~="mixed")
+  if aim then return move(p,aim) end
+ end
+ if mode=="dissent" and s.dissent and s.dissent.marked then return move(p,s.dissent.rival) end
+ if mode=="cone" then
+  for _,m in ipairs(s.marks) do if m.key=="cone" and m.real then return move(p,at(m.dir,.40,m)) end end
+ end
+ return move(p,safeSpot(s))
+end
+local function pull(seed,mode,chapter)
+ local f=F.New(seed,chapter)
+ local s=f.state
+ local prior,seen=nil,{}
+ while s.time<430 and not s.result do
+  local c=tactics(s,mode)
+  f:Advance(.10,c)
+  if not (mode=="hammer" or mode=="fear" and s.fear) and (s.fear or s.phase==3 or s.time%1.8<1.46) then f:Damage() end
+  if s.charge>0 then
+   local active={}
+   for _,a in ipairs(s.adds) do if a.key=="march" and not a.deadAt then active[#active+1]=a end end
+   if #active>0 then
+    if mode=="deliver" then f:Deliverance(.12,.06)
+    else local a=active[math.ceil(#active/2)];f:Deliverance(a.x,a.y) end
+   end
+  end
+  if s.health<45 then f:Defensive() end
+  if prior~=s.lastMistake then
+   local m=s.lastMistake
+   if m then seen[m.detail]=(seen[m.detail] or 0)+1 end
+   prior=m
+  end
+ end
+ return s,seen
+end
+do
+ local f=F.New(41,"empress")
+ local s=f.state
+ while s.time-s.entered<25.1 do f:Advance(.10,{}) end
+ local m
+ for _,a in ipairs(s.marks) do if a.key=="heaven" then m=a;break end end
+ assert(m and m.target and m.target.role=="tank","Heavenfall marks the current tank")
+ local ends=m.ends
+ while s.time<ends+.35 do f:Advance(.05,{}) end
+ assert(m.channeling and math.abs(m.ends-ends-6)<.04 and m.pulses>=1,"six-second proximity channel after impact")
+ while s.time<m.ends+.10 do f:Advance(.05,{}) end
+ assert(m.pulses==20,"Heavenfall emits 20 distance pulses")
+ print("PASS Heavenfall impact, timed channel and live proximity pulses")
+end
+local modes={{"dissent",nil,"contact"},{"fear",nil,"nightmare"},{"cone",nil,"realCone"},
+ {"gate","gates","missGate"},{"hammer","hammer","escape"},{"crescent","empress","noCrescent"},
+ {"deliver","empress","empty"},{"maw","empress","horizon"},{"orbit","empress","expired"},{"mixed","empress","mixedOrbit"}}
+local times,wins,neg,failures={},0,0,0
+for i=1,50 do
+ local c=modes[i-40] or {}
+ local mode=c[1] or "standard"
+ local s,m=pull(1839+i*131,mode,c[2])
+ local ok
+ if i<=40 then
+  ok=s.result=="won" and #s.history==4 and s.clearedFears==2 and s.closedMemories==1
+    and s.breaks==1 and s.crest>=2 and s.evaporated>=5 and s.intercepts>=2 and s.cleansed>=1
+  if ok then wins=wins+1;times[#times+1]=s.time end
+ elseif c[3]=="escape" then ok=s.failKey=="escape"
+ else ok=m[c[3]]~=nil end
+ if i>40 and ok then neg=neg+1 end
+ if not ok then failures=failures+1 end
+ local history={}
+ for j,p in ipairs(s.history) do history[j]=(("%.1f / %.1f%%"):format(p.at,p.hp)) end
+ local misses={}
+ for k,n in pairs(m) do misses[#misses+1]=k..":"..n end
+ table.sort(misses)
+ print(("%02d %s %s %.1fs result=%s key=%s entries=%s fear=%d gate=%d crest=%d deliver=%d intercept=%d pair=%d mistakes=%s"):format(
+   i,ok and "PASS" or "FAIL",mode,s.time,tostring(s.result),tostring(s.failKey),table.concat(history,", "),s.clearedFears,
+   s.closedMemories,s.crest,s.evaporated,s.intercepts,s.cleansed,table.concat(misses,",")))
+end
+table.sort(times)
+print(("XALATATH 50 PULLS: %d full-pull KOs (%.1f-%.1fs), %d deliberate failure runs, %d test failures"):format(wins,times[1] or 0,times[#times] or 0,neg,failures))
+os.exit(failures==0 and 0 or 1)
+

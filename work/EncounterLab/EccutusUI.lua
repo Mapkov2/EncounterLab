@@ -1,0 +1,134 @@
+local _,EL=...
+local F=EL.EccutusFight
+local function tr(en,de) return (GetLocale and GetLocale()=="deDE") and de or en end
+local function both(en,de) return function() return tr(en,de) end end
+local reasons={
+ spawn={"A Titanic Matrix spawned on you. Clear the small warning circles before they finish.","Eine Titanic Matrix ist auf dir erschienen. Raus aus den kleinen Warnkreisen, bevor sie auslösen."},
+ drop={"Your matrix landed away from its group. Use the amber marker to make a row or tight cluster for the next weapon.","Deine Matrix lag abseits. Nutz die goldene Markierung für eine Reihe oder einen engen Pulk, je nach Waffe."},
+ aim={"Your weapon missed the matrices. Move until the target matrices glow cyan; then hold the aim until it resolves.","Deine Waffe hat die Matrizen verfehlt. Beweg dich, bis die Zielmatrizen türkis leuchten, und halte die Position bis zum Auslösen."},
+ cross={"Someone else's weapon hit you. Stay out of the other marked lines.","Die Waffe eines Mitspielers hat dich getroffen. Bleib aus den anderen markierten Linien."},
+ inside={"You were inside the Cynosure Staff area at impact. First steer it onto matrices, then leave as soon as the circle locks. Getting hit leaves a 10-second damage-over-time effect.","Du standest beim Einschlag im Staff-Kreis. Zieh ihn erst auf die Matrizen und geh sofort raus, sobald er einrastet. Ein Treffer schadet weitere 10 Sekunden."},
+ cone={"The tank frontal hit you. Let the tank point it at matrices and stay behind the boss.","Der Tankfrontal hat dich getroffen. Der Tank richtet ihn auf Matrizen; du bleibst hinter dem Boss."},
+ wall={"A moving panel hit you. Step through a gap to avoid the slow during an assignment.","Ein Wandsegment hat dich erwischt. Geh durch eine Lücke, damit der Slow deine nächste Zuweisung nicht erschwert."},
+ lens={"The golden sweep hit you. It has no gaps and detonates any surviving matrices. Clear them with your current weapon before the sweep arrives.","Die goldene Wand hat dich getroffen. Sie hat keine Lücken und sprengt alle verbliebenen Matrizen. Räum sie mit der aktuellen Waffe ab, bevor die Wand ankommt."},
+ dodge={"You touched an outward shard after a break. Move between the sparks and let them pass.","Du hast nach dem Brechen einen Splitter berührt. Weich in die Lücke aus und lass ihn vorbeiziehen."},
+ stacks={"You stayed in the forge beam too long. Step out after about eight stacks so the next soaker can take it.","Du standest zu lange im Schmiedestrahl. Geh bei etwa acht Stapeln raus und lass den nächsten Soaker übernehmen."},
+ missed={"Your assigned beam was not intercepted during your turn. Enter the amber lane early, then swap out with the next soaker.","Dein Schmiedestrahl wurde in deinem Fenster nicht geblockt. Geh früh in die goldene Bahn und wechsle dann mit dem nächsten Soaker."},
+ forge={"Unblocked beams charged the forge, overwhelming the raid. Intercept your assigned beam at the start of each forge window.","Zu viele ungebremste Strahlen haben die Schmiede geladen. Blocke die zugewiesene Bahn zu Beginn des Schmiedefensters."},
+ finish={"The final weapon finished before the kill. Clear matrices earlier and keep firing during the Forge Order damage window.","Die letzte Waffe war vor dem Kill fertig. Räum Matrizen früher ab und schieß beim Schadensfenster während Forge Order weiter."},
+ overload={"Lens Flare destroyed too many active matrices at once. Clear more before the sweep, using the current weapon.","Lens Flare hat zu viele aktive Matrizen gleichzeitig zerstört. Räum vor der Wand mit der aktuellen Waffe mehr davon ab."},
+ static={"Overlapping raid damage was not recoverable. Check whether any matrices detonated or soak stacks carried over.","Der überlappende Raidschaden war zu hoch. Prüfe, ob Matrizen detoniert sind oder hohe Soak-Stapel übrig waren."}
+}
+local function why(k)
+ local r=reasons[k] or reasons.static
+ return tr(r[1],r[2])
+end
+local function coach(s)
+ local p=s.player
+ local name,action,detail,badge,next,at
+ local function event(k,when)
+  if when and when>=s.time and (not at or when<at) then at=when;next=k end
+ end
+ local m,q,f=s.matrixCast,s.weapon,s.forge
+ if m then event(F.names.matrix,m.ends) end
+ if q then event(F.names[q.kind],q.ends) end
+ if f then event(f.enabled and tr("Forge ends","Schmiede endet") or F.names.finish,f.ends) end
+ for _,e in ipairs(s.events) do
+  local k=e.key=="weapon" and F.phaseName[s.phase] or F.names[e.key]
+  if k then event(k,e.at) end
+ end
+ if s.result then
+  name=s.result=="won" and tr("Pull complete","Pull geschafft") or tr("Raid wipe","Raid-Wipe")
+  action=s.result=="won" and tr("Forgewatcher Eccutus defeated.","Forgewatcher Eccutus besiegt.") or why(s.failKey)
+  detail=tr("%d matrices disarmed / %d detonated / %d beam ticks soaked","%d Matrizen entschärft / %d detoniert / %d Strahlticks geblockt"):format(s.cleared,s.detonated,s.playerBeam)
+ elseif f then
+  name=f.enabled and F.names.forge or F.names.finish
+  local stacks=F.BeamStacks(p,s.time)
+  if not f.enabled then
+   action=tr("Burn the boss before the final weapon is forged.","Boss umhauen, bevor die letzte Waffe fertig ist.")
+  elseif s.time<f.swapAt and stacks<F.beamSwapStacks then
+   action=tr("YOUR TURN: block the amber beam. Keep shooting.","DEIN FENSTER: Blocke den goldenen Strahl. Schieß weiter.")
+   badge=tr("YOUR BEAM","DEIN STRAHL")
+  else
+   action=tr("Step out. Your backup takes the beam now.","Geh aus dem Strahl. Dein Ersatz übernimmt jetzt.")
+  end
+  if f.enabled then
+   detail=tr("You: x%d | Backup: x%d. Swap at about %d stacks; stacks last 15s.",
+    "Du: x%d | Ersatz: x%d. Bei etwa %d Stapeln wechseln; Stapel halten 15s."):format(
+      stacks,F.BeamStacks(f.helper,s.time),F.beamSwapStacks)
+  else
+   detail=tr("Forge Order makes the boss take more damage.","Während Forge Order bekommt der Boss mehr Schaden.")
+  end
+ elseif q and q.kind=="staff" then
+  name=F.names.staff
+  if q.locked then
+   action=tr("CIRCLE LOCKED: step out now.","KREIS STEHT: Jetzt sofort raus.")
+   detail=tr("It can clear matrices without hitting players. Don't soak the impact.","Er kann Matrizen treffen, ohne Spieler zu treffen. Den Einschlag nicht soaken.")
+  elseif q.own then
+   action=tr("Move to the amber marker to steer the circle onto the cluster.",
+    "Lauf zur goldenen Markierung und zieh den Kreis auf den Matrizenpulk.")
+   detail=tr("The circle follows the marked players' average position. Step out when it turns pink.",
+    "Der Kreis folgt dem Mittelpunkt der markierten Spieler. Raus, sobald er pink wird.")
+   badge=tr("ON YOU","AUF DIR")
+  else
+   action=tr("Stay out while the marked players steer the circle.","Bleib draußen, während die markierten Spieler den Kreis ziehen.")
+   detail=tr("Cyan matrices are in range of the circle.","Türkise Matrizen liegen im Kreis.")
+  end
+ elseif q then
+  name=F.names[q.kind]
+  if q.own and not q.decoy then
+   action=q.kind=="blade" and tr("Aim your gold line through the matrices.","Richte deine goldene Linie durch die Matrizen.")
+    or tr("Stretch your gold link through the matrix row.","Zieh deine goldene Verbindung durch die Matrizenreihe.")
+   detail=tr("A matrix glows cyan when the weapon will hit it. Stay on the aim until it fires.",
+    "Die Matrix leuchtet türkis, wenn die Waffe sie trifft. Halt die Position bis zum Auslösen.")
+   badge=tr("ON YOU","AUF DIR")
+  else
+   action=q.decoy and tr("Your decoy holds the aim. Step out of the lines.","Dein Decoy hält das Ziel. Geh aus den Linien.")
+    or tr("Don't cross the weapon lines. Let assigned allies aim.","Kreuz die Waffenlinien nicht. Lass die eingeteilten Mitspieler zielen.")
+   detail=tr("Each surviving matrix reduces boss damage taken.","Jede aktive Matrix reduziert den Schaden am Boss.")
+  end
+  if s.wall then badge=tr("WALL OVERLAP","WAND-ÜBERSCHNEIDUNG") end
+ elseif m then
+  name=F.names.matrix
+  action=s.phase==3 and tr("Drop your matrix by the amber cluster marker.","Leg deine Matrix an der goldenen Pulk-Markierung ab.")
+   or tr("Drop your matrix on the amber marker to extend the row.","Leg deine Matrix auf der goldenen Markierung ab und verlängere die Reihe.")
+  detail=tr("Your next weapon clears grouped matrices faster. Avoid the other spawn circles.",
+   "Deine nächste Waffe räumt gruppierte Matrizen schneller ab. Weich den anderen Spawn-Kreisen aus.")
+  badge=tr("ON YOU","AUF DIR")
+ elseif s.hammer then
+  name=F.names.hammer
+  action=tr("Stay out of the red tank cone.","Bleib aus dem roten Tankkegel.")
+  detail=tr("The tank points it through matrices. Keep the rest of the room clear.","Der Tank zielt damit durch Matrizen. Halt die übrige Fläche frei.")
+ elseif s.lens then
+  name=F.names.lens
+  action=tr("Clear matrices before the golden sweep reaches them.","Räum die Matrizen ab, bevor die goldene Wand sie erreicht.")
+  detail=tr("The wall has no gaps. Use Personal if several matrices are about to detonate.","Die Wand hat keine Lücken. Zieh Personal, wenn mehrere Matrizen zu explodieren drohen.")
+ elseif s.wall then
+  name=F.names.wall
+  action=tr("Step through a gap between the blue panels.","Lauf durch eine Lücke zwischen den blauen Segmenten.")
+  detail=tr("The panels are staggered. Hitting one slows your next assignment.","Die Segmente sind versetzt. Ein Treffer verlangsamt dich bei der nächsten Aufgabe.")
+ else
+  name=F.names.static
+  action=tr("Keep shooting. Get ready for the next matrix or weapon.","Schieß weiter. Mach dich für die nächste Matrix oder Waffe bereit.")
+  detail=tr("%d active matrices. Save a Personal for an overlap or beam stacks.",
+   "%d aktive Matrizen. Heb Personal für eine Überschneidung oder hohe Strahlstapel auf."):format(s.matrixCount)
+ end
+ return name,action,detail,not s.result and at and (tr("Next: ","Danach: ")..next..(" / %.1fs"):format(at-s.time)) or "",badge
+end
+EL.WorldcoreSoloSpecs.eccutus={
+ id="eccutus",short="Forgewatcher Eccutus",title="Forgewatcher Eccutus / Heroic",
+ fight=F,scene=EL.EccutusScene,healthColor={.72,.47,.13,1},coach=coach,why=why,
+ phase=function(s) return F.phaseName[s.phase] end,
+ badge=function(s)
+  local stacks=F.BeamStacks(s.player,s.time)
+  if stacks>0 then return tr("Beam ×%d","Strahl ×%d"):format(stacks) end
+  if s.matrixCount>0 then return tr("%d matrices","%d Matrizen"):format(s.matrixCount) end
+ end,
+ lookback=function(e) return e.key=="forge" and 14 or 8 end,
+ help=both("Heroic / Ranged DPS. Keep matrices in rows for Blade and Arrow, in clusters for Staff. Block your assigned Forge beam, then swap out. F shoots the boss.",
+  "Heroisch / Range-DD. Leg Matrizen für Blade und Arrow in Reihen und für Staff im Pulk ab. Block deinen Schmiedestrahl und wechsle dann raus. F schießt auf den Boss."),
+ checkpoints={{"pull",both("Full pull","Ganzer Pull"),both("Pull","Pull")},
+  {"forge",both("Forge Order: beam swap","Forge Order: Strahlwechsel"),both("Forge","Schmiede")},
+  {"arrow",both("Constellating Arrow","Constellating Arrow"),both("Arrow","Arrow")},
+  {"staff",both("Cynosure Staff","Cynosure Staff"),both("Staff","Staff")}}
+}

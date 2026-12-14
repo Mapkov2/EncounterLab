@@ -44,6 +44,9 @@ function Room:SetEncounter(id)
                 end
                 add(self,set,8117702,side*65,0,-2,19,"width",false,side<0 and 0 or pi,true)
             end
+        elseif id=="azhemoth" then
+            -- The traced cave uses the projected mineral floor, not the generic stone model.
+            set.projectedFloor=true
         elseif id=="twinfangs" then
             -- Open stone practice platform; no unverified claim of a raid WMO.
             set.floor=add(self,set,2438939,0,0,-.06,84,"floor",true)

@@ -122,11 +122,13 @@ end
 function GetCursorPosition() return cursorX,cursorY end
 function ChatFrame_OpenChat() end
 function EJ_GetCreatureInfo() return 1,'Rashok','description',12345 end
+local clientInterface=120200
+function GetBuildInfo() return clientInterface==120200 and '12.2.0' or '12.1.7','71269','Dec 03 2026',clientInterface end
 function GetLocale() return 'enUS' end
 function GetBindingKey(action) bindingReads=bindingReads+1;return unpack(nativeBindings[action] or {}) end
 function SetBinding() error('training must never modify native bindings') end
 function SaveBindings() error('training must never save native bindings') end
-local EL={};for _,f in ipairs({'Namespace.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','Bootstrap.lua'}) do assert(loadfile(base..f))('EncounterLab',EL) end
+local EL={};for _,f in ipairs({'Namespace.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcoreCoopUI.lua','Bootstrap.lua'}) do assert(loadfile(base..f))('EncounterLab',EL) end
 local failures,checks=0,0
 local function test(name,fn) checks=checks+1;local ok,err=pcall(fn);if ok then print('PASS '..name) else failures=failures+1;print('FAIL '..name..': '..tostring(err)) end end
 local function fire(frame,event,...) assert(frame.scripts[event],'missing '..event);return frame.scripts[event](frame,...) end
@@ -903,7 +905,7 @@ test('runtime drawing error releases all inputs',function()
  ui:Start();local render=ui.renderer.Render;ui.renderer.Render=function() error('deliberate render failure') end;fire(ui.frame,'OnUpdate',.1);assert(not ui.frame:IsShown() and not ui.input.active and not ui.frame.scripts.OnUpdate);ui.renderer.Render=render;openArena()
 end)
 test('Sszorak selection exposes only Tempest starting points',function()
- keyboard,mouse={},{};openArena();ui:ShowEncounters();clickText(ui,'Sszorak')
+ keyboard,mouse={},{};openArena();ui:ShowEncounters();clickText(ui,"Past Raids");clickText(ui,"Sszorak")
  assert(ui.options.scenario=='sszorak' and not ui.modal:IsShown() and ui.menuVisible)
  assert(ui.drillOptionsButton:IsShown() and ui.trainingButton.caption.text=='Encounters')
  ui:ShowTrainingTools()
@@ -1125,7 +1127,7 @@ test('Sentinels underflow shows the raid wipe reason and cannot record a ranked 
 end)
 test('Twin Fangs selection works before Start in fullscreen and windowed modes',function()
  ui:ShowEncounters();assert(ui.selectingEncounter)
- clickText(ui,'Twin Fangs - Heroic');assert(ui.options.scenario=='twinfangs' and not ui.sim)
+ clickText(ui,"Past Raids");clickText(ui,"Twin Fangs - Heroic");assert(ui.options.scenario=='twinfangs' and not ui.sim)
  for _,full in ipairs({true,false}) do
   ui.options.fullscreen=full;ui:ApplyLayout();ui:Update(.2)
   assert(ui.encounterButton:GetText()=='The Twin Fangs')
@@ -1194,5 +1196,1185 @@ test('Twin Fangs native beam and gore follow channel, pause, replay and destruct
  for _,slot in ipairs(fx.actors) do slot.actor.ClearModel=function() cleared=cleared+1 end end
  fx:Destroy();assert(cleared==#fx.actors and fx.dead)
 end)
+test("Azhemoth loads from /el, changes drill, draws Sling and preserves replay",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Azhemoth - Worldcore")
+ assert(ui.options.scenario=="azhemoth" and ui.encounterButton:GetText()=="Azhemoth - Worldcore")
+ assert(ui.loopButtons[1]:IsShown() and ui.loopButtons[2]:IsShown() and not ui.loopButtons[3]:IsShown())
+ ui:SelectDrill(1);ui:Start()
+ for i=1,23 do now=now+.1;ui:Update(.1) end
+ local s=ui.sim.state
+ assert(not ui.loadingScene and s.scenario=="azhemoth" and #s.lines==4 and ui.rehearsal)
+ assert(ui.azGuide.panel:IsShown() and ui.azGuide.key=="aim")
+ assert(ui.azGuide.action:GetText():find("red tether",1,true))
+ fire(ui.azGuide.button,"OnClick")
+ assert(ui.modal:IsShown() and s.status=="paused")
+ assert(ui.modalTitle:GetText():find("Crystalline Sling",1,true))
+ fire(ui.modalWidgets[1],"OnClick");assert(not ui.modal:IsShown() and s.status=="running")
+ assert(ui.renderer.azhemothRenderer.beams[1].outer:IsShown())
+ local ar=ui.renderer.azhemothRenderer
+ assert(ar.boss.actor.displayID==144594 and ar.adds[1].actor.displayID==143126 and ar.pursuers[1].actor.displayID==83052)
+ assert(ar.boss.actor:IsShown() and ui.renderer.diagnostics.azhemothNative)
+ assert(ar.cliffs[1].tex and #ar.walls>=36)
+ local h=s.shots[1]
+ s.player.x,s.player.y=math.cos(h.angle)*24,math.sin(h.angle)*24
+ local x,y=EL.Azhemoth.WallTarget(h.x,h.y,s.player.x,s.player.y,h.angle)
+ s.wallCrystals={{x=x,y=y}}
+ now=now+.04;ui:Update(.04)
+ assert(ui.azGuide.key=="wall" and ui.azGuide.action:GetText():find("Occupied wall",1,true))
+ local rr=ui.renderer
+ rr:ConfigureCamera({pitch=.65,distance=45,renderYaw=math.atan2(y-s.player.y,x-s.player.x)},s.player)
+ ar:Draw(rr,s)
+ assert(ar.aimCross[1]:IsShown() and ar.shards[1].occupied:IsShown())
+ assert(ar.shards[1].beacon:IsShown() and not ar.shards[1].native.actor:IsShown())
+ local parked=ar.shards[1]
+ local saved=s.lines
+ s.lines={};ar:Draw(rr,s)
+ assert(parked.occupied:IsShown() and parked.beacon:IsShown())
+ s.lines=saved;ar:Draw(rr,s)
+ assert(parked.occupied:IsShown() and parked.beacon:IsShown())
+ s.wallCrystals={};ar:Draw(rr,s)
+ assert(not parked.occupied:IsShown() and not parked.beacon:IsShown())
+ for i=1,38 do now=now+.1;ui:Update(.1) end
+ assert(ui.rehearsal.frozen and s.player.dead and ui.azGuide.retry:IsShown())
+ ui:BeginReplay();assert(ui.replay);ui:EndReplay()
+ ui:RetryCheckpoint();assert(ui.sim.rewound and ui.sim.state.assisted)
+ ui:SelectDrill(2);ui:Start();assert(ui.sim.duration==EL.Azhemoth.flowDuration)
+ for _=1,10 do now=now+.10;ui:Update(.10) end
+ local hp=ui.sim.state.bossHealth
+ assert(ui.abilityButton:GetText():find("Shot",1,true))
+ assert(ui.azGuide.boss:IsShown() and ui.azGuide.hp:GetText():find("Azhemoth",1,true))
+ assert(ui.azGuide.panel.points.TOP and not ui.azGuide.panel.points.TOPRIGHT)
+ local fill=ui.azGuide.fill:GetWidth()
+ fire(ui.abilityButton,"OnClick");now=now+.10;ui:Update(.10)
+ assert(ui.sim.state.bossHealth<hp and ui.sim.state.practiceShot and ui.azGuide.fill:GetWidth()<fill)
+ local shots=ui.sim.state.shotCount
+ keyboard.F=true;ui.input:KeyDown("F")
+ for _=1,9 do now=now+.10;ui:Update(.10) end
+ keyboard.F=nil;ui.input.keys.F=nil;ui.input.presses.F=nil
+ assert(ui.sim.state.shotCount>shots)
+ fire(ui.azGuide.personal,"OnClick")
+ assert(ui.sim.state.defensiveUntil>ui.sim.state.time)
+ local st=ui.sim.state
+ st.aerial=true;st.airAnchor=0;st.airStart=0
+ st.descentPath={starts=9,ends=10}
+ st.orbs={{x=0,y=0,dx=1,dy=0}}
+ st.cover={{x=0,y=0,cx=0,cy=7,length=15,slot=1,starts=st.time}}
+ local rr=ui.renderer
+ rr:ConfigureCamera({pitch=.65,distance=45,renderYaw=math.pi/2},st.player)
+ ar:Draw(rr,st)
+ assert(ar.orbFootprints[1]:IsShown() and ar.orbTrails[1]:IsShown() and ar.orbHalos[1]:IsShown() and ar.landingMarker:IsShown() and ar.crustBurst[1]:IsShown())
+ st.wallImpact={{x=0,y=0,time=st.time-.25}};ar:Draw(rr,st)
+ assert(ar.tremors[1][1].active and ar.tremors[1][2].active)
+ local ring=ar.tremors[1][1]
+ local function visibleWave()
+   local count=0
+   for _,edge in ipairs(ring.lines) do if edge:IsShown() then count=count+1 end end
+   return count
+ end
+ assert(visibleWave()>0)
+ -- Put the centre behind a low camera and retain the part of its arc ahead of it.
+ rr:ConfigureCamera({pitch=.22,distance=6,renderYaw=math.pi/2},st.player)
+ st.wallImpact={{x=0,y=st.player.y-8,time=st.time-.72}}
+ st.reboundPulseFX={x=0,y=0,time=st.time-.25};ar:Draw(rr,st)
+ assert(visibleWave()>0 and ar.reboundRings[1].active)
+ st.reboundPulseFX=nil
+ rr:ConfigureCamera({pitch=.65,distance=45,renderYaw=math.pi/2},st.player)
+ st.wallImpact=nil
+ assert(ar.coverBorders[1][1]:IsShown() and ar.coverBorders[1][2]:IsShown())
+ st.descentFX={x=0,y=0,time=st.time-.25};ar:Draw(rr,st)
+ assert(ar.descentWave[1]:IsShown() and ar.descentWave[2]:IsShown())
+ st.descentFX=nil
+ st.aerial=false;st.cover={};st.orbs={};st.descentPath=nil
+ st.criticalOverlap={markAt=st.time+2.5,returnAt=st.time+8,dropAt=st.time+8.1,ends=st.time+12}
+ ui:Update(0);assert(ui.azGuide.timer:GetText():find("CRITICAL OVERLAP",1,true))
+ assert(ui.azGuide.next:GetText():find("Drop in",1,true) and ui.azGuide.next:GetText():find("Return in",1,true))
+ fire(ui.azGuide.button,"OnClick")
+ assert(ui.modalTitle:GetText()=="CRITICAL OVERLAP")
+ local explain=ui.modalBody:GetText()
+ assert(explain:find("Personal",1,true) and not explain:find("%[%s*%]") and not explain:find("→",1,true))
+ ui:CloseModal();st.criticalOverlap=nil
+ ui:ShowScores();assert(ui.modalTitle:GetText():find("Heroic PTR: Ranged DPS",1,true));ui:CloseModal()
+ ui:SelectEncounter("rashok")
+ assert(not ar.boss.actor:IsShown() and not ar.cliffs[1].tex:IsShown() and ui.loopButtons[3]:IsShown())
+end)
+test("Azhemoth rolls new full pulls and reuses explicit/retry seeds",function()
+ ui:Show();ui:SelectEncounter("azhemoth");ui:SelectDrill(2)
+ ui:Start()
+ local seed=ui.sim.options.seed
+ local p=ui.sim.state.assignments
+ local old=table.concat(p.sling,",")..table.concat(p.shardlings[1],",")
+ ui:Start(true)
+ p=ui.sim.state.assignments
+ assert(ui.sim.options.seed==seed and table.concat(p.sling,",")..table.concat(p.shardlings[1],",")==old)
+ ui:Start();assert(ui.sim.options.seed~=seed)
+ ui.seedBox:SetText("7123");fire(ui.seedBox,"OnTextChanged",true)
+ ui:Start();assert(ui.sim.options.seed==7123)
+ ui:Start(true);assert(ui.sim.options.seed==7123)
+end)
+test("Azhemoth kill plays one installed fanfare or Blizzard fallback, never on a wipe or drill",function()
+ local oldFile,oldSound,oldKit=PlaySoundFile,PlaySound,SOUNDKIT
+ local available,played,defaultCue=nil,{},0
+ PlaySoundFile=function(path,channel)
+   assert(channel=="SFX")
+   if available and path:find(available,1,true) then played[#played+1]=path;return true end
+   return false
+ end
+ SOUNDKIT={UI_RAID_BOSS_DEFEATED=123}
+ PlaySound=function(id,channel) assert(id==123 and channel=="SFX");defaultCue=defaultCue+1 end
+ local function tick() now=now+.10;ui:Update(.10) end
+ ui:SelectDrill(2);ui:Start()
+ ui.sim.state.player.dead=true
+ tick();assert(#played==0 and defaultCue==0)
+ for _,media in ipairs({"SmoothMcGroove_Fanfare.ogg","VictoryClassic.ogg","ff1.ogg"}) do
+   ui:Start();available=media
+   ui.sim.state.defeated=true
+   local count=#played
+   tick();tick();assert(#played==count+1 and played[#played]:find(media,1,true) and defaultCue==0)
+ end
+ available=nil;ui:Start();ui.sim.state.defeated=true
+ tick();tick();assert(defaultCue==1)
+ ui:SelectDrill(1);ui:Start();ui.sim.state.defeated=true
+ tick();assert(defaultCue==1)
+ PlaySoundFile,PlaySound,SOUNDKIT=oldFile,oldSound,oldKit
+end)
+test("Retail Azhemoth never requests PTR-only assets and projects the authored floor",function()
+ clientInterface=120107
+ local retail=EL.UI.New()
+ retail:Show();retail:SelectEncounter("azhemoth");retail:Start()
+ for i=1,8 do now=now+.10;retail:Update(.10) end
+ local r=retail.renderer
+ local az=r.azhemothRenderer
+ assert(not r.nativeFloor and r.room.active.projectedFloor and r:GetDiagnostics().projectedGround)
+ local visibleFloor=0
+ for _,tile in ipairs(r.floor) do if tile:IsShown() then visibleFloor=visibleFloor+1 end end
+ assert(visibleFloor>24)
+ assert(#az.cliffs==3*#EL.Azhemoth.contour and #az.walls==74)
+ local cliffs=0
+ for i,v in ipairs(az.cliffs) do
+   if v.tex:IsShown() then cliffs=cliffs+1 end
+   if i%3~=0 then
+     assert(v.a==az.cliffs[i+1].b and v.c==az.cliffs[i+1].d,"gaps between cavern strata")
+   end
+ end
+ assert(cliffs>12)
+ for _,tile in ipairs(r.floor) do
+   assert(tile.texture:find("AzhemothRoomFloor.tga",1,true))
+ end
+ for i=1,6 do
+   local centre=az.walls[(i-1)*8+3]
+   local a=math.atan2(centre.y,centre.x)
+   assert(math.sqrt(centre.x^2+centre.y^2)>EL.Azhemoth.Boundary(a))
+ end
+ assert(r.diagnostics.azhemothArt=="Retail-safe" and not r.diagnostics.azhemothNative)
+ assert(az.boss.actor.displayID==83052 and az.boss.actor:IsShown())
+ assert(az.adds[1].actor.displayID==83052 and az.pursuers[1].actor.displayID==83052)
+ for _,x in ipairs(az.shards) do assert(x.native==nil and x.impact==nil) end
+ for _,x in ipairs(az.walls) do assert(x.crystal==nil) end
+ retail:Hide()
+ clientInterface=120200
+end)
+test("Archaedas uses the same native movement and camera through 3D solo and full Lockdown",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Echo of Archaedas - Heroic")
+ assert(ui.modal:IsShown() and ui.modalTitle:GetText()=="Echo of Archaedas: Practice")
+ clickText(ui,"Intermission: adds and console")
+ assert(ui.arFight and ui.arFight.state.checkpoint=="mainframe" and ui.arFight.state.console.goal==15)
+ ui:ShowTrainingTools()
+ clickText(ui,"Full pull")
+ assert(ui.options.scenario=="archaedas" and ui.encounterButton:GetText()=="Echo of Archaedas")
+ ui:Start()
+ assert(ui.arMode==3 and ui.arFight and not ui.arPuzzle,"encounter defaults to full fight")
+ local function advance(n,dt) for _=1,n do now=now+dt;ui:Update(dt) end end
+ local function press(key,on)
+   if on then keyboard[key]=true;fire(ui.input.frame,"OnKeyDown",key)
+   else keyboard[key]=nil;fire(ui.input.frame,"OnKeyUp",key) end
+ end
+ local function current(t) return ui.input:Binding(t) end
+ ui:SelectDrill(1);ui:Start()
+ local p=ui.arPuzzle
+ local setup=p:Snapshot()
+ assert(setup.phase=="spread" and #setup.nodes==5)
+ advance(61,.1)
+ local g=ui.arBoard
+ assert(g.frame:IsShown() and g.title:GetText()=="Lockdown Network" and g.inScene)
+ assert(g.board.mouseEnabled==false and g.board.scripts.OnClick==nil and #g.scene.tiles==64)
+ local n=setup.nodes[1]
+ local x,y=n.x,n.y
+ press(current("forward"),true);advance(7,1/60);press(current("forward"),false)
+ assert((n.x-x)^2+(n.y-y)^2>.00001,"solo keyboard movement was ignored")
+ advance(1,1/60)
+ x,y=n.x,n.y
+ advance(7,1/60)
+ assert(math.abs(n.x-x)+math.abs(n.y-y)<.000001,"avatar kept chasing a target after release")
+ -- Use the same key-capture frame Azhemoth uses, including RMB facing and wheel.
+ local previousYaw=ui.camera.yaw
+ mouse.RightButton=true;fire(ui.input.frame,"OnMouseDown","RightButton")
+ cursorX=cursorX+24;advance(2,1/60)
+ assert(math.abs(math.sin((n.yaw-previousYaw)*.5))>.0001,"right drag did not turn the character")
+ mouse.RightButton=nil;fire(ui.input.frame,"OnMouseUp","RightButton")
+ local distance=ui.camera.distance
+ fire(ui.input.frame,"OnMouseWheel",1);advance(1,1/60)
+ assert(ui.camera.distance<distance)
+ press(current("jump"),true);advance(3,1/60);press(current("jump"),false)
+ assert(n.z and n.z>0,"jump did not use the shared avatar")
+ -- Exercise the same scene under a solved puzzle and restart from the popup.
+ for i=1,5 do local a=setup.nodes[i];a.x,a.y,a.tx,a.ty=a.goalX,a.goalY,a.goalX,a.goalY end
+ setup.nodes[1].z=0;ui.arAvatar=EL.Simulation.NewAvatar()
+ advance(12,.05);assert(setup.result=="solved" and g.popup:IsShown() and g.inScene)
+ assert(g.question:GetText()=="Want to redo the puzzle?")
+ fire(g.redo,"OnClick")
+ assert(ui.arPuzzle~=p and ui.arPuzzle:Snapshot().seed==setup.seed)
+ advance(1,.1);assert(not g.popup:IsShown())
+ ui:SelectDrill(2);advance(1,.1)
+ assert(g.host:IsShown() and g.join:IsShown() and g.inScene)
+ local group=EL.ArchaedasPuzzle.New(7,5,2):Snapshot()
+ local forwarded
+ ui.arGroup={View=function() return {snapshot=group,slot=1,role="host",phase="playing",joined=2} end,
+    Tick=function() end,Move=function(_,x,y) forwarded={x=x,y=y} end,Leave=function() end}
+ advance(1,.1)
+ press(current("forward"),true);advance(6,1/60);press(current("forward"),false)
+ assert(forwarded and (forwarded.x-group.nodes[1].x)^2+(forwarded.y-group.nodes[1].y)^2>.0001 and g.inScene,
+     "group movement was not forwarded from shared input")
+ ui:SelectDrill(3);ui:Start()
+ assert(ui.arFight and not ui.arPuzzle)
+ advance(1,.1)
+ local f=ui.arFight
+ local a=f.state.player
+ assert(g.shot:IsShown() and g.inScene and g.scene.active)
+ assert(g.mainframe:IsShown() and g.totality:IsShown())
+ local card,az=g.card,ui.azGuide
+ assert(card.panel:IsShown() and card.boss:IsShown() and g.playerReadout:IsShown())
+ assert(not az.panel:IsShown() and not az.boss:IsShown(),"Azhemoth's live card overlaps Archaedas")
+ for _,key in ipairs({"panel","boss","timer","title","action","situation","next","button","personal"}) do
+   local arBox,azBox=card[key],az[key]
+   assert(arBox:GetWidth()==azBox:GetWidth() and arBox:GetHeight()==azBox:GetHeight(),"different shared card box: "..key)
+   for anchor,point in pairs(azBox.points) do
+     local arPoint=arBox.points[anchor]
+     assert(arPoint and arPoint[2]==point[2] and arPoint[3]==point[3] and arPoint[4]==point[4],
+       "different shared card anchor: "..key)
+   end
+ end
+ assert(card.next:GetText():find("Lockdown",1,true) and card.hp:GetText():find("Echo of Archaedas",1,true))
+ assert(card.situation:GetText()~="" and card.action:GetText()~="")
+ assert(g.board.all==g.frame,"arena does not fill the entire viewport")
+ fire(card.personal,"OnClick");advance(1,.1)
+ assert(f.state.defensiveUntil>f.state.time and card.personal:GetText():find("Personal /",1,true))
+ assert(not g.action:IsShown() and not g.title:IsShown(),"duplicate HUD covers the scene")
+ local yy=a.y
+ press(current("forward"),true);advance(12,1/60);press(current("forward"),false)
+ assert(a.y>yy+.02)
+ local xx=a.x
+ press(current("left"),true);advance(9,1/60);press(current("left"),false)
+ assert(a.x<xx-.015)
+ local facing=a.yaw
+ mouse.LeftButton=true;fire(ui.input.frame,"OnMouseDown","LeftButton")
+ cursorX=cursorX+19;advance(2,1/60)
+ assert(math.abs(a.yaw-facing)<.001 and math.abs(math.sin((ui.camera.yaw-facing)*.5))>.0001,
+     "left-drag should only orbit")
+ mouse.LeftButton=nil;fire(ui.input.frame,"OnMouseUp","LeftButton")
+ local previousPhase=g.scene
+ -- Force a known owned opening, wait for the real fight-to-puzzle transition.
+ f.state.assignments.lockdown[1]=true
+ a.x,a.y=.91,-.91
+ advance(122,.1)
+ assert(f.state.liveNetwork and g.scene==previousPhase and g.inScene,"full Lockdown left the native room")
+ assert(not g.popup:IsShown() and card.panel:IsShown() and card.button:IsShown())
+ assert(card.title:GetText()=="Lockdown Network" and card.next:GetText():find("Access",1,true))
+ local before=f.state.player.yaw
+ local time=f.state.time
+ press(current("turnLeft"),true);advance(7,1/60);press(current("turnLeft"),false)
+ assert(math.abs(f.state.player.yaw-before)>.05,"in-fight Lockdown did not turn the 3D character")
+ assert(f.state.time>time+.09,"the pull clock paused during Lockdown")
+ local coord=f.state.liveNetwork.nodes[1]
+ a.x,a.y=coord.goalX,coord.goalY
+ for _=1,50 do
+   advance(1,.1)
+   if f.state.access then break end
+ end
+ assert(f.state.networkClears==1 and f.state.access and not g.popup:IsShown(),"solve required extra interaction")
+ assert(card.feedback:IsShown() and card.feedback:GetText():find("Network solved",1,true))
+ fire(card.button,"OnClick")
+ assert(ui.modal:IsShown() and ui.modalBody:GetText():find("Eclipse",1,true)
+     and ui.modalBody:GetText():find("Next:",1,true))
+ local explainAt=f.state.time
+ advance(2,.1);assert(f.state.time==explainAt and not card.panel:IsShown())
+ ui:CloseModal();advance(1,.1);assert(f.state.time>explainAt)
+ local lockSeed=f.state.lastNetworkSeed
+ f.state.result,f.state.reason="failed","Lockdown Network"
+ advance(1,.1)
+ assert(g.popup:IsShown() and g.practice:IsShown())
+ fire(g.practice,"OnClick");advance(1,.1)
+ assert(ui.arMode==1 and ui.arPuzzle:Snapshot().seed==lockSeed and not ui.arFight)
+ ui:SelectDrill(3);ui:Start()
+ fire(g.mainframe,"OnClick");advance(1,.1)
+ local s=ui.arFight.state
+ assert(s.checkpoint=="mainframe" and s.phase==2 and s.console and s.console.goal==15)
+ assert(card.timer:GetText():find("0/15",1,true) and card.hp:GetText():find("Offline",1,true))
+ assert(g.mainframe.selected and not g.totality.selected)
+ local mainframeSeed=s.seed
+ fire(g.retry,"OnClick");assert(ui.arFight.state.phase==2 and ui.arFight.state.seed==mainframeSeed)
+ fire(g.totality,"OnClick");advance(1,.1)
+ assert(ui.arFight.state.phase==3 and ui.arFight.state.checkpoint=="totality" and g.inScene)
+ ui:SelectEncounter("rashok")
+ assert(not g.frame:IsShown() and not g.scene.active and ui.arFight==nil and ui.arPuzzle==nil)
+end)
+test("Worldcore training sounds fire once per warning and remain independent of music",function()
+ local old=PlaySoundFile
+ local heard={}
+ PlaySoundFile=function(id,channel)
+   assert(channel=="SFX");heard[#heard+1]=id;return true
+ end
+ local function tick() now=now+.10;ui:Update(.10) end
+ ui:Show();ui:SelectEncounter("azhemoth");ui:SelectDrill(2);ui:Start()
+ local s=ui.sim.state
+ assert(s.ranged and ui.options.worldcoreTrainingSounds)
+ s.descentPath={starts=s.time+4,ends=s.time+5}
+ tick();tick();assert(#heard==1 and heard[1]==8509907)
+ s.descentPath={starts=s.time+4,ends=s.time+5}
+ tick();assert(#heard==2 and heard[2]==8509907)
+ ui:ShowSettings()
+ local toggle
+ for _,b in ipairs(ui.modalWidgets) do
+    if b:GetText():find("Worldcore training sounds",1,true) then toggle=b;break end
+ end
+ assert(toggle);toggle:GetScript("OnClick")(toggle)
+ assert(EL.Store.GetOptions().worldcoreTrainingSounds==false)
+ ui:CloseModal()
+ s.descentPath={starts=s.time+4,ends=s.time+5};tick();assert(#heard==2)
+ ui.options.worldcoreTrainingSounds=true;ui:SaveOptions();tick()
+ assert(#heard==2,"turning on must not replay old cues")
+ ui:SelectEncounter("archaedas");ui:Start(false,"totality");tick();tick()
+ assert(#heard==3 and heard[3]==5194857)
+ ui:Start(false,"mass");tick();assert(#heard==3)
+ ui:SelectEncounter("rashok")
+ PlaySoundFile=old
+end)
+test("Archaedas loops client Battle 01 only during a live practice pull",function()
+ local oldPlay,oldStop=PlayMusic,StopMusic
+ local oldAll,oldMusic=cvars.Sound_EnableAllSound,cvars.Sound_EnableMusic
+ cvars.Sound_EnableAllSound,cvars.Sound_EnableMusic="1","1"
+ local played,stopped=0,0
+ PlayMusic=function(id) assert(id==53225);played=played+1;return true end
+ StopMusic=function() stopped=stopped+1 end
+ local function tick() now=now+.10;ui:Update(.10) end
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start()
+ tick();tick();assert(played==1 and stopped==0)
+ local music=ui.arBoard.music
+ assert(music:IsShown() and music:GetText()=="Music: on")
+ music:GetScript("OnClick")(music);tick()
+ assert(played==1 and stopped==1 and EL.Store.GetOptions().archaedasMusic==false)
+ music:GetScript("OnClick")(music);tick()
+ assert(played==2 and EL.Store.GetOptions().archaedasMusic==true)
+ ui:TogglePause();tick();tick();assert(stopped==2)
+ ui:TogglePause();tick();assert(played==3)
+ ui:Start(true);tick();assert(played==4 and stopped==3)
+ ui.arFight.state.result="failed";tick();tick();assert(played==4 and stopped==4)
+ ui:Start();tick();assert(played==5)
+ ui:SelectDrill(1);ui:Start();tick()
+ assert(played==5 and stopped==5 and not music:IsShown())
+ ui:SelectDrill(3);cvars.Sound_EnableMusic="0";ui:Start(false,"totality");tick()
+ assert(played==5 and cvars.Sound_EnableMusic=="0")
+ cvars.Sound_EnableMusic="1";tick();assert(played==6)
+ ui:SelectEncounter("rashok");tick();assert(stopped==6)
+ ui:SelectEncounter("archaedas");ui:Start();tick();assert(played==7)
+ ui:Hide();assert(stopped==7)
+ PlayMusic,StopMusic=oldPlay,oldStop
+ cvars.Sound_EnableAllSound,cvars.Sound_EnableMusic=oldAll,oldMusic
+ ui:Show();ui:SelectEncounter("rashok")
+end)
+test("Archaedas practice and dedicated Kick route through menu and key capture",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:ShowTrainingTools()
+ clickText(ui,"Apparatus: interrupt and Eclipse")
+ assert(ui.arFight and ui.arFight.state.checkpoint=="apparatus" and not ui.modal:IsShown())
+ assert(ui.input:Binding("kick")=="T")
+ local n=0;local f=ui.arFight
+ local use=f.Use
+ f.Use=function(self) n=n+1;return use(self) end
+ keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T");fire(ui.input.frame,"OnKeyDown","T")
+ keyboard.T=nil;fire(ui.input.frame,"OnKeyUp","T")
+ assert(n==1,"Kick must fire once on keydown")
+ now=now+.10;ui:Update(.10)
+ local g=ui.arBoard
+ assert(g.use:GetText()=="Kick [T]")
+ fire(g.use,"OnClick");assert(n==2,"click must use the same Kick action")
+ assert(f.state.interruptFeedback.result=="no_cast")
+ local cast
+ for _=1,60 do
+    local fs=f.state
+    fs.player.x=fs.eclipse-.08
+    for _,a in ipairs(fs.adds) do if a.own and a.kind=="apparatus" then fs.player.y=a.y;break end end
+    now=now+.10;ui:Update(.10)
+    cast=f:InterruptCast()
+    if cast and cast.assigned and cast.inRange then break end
+ end
+ assert(cast and cast.assigned and cast.inRange and g.cast:IsShown()
+    and g.castName:GetText():find("Extermination Beam",1,true)
+    and g.castTime:GetText():find("Kick [T]",1,true))
+ keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T")
+ keyboard.T=nil;fire(ui.input.frame,"OnKeyUp","T")
+ assert(f.state.interruptFeedback.result=="interrupted" and f.state.interruptFeedback.redirect=="into_eclipse")
+ now=now+.10;ui:Update(.10)
+ assert(g.card.feedback:IsShown() and g.card.feedback:GetText():find("Tether is yours",1,true))
+ if ui.options.fullscreen then
+    ui:HandleEscape();assert(ui.menuVisible and ui.arFight==f)
+ end
+ ui:ShowTrainingTools()
+ clickText(ui,"Corrupted Mass: stagger landings")
+ assert(ui.arFight.state.checkpoint=="mass" and ui.arFight.state.phase==3)
+ ui:SelectEncounter("rashok")
+end)
+local function clickReview(label)
+ for _,b in ipairs(ui.modalWidgets) do
+    if b:GetText()==label then b:GetScript("OnClick")(b);return true end
+ end
+ return false
+end
+test("Archaedas learning stop explains a real hit and continues without resetting",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start(false,"totality")
+ local f=ui.arFight
+ local s=f.state
+ local function tick() now=now+.10;ui:Update(.10) end
+ -- Raid-wide damage on its own must not trigger a learning stop.
+ s.events={{kind="whispers",at=s.time+.02}}
+ tick()
+ assert(not ui.modal:IsShown() and s.health<100)
+ s.player.x=.8;s.player.y=-.72;s.health=1
+ s.marks={{kind="lightning",x=.8,y=-.72,radius=.15,ends=s.time+.02}}
+ tick()
+ assert(s.recoveries==1 and not s.result and ui.modal:IsShown() and ui.arFight==f)
+ assert(ui.modalTitle:GetText():find("Dark Lightning",1,true))
+ assert(ui.modalBody:GetText():find("Leave the marked ground",1,true))
+ local after=s.time
+ tick();tick();assert(s.time==after)
+ assert(clickReview("Continue pull"));tick()
+ assert(s.time>after and ui.arFight==f and f.state==s and not ui.modal:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas rewind restores the same evolving pull and allows only retry after a wipe",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start(false,"totality")
+ local f=ui.arFight
+ local s=f.state
+ local phase,seed=s.phase,s.seed
+ local function tick() now=now+.25;ui:Update(.25) end
+ s.events={}
+ s.snapshotAlias=s.raid[3]
+ for _=1,36 do tick() end
+ s.player.x=.8;s.player.y=-.72
+ s.marks={{kind="lightning",x=.8,y=-.72,radius=.15,ends=s.time+.02}}
+ tick()
+ assert(ui.modal:IsShown())
+ local failedAt=s.time
+ assert(clickReview("Retry from here"))
+ s=f.state
+ assert(ui.arFight==f and s.phase==phase and s.seed==seed and math.abs(s.time-(failedAt-8))<=.55)
+ assert(s.snapshotAlias==s.raid[3] and s.health>90 and not s.lastMistake and f.rewound)
+ tick();assert(not ui.modal:IsShown())
+ s.result="failed";s.reason="The Dark Eclipse";s.reasonDetail="The arena is fully eclipsed."
+ tick();assert(ui.modal:IsShown() and not clickReview("Continue pull"))
+ assert(clickReview("Retry from here") and not f.state.result and f.state.phase==phase)
+ ui:SelectEncounter("rashok")
+end)
+test("Azhemoth pauses, explains the failure and rewinds without rerolling",function()
+ ui:Show();ui:SelectEncounter("azhemoth");ui:SelectDrill(2);ui:Start()
+ local sim=ui.sim
+ local s=sim.state
+ local function tick() now=now+.25;ui:Update(.25) end
+ local assignment=s.assignments.sling[1]
+ for _=1,16 do tick() end
+ s.coachError={reason="Spikes: overlapping pool",time=s.time}
+ tick();assert(ui.modal:IsShown() and s.status=="paused")
+ assert(ui.modalBody:GetText():find("Puddles overlapped",1,true))
+ local frozen=s.time;tick();assert(s.time==frozen)
+ assert(clickReview("Continue pull"));tick()
+ assert(s.time>frozen and not ui.modal:IsShown() and ui.sim==sim)
+ s.failure={time=s.time,reason="Shattering Descent: no cover"};s.lastHit=s.failure.reason
+ s.status="wiped";s.player.dead=true
+ tick();assert(ui.modal:IsShown() and not clickReview("Continue pull"))
+ assert(clickReview("Retry from here"))
+ assert(ui.sim==sim and not sim.state.player.dead and sim.state.time<frozen and sim.rewound)
+ assert(sim.state.assignments.sling[1]==assignment)
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas tints the actual floor texture and splits its UVs at the Eclipse",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start()
+ now=now+.10;ui:Update(.10)
+ local scene=ui.arBoard.scene
+ local cam={yaw=math.pi/2,distance=40,pitch=.61}
+ local s={phase=2,time=40,player={x=0,y=-.44,z=0},eclipse=.35}
+ assert(scene:Draw(s,cam))
+ local y=4
+ local strip=scene.darkStrips[y]
+ local tile=scene.tiles[(y-1)*8+6]
+ assert(scene.tiles[(y-1)*8+5].tex.vertexColor[1]<.35)
+ assert(not tile.dark and tile.tex.vertexColor[1]==1 and tile.u==5/8)
+ assert(strip.tex.texture==tile.tex.texture and strip.u==tile.u)
+ assert(math.abs(strip.u2-.675)<.00001 and strip.tex.vertexColor[1]<.35)
+ for _,f in ipairs(strip.split) do assert(f.vertexColor[3]==.16) end
+ assert(scene.veils[1].texture and scene.raid[1])
+ s.eclipse=.5
+ assert(scene:Draw(s,cam) and tile.dark)
+ assert(not strip.tex:IsShown())
+ s.eclipse=-1
+ assert(scene:Draw(s,cam) and not tile.dark and tile.tex.vertexColor[1]==1)
+ for _,f in ipairs(strip.split) do assert(not f:IsShown()) end
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas renders the growing circuit, lit-side Purging and Warder energy",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start()
+ now=now+.10;ui:Update(.10)
+ local scene=ui.arBoard.scene
+ local warder={x=.12,y=.15,kind="warder",hp=100,energy=88,absorb=12,plating=true,resonanceAt=39.8}
+ local s={phase=1,time=40,player={x=0,y=-.44,z=0},access=50,eclipse=-.65,adds={warder},
+    boss={x=.20,y=.18},
+    lanes={{x=-.4,y=.13,x2=.43,y2=.13,width=.05,shows=39.8,start=41,ends=43,kind="circuit"}}}
+ local cam={yaw=math.pi/2,distance=40,pitch=.61}
+ assert(scene:Draw(s,cam) and scene.purgingRays[1].core:IsShown() and scene.lanes[1].chargeFloor.tex:IsShown())
+ s.accessCrossBy=46
+ assert(scene:Draw(s,cam) and not scene.purgingRays[1].core:IsShown())
+ s.accessCrossBy=nil
+ assert(scene.units.warder[1].resFill:IsShown() and scene.units.warder[1].plate:GetText():find("88/100",1,true))
+ local model=scene.units.warder[1]
+ assert(model.plating:IsShown() and model.shell:IsShown() and model.resPulse:IsShown())
+ warder.plating=false;s.time=40.65;s.eclipse=.15
+ assert(scene:Draw(s,cam) and model.plate:GetText():find("88/100 %-"))
+ assert(not model.plating:IsShown() and model.shell:IsShown() and not model.resPulse:IsShown())
+ s.access=nil;warder.hp=0;s.time=43
+ assert(scene:Draw(s,cam) and not scene.purgingRays[1].core:IsShown()
+    and not scene.lanes[1].chargeFloor.tex:IsShown() and not scene.units.warder[1].resFill:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas Continue pull resumes through repeated Purging ticks",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start(false,"apparatus")
+ local f=assert(ui.arFight);local s=f.state
+ s.events,s.adds,s.lanes,s.marks={},{},{},{}
+ s.accessCrossBy=nil;s.purging=3;s.nextEclipseTick=s.time+.05
+ s.player.x,s.player.y=s.eclipse+.25,-.68
+ local function tick() now=now+.10;ui:Update(.10) end
+ tick()
+ assert(ui.modal:IsShown() and ui.modalTitle:GetText()=="Learning stop: Purging Protocol")
+ local stopped=s.time
+ clickText(ui,"Continue pull")
+ for _=1,55 do tick() end
+ assert(ui.arFight==f and s.time>stopped+5 and not ui.modal:IsShown())
+ assert(s.lastDamage.name=="Purging Protocol")
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas solved links fade while the next in-arena action remains visible",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start()
+ now=now+.10;ui:Update(.10)
+ local scene=ui.arBoard.scene
+ local net=EL.ArchaedasPuzzle.New(41,5,1):Snapshot()
+ for _,n in ipairs(net.nodes) do n.x,n.y=n.goalX,n.goalY end
+ net.clearedAt=39.9;net.playerOwned=true;net.playerZ=.4
+ local s={phase=1,time=40,player={x=0,y=-.44,z=0},eclipse=-.65,networkFade=net,access=117.9}
+ local cam={yaw=math.pi/2,distance=40,pitch=.61}
+ assert(scene:Draw(s,cam) and scene.puzzleBeams[1].core:IsShown())
+ s.time=40.35
+ assert(scene:Draw(s,cam) and not scene.puzzleBeams[1].core:IsShown() and s.access>s.time)
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas Mainframe shows the raised hub, fill and arrival and hides outside Meltdown",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start(false,"mainframe")
+ now=now+.10;ui:Update(.10)
+ local g=ui.arBoard
+ local scene=g.scene
+ local s={phase=2,time=220,player={x=0,y=-.44,z=0},console={x=0,y=0,counter=0,goal=15},eclipse=.05}
+ local cam={yaw=math.pi/2,distance=40,pitch=.61}
+ assert(scene:Draw(s,cam))
+ assert(scene.mainframe[1].wall:IsShown() and scene.consoleName:GetText()=="Mainframe Components")
+ assert(scene.consoleLabel:IsShown() and scene.consoleLabel:GetText()=="0 / 15"
+    and scene.consoleBar:IsShown() and not scene.consoleBarFill:IsShown())
+ s.console.counter=5;s.console.lastArrival=219.9
+ assert(scene:Draw(s,cam))
+ assert(scene.consoleLabel:GetText()=="5 / 15" and scene.consoleBarFill:IsShown() and scene.consoleSpark:IsShown())
+ s.time=221
+ assert(scene:Draw(s,cam) and not scene.consoleSpark:IsShown())
+ s.phase=3
+ assert(scene:Draw(s,cam) and not scene.mainframe[1].wall:IsShown()
+    and not scene.consoleLabel:IsShown() and not scene.consoleBarFill:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas telegraphs distinguish warning lanes, active effects and personal marks",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start()
+ now=now+.10;ui:Update(.10)
+ local scene=ui.arBoard.scene
+ local player={x=0,y=-.44,z=0}
+ local mass={x=.18,y=.17,radius=.13,born=39,progress=.45,order=2}
+ local s={phase=3,time=40,player=player,eclipse=-.65,marks={{x=-.23,y=.1,radius=.16,kind="upload",ends=41}},
+    lanes={{x=-.4,y=.13,x2=.43,y2=.13,width=.05,start=41,ends=43,kind="eradicate"}},
+    masses={mass},nextMass=mass,cosmos={own=true,ends=41.5},
+    stars={{x=.44,y=.25}},impacts={{x=.35,y=.16,radius=.13,kind="lightning",time=39.8}}}
+ local cam={yaw=math.pi/2,distance=40,pitch=.61}
+ assert(scene:Draw(s,cam))
+ assert(scene.ownMark:IsShown() and scene.ownMark:GetText()=="COSMOS")
+ assert(scene.circles[1].disc.tex:IsShown(),"filled upload radius is not visible")
+ assert(scene.lanes[1].chargeFloor.tex:IsShown() and not scene.lanes[1].chargeWake.tex:IsShown()
+    and not scene.lanes[1].left:IsShown() and not scene.lanes[1].sparks[1]:IsShown())
+ assert(scene.impacts[1].column:IsShown() and scene.masses[1].orb:IsShown()
+    and scene.masses[1].order:GetText()=="2" and scene.stars[1].orb:IsShown())
+ s.time=41.4
+ assert(scene:Draw(s,cam))
+ assert(scene.lanes[1].chargeWake.tex:IsShown() and not scene.lanes[1].sparks[1]:IsShown()
+    and not scene.impacts[1].column:IsShown())
+ s.cosmos=nil;s.masses={};s.marks={};s.stars={};s.lanes={}
+ assert(scene:Draw(s,cam))
+ assert(not scene.ownMark:IsShown() and not scene.lanes[1].chargeFloor.tex:IsShown()
+    and not scene.lanes[1].chargeWake.tex:IsShown() and not scene.masses[1].order:IsShown()
+    and not scene.stars[1].orb:IsShown() and not scene.circles[2].disc.tex:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas actors keep stable idle, motion and ownership through draw and pause",function()
+ ui:Show();ui:SelectEncounter("archaedas");ui:Start()
+ now=now+.10;ui:Update(.10)
+ local scene=ui.arBoard.scene
+ local boss,npc={x=.12,y=.15,yaw=math.pi-.04,moving=true},{x=.23,y=.48,yaw=0,moving=true,role="dps"}
+ local a1,a2={kind="warder",x=-.14,y=.5,hp=100},{kind="warder",x=-.06,y=.31,hp=100}
+ local s={phase=1,time=40,player={x=0,y=-.44,z=0},boss=boss,eclipse=-.65,raid={npc},adds={a1,a2}}
+ local cam={yaw=math.pi/2,distance=40,pitch=.61}
+ local changes,shows=0,0
+ local actor=scene.boss.a
+ assert(actor and scene.raid[1].a)
+ local set,show=actor.SetAnimation,actor.Show
+ actor.SetAnimation=function(self,...) changes=changes+1;return set(self,...) end
+ actor.Show=function(self) shows=shows+1;return show(self) end
+ local function draw(dt,paused)
+   s.time=s.time+dt;now=now+dt;assert(scene:Draw(s,cam,1,paused))
+ end
+ draw(.1)
+ local angle=scene.boss.yaw
+ local kept=scene.units.warder[2]
+ assert(scene.boss.anim==0 and kept.key==a2)
+ for i=1,8 do
+   boss.x=boss.x+(i%2==0 and -.0001 or .0001)
+   boss.yaw=i%2==0 and -math.pi+.04 or math.pi-.04
+   npc.x=npc.x+.00012
+   draw(.02)
+   assert(scene.boss.anim==0 and scene.raid[1].anim==0)
+ end
+ assert(changes==1 and shows==0)
+ assert(math.abs(scene.boss.yaw-angle)<.20,"yaw wrapped around the long way")
+ boss.x=boss.x+.015;npc.x=npc.x+.016
+ draw(.05)
+ assert(scene.boss.anim==5 and scene.raid[1].anim==5 and changes==2)
+ a1.hp=0;s.adds={a2}
+ local keptAnim=kept.anim
+ draw(.04,true)
+ assert(scene.boss.animRate==0 and kept.key==a2 and kept.anim==keptAnim and kept.a:IsShown())
+ draw(.10)
+ assert(scene.boss.anim==0 and scene.raid[1].anim==0 and scene.boss.animRate==1)
+ assert(shows==0 and not scene.units.warder[1].a:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Archaedas coaches an assigned star before soak and late Eclipse before the next Mass",function()
+ local C=EL.ArchaedasCoach
+ local s={phase=3,time=310,player={x=.78,y=.1},eclipse=.69,masses={{progress=.91}},cosmos={own=true,ends=312},lanes={}}
+ assert(C.Overlap(s)=="ownStarMass")
+ local name,action=C.Read(s,true)
+ assert(name:find("Cosmos",1,true) and action:find("Dein Stern zuerst",1,true))
+ s.cosmos.own=false
+ assert(C.Overlap(s)=="eclipseMass")
+ s.lanes={{start=311,ends=314}}
+ assert(C.Overlap(s)=="lightningMass")
+ s.lanes={};s.eclipse=.20
+ assert(C.Overlap(s)=="starMass")
+ s.result="failed";assert(C.Overlap(s)==nil)
+end)
+test("Kethrezar menu, chase camera, F and phases use the full 3D shell",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Keth'rezar - Heroic")
+ assert(ui.options.scenario=="kethrezar" and ui.modalTitle:GetText()=="Keth'rezar: Practice")
+ clickText(ui,"Full pull")
+ local f=assert(ui.kethFight);local s=f.state
+ local function tick() now=now+.10;ui:Update(.10) end
+ tick()
+ local g=assert(ui.kethBoard)
+ assert(g.scene.active and g.scene.frame:IsShown() and g.scene.boss.a.displayID==147708)
+ assert(g.card.hp:GetText():find("Keth'rezar",1,true))
+ assert(not ui.azGuide.panel:IsShown())
+ local row=s.player.y;local ch=g.scene.cy
+ keyboard.W=true;fire(ui.input.frame,"OnKeyDown","W");for _=1,10 do tick() end
+ keyboard.W=nil;fire(ui.input.frame,"OnKeyUp","W")
+ assert(s.player.y>row+.12 and g.scene.cy>ch+.12)
+ local hp=s.bossHP
+ keyboard.F=true;fire(ui.input.frame,"OnKeyDown","F");tick()
+ keyboard.F=nil;fire(ui.input.frame,"OnKeyUp","F")
+ assert(s.bossHP<hp and s.playerShots>0)
+ s.bossHP,s.nextShot=30.03,0
+ s.player.x,s.player.y=.91,0
+ s.domain={x=0,y=-.15,r=.47,group=1,active=true,hits=1,impact=s.time-1,ends=s.time+4}
+ s.orbs={{x=0,y=.02,slot=5,speed=.08,own=true}}
+ keyboard.F=true;fire(ui.input.frame,"OnKeyDown","F");tick()
+ keyboard.F=nil;fire(ui.input.frame,"OnKeyUp","F")
+ assert(s.phase==2 and not s.domain and #s.orbs==0 and not s.player.boundUntil)
+ assert(not g.domainTag:IsShown() and g.card.title:GetText()=="End of Oblivion")
+ assert(g.card.timer:GetText():find("30% HP",1,true))
+ for _=1,5 do tick() end
+ assert(s.boss.hidden and not g.scene.boss.visible,"transition hides the native boss at the center")
+ for _=1,9 do tick() end
+ assert(not s.boss.hidden and g.scene.boss.visible and s.boss.y>.43,"boss reappears on far side")
+ assert(not (ui.modal and ui.modal:IsShown()),"hard push must not raise an old-phase learning stop")
+ ui:ShowTrainingTools();clickText(ui,"A/B soaks")
+ assert(ui.kethFight.state.time==6 and ui.kethCheckpoint=="domain")
+ ui:ShowTrainingTools();clickText(ui,"Phantasmal Echoes")
+ assert(ui.kethFight.state.time==76)
+ ui:ShowTrainingTools();clickText(ui,"End of Oblivion (30%)")
+ assert(ui.kethFight.state.phase==2 and ui.kethFight.state.bossHP==30)
+ tick()
+ assert(g.scene.trim[4].shade:IsShown() or g.scene.trim[20].shade:IsShown())
+ ui:SelectEncounter("archaedas");ui:Start(false,"totality");tick()
+ assert(not g.frame:IsShown() and ui.arFight.state.phase==3)
+ ui:SelectEncounter("rashok")
+end)
+test("Kethrezar shows fixed teams and changing Inner or Outer independently of orb coaching",function()
+ ui:Show();ui:SelectEncounter("kethrezar")
+ ui.seedBox:SetText("2");ui.azSeedOverride=true;ui:Start()
+ local s=assert(ui.kethFight).state
+ ui.kethPaused=true
+ local function tick() now=now+.10;ui:Update(.10) end
+ tick()
+ local g=assert(ui.kethBoard)
+ assert(s.player.group==1 and g.domainRole:GetText():find("YOU: A  |  NEXT: SOAK A  |  INNER",1,true))
+ s.domain={group=1,x=0,y=-.15,r=.47,start=12,impact=17,ends=36.5,hits=0};s.domainCount=1;s.time=13
+ tick();assert(g.domainRole:GetText():find("SOAK A  |  INNER: step in",1,true))
+ s.domain.active=true;s.player.inside=true;s.pairSoaks=1;s.time=18
+ tick();assert(g.domainRole:GetText():find("INNER: stay in  |  1/1",1,true))
+ s.domain={group=2,x=0,y=-.15,r=.47,start=52,impact=57,ends=76.5,hits=0};s.domainCount=2
+ s.player.inside=nil;s.player.tempered=107;s.time=53
+ tick();assert(g.domainRole:GetText():find("SOAK B  |  OUTER: stay out",1,true))
+ s.domain.active=true;s.time=58
+ s.orbs={{x=.2,y=-.69,portalX=.2,portalY=-.90,own=true,born=56}}
+ tick()
+ assert(g.card.title:GetText()=="Writhing Madness" and g.card.timer:GetText():find("YOUR ORB",1,true))
+ assert(g.domainTag:IsShown() and g.domainRole:GetText():find("OUTER: stay out  |  1/1",1,true))
+ g.card.button:GetScript("OnClick")(g.card.button)
+ assert(ui.modalBody:GetText():find("A enters on the first Abyssal Domain, B on the second",1,true))
+ ui:CloseModal()
+ ui:Start(false,"final");tick();assert(not g.domainTag:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Kethrezar missed assigned real Domain pauses, continues and rewinds the same pull",function()
+ ui:Show();ui:SelectEncounter("kethrezar")
+ ui.seedBox:SetText("2");ui.azSeedOverride=true;ui:Start()
+ local f=assert(ui.kethFight)
+ local function tick() now=now+.25;ui:Update(.25) end
+ for _=1,75 do if ui.modal:IsShown() then break end;tick() end
+ local s=f.state
+ assert(s.lastMistake.key=="domain" and s.lastMistake.detail=="missed")
+ assert(ui.modalTitle:GetText():find("Abyssal Domain",1,true))
+ local after=s.time
+ tick();assert(s.time==after)
+ assert(clickReview("Retry from here"));assert(f.state~=s and f.state.seed==2 and ui.kethFight==f)
+ assert(f.state.time<after and f.rewound and not ui.modal:IsShown())
+ for _=1,45 do if ui.modal:IsShown() then break end;tick() end
+ local again=f.state
+ assert(again.lastMistake.key=="domain" and ui.modal:IsShown() and math.abs(again.time-after)<.03)
+ assert(clickReview("Continue pull"));tick();assert(f.state==again and again.time>after and not ui.modal:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Eccutus opens the native forge room and all four training entry points",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Forgewatcher Eccutus - Heroic")
+ assert(ui.options.scenario=="eccutus" and ui.modalTitle:GetText()=="Forgewatcher Eccutus: Practice")
+ clickText(ui,"Full pull")
+ local function tick() now=now+.10;ui:Update(.10) end
+ tick()
+ local f=assert(ui.wcSoloFight);local g=assert(ui.wcSoloBoard)
+ assert(g.scene.active and g.scene.boss.a.displayID==147749)
+ assert(g.card.hp:GetText():find("Forgewatcher Eccutus",1,true))
+ local p=f.state.player
+ local y=p.y
+ keyboard.W=true;fire(ui.input.frame,"OnKeyDown","W");for _=1,10 do tick() end
+ keyboard.W=nil;fire(ui.input.frame,"OnKeyUp","W")
+ assert(p.y>y+.10)
+ keyboard.F=true;fire(ui.input.frame,"OnKeyDown","F");tick()
+ keyboard.F=nil;fire(ui.input.frame,"OnKeyUp","F")
+ assert(f.state.playerShots>0)
+ ui:ShowTrainingTools();clickText(ui,"Forge Order: beam swap");assert(ui.wcSoloFight.state.time>114)
+ ui:ShowTrainingTools();clickText(ui,"Constellating Arrow");assert(ui.wcSoloFight.state.phase==2)
+ ui:ShowTrainingTools();clickText(ui,"Cynosure Staff");assert(ui.wcSoloFight.state.phase==3)
+ ui:SelectEncounter("kethrezar");ui:Start(false,"final");tick()
+ assert(not g.frame:IsShown() and ui.kethFight.state.phase==2)
+ ui:SelectEncounter("rashok")
+end)
+test("Eccutus draws three Containment panels and only one Lens Flare curtain",function()
+ ui:Show();ui:SelectEncounter("eccutus");ui:Start()
+ now=now+.10;ui:Update(.10)
+ local g=assert(ui.wcSoloBoard);local scene=g.scene
+ local fight=EL.EccutusFight.New(41)
+ while fight.state.time<56.5 do fight:Advance(.10,{}) end
+ assert(scene:Draw(fight.state,ui.camera,true))
+ for i=1,3 do assert(scene.walls.wall[i]:IsShown(),"missing visible wall panel "..i) end
+ while fight.state.time<106.75 do fight:Advance(.10,{}) end
+ assert(scene:Draw(fight.state,ui.camera,true))
+ for i=1,3 do assert(not scene.walls.wall[i]:IsShown()) end
+ assert(#scene.walls.lens==1 and scene.walls.lens[1]:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Eccutus shows beam stacks on the player and exact NPC, then clears expired labels",function()
+ ui:Show();ui:SelectEncounter("eccutus");ui:Start(false,"forge")
+ now=now+.10;ui:Update(.10)
+ local s=assert(ui.wcSoloFight).state;local g=assert(ui.wcSoloBoard);local scene=g.scene
+ local p,n=s.player,s.raid[7]
+ n.x,n.y=p.x+.09,p.y+.13
+ p.stacks,p.beamUntil=8,s.time+15
+ n.stacks,n.beamUntil=3,s.time+15
+ s.forge={enabled=true,charge=0,lanes={{a={x=0,y=.4},b=p,soaker=p}},own=1,helper=n,swapAt=s.time+4}
+ assert(scene:Draw(s,ui.camera,true))
+ assert(scene.playerBeamStack:GetText()=="SOAKING  /  x8" and scene.playerBeamStack:IsShown())
+ assert(scene.npcBeamStacks[7]:GetText()=="BEAM  /  x3" and scene.npcBeamStacks[7]:IsShown())
+ assert(not scene.npcBeamStacks[1]:IsShown())
+ local _,_,detail=EL.WorldcoreSoloSpecs.eccutus.coach(s)
+ assert(detail:find("You: x8",1,true) and detail:find("Backup: x3",1,true))
+ s.forge=nil
+ p.beamUntil=s.time
+ assert(scene:Draw(s,ui.camera,true))
+ assert(not scene.playerBeamStack:IsShown() and scene.npcBeamStacks[7]:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Eccutus reviews a real misplaced matrix and rewinds without rerolling",function()
+ ui:Show();ui:SelectEncounter("eccutus")
+ ui.seedBox:SetText("2");ui.azSeedOverride=true;ui:Start()
+ local f=assert(ui.wcSoloFight)
+ local function tick() now=now+.25;ui:Update(.25) end
+ for _=1,100 do if ui.modal:IsShown() then break end;tick() end
+ local s=f.state
+ assert(s.lastMistake.key=="matrix" and s.lastMistake.detail=="drop")
+ assert(ui.modalTitle:GetText():find("Titanic Matrices",1,true))
+ local after=s.time
+ tick();assert(s.time==after)
+ assert(clickReview("Retry from here"));assert(f.state~=s and f.state.seed==2 and ui.wcSoloFight==f)
+ for _=1,45 do if ui.modal:IsShown() then break end;tick() end
+ local again=f.state
+ assert(again.lastMistake.key=="matrix" and ui.modal:IsShown())
+ assert(clickReview("Continue pull"));tick();assert(f.state==again and again.time>after and not ui.modal:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Vixilath connects the native bridge, ground-aimed Aegis, cargo and Kick",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Vixilath - Heroic")
+ assert(ui.options.scenario=="vixilath" and ui.modalTitle:GetText()=="Vixilath: Practice")
+ clickText(ui,"First Omega Beam")
+ local function tick() now=now+.25;ui:Update(.25) end
+ for _=1,13 do tick() end
+ local f=assert(ui.wcSoloFight);local s=f.state;local p=s.player
+ local g=assert(ui.wcSoloBoard)
+ assert(g.scene.active and g.scene.boss.a.displayID==145383 and s.cycle==1)
+ local c=s.cannons[1]
+ p.x,p.y=c.crate.x,c.crate.y
+ g.actions[1]:GetScript("OnClick")(g.actions[1]);assert(p.ammo and p.ammo.cannon==1)
+ p.x,p.y=c.x,c.y
+ g.actions[2]:GetScript("OnClick")(g.actions[2]);assert(c.mode=="loaded" and not p.ammo and p.sick>s.time)
+ p.sick=0
+ g.scene.GetGroundPoint=function() return .12*39,.24*39 end
+ g.actions[3]:GetScript("OnClick")(g.actions[3]);assert(ui.aiming=="vixDome")
+ fire(ui.input.frame,"OnMouseDown","LeftButton")
+ assert(not ui.aiming and c.mode=="spent" and s.dome and math.abs(s.dome.y-.24)<.0001)
+ s.adds={{x=p.x+.05,y=p.y,kind="wing",hp=80,ends=s.time+3,aim={x=p.x,y=p.y},next=s.time+1}}
+ keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T")
+ keyboard.T=nil;fire(ui.input.frame,"OnKeyUp","T")
+ assert(s.playerKicks==1 and not s.adds[1].ends)
+ ui:SelectEncounter("eccutus");ui:Start(false,"staff");tick()
+ assert(not g.frame:IsShown() and ui.wcSoloFight.state.phase==3)
+ ui:SelectEncounter("rashok")
+end)
+test("Vixilath reviews a real fall and continues the exact recovered state",function()
+ ui:Show();ui:SelectEncounter("vixilath");ui:Start()
+ local f=ui.wcSoloFight
+ now=now+.25;ui:Update(.25)
+ local s=f.state
+ s.player.x=.58
+ now=now+.25;ui:Update(.25)
+ assert(s.lastMistake.key=="fall" and ui.modalTitle:GetText():find("Bridge Fall",1,true))
+ local t=s.time
+ now=now+.25;ui:Update(.25);assert(s.time==t)
+ assert(clickReview("Continue pull"))
+ now=now+.25;ui:Update(.25);assert(f.state==s and s.time>t)
+ ui:SelectEncounter("rashok")
+end)
+test("Gemellus shows the native platform, all three constellations and a health-conserving kick",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Gemellus Prime - Heroic")
+ assert(ui.options.scenario=="gemellus" and ui.modalTitle:GetText()=="Gemellus Prime: Practice")
+ clickText(ui,"First Proliferate: spread")
+ local function tick() now=now+.25;ui:Update(.25) end
+ for _=1,13 do tick() end
+ local f=assert(ui.wcSoloFight);local s=f.state;local g=assert(ui.wcSoloBoard);local p=s.player
+ assert(g.scene.active and g.scene.boss.a.displayID==147714 and s.proliferate)
+ assert(g.cast:IsShown() and g.castText:GetText():find("Proliferate",1,true))
+ g.actions[3]:GetScript("OnClick")(g.actions[3])
+ assert(s.plan=="pair" and EL.GemellusFight.Classify(s.proliferate.goals)=="pair")
+ s.adds={{x=p.x+.06,y=p.y,role="mercurial",gen=0,hp=82,id=1,ends=s.time+3}}
+ s.addSeq=1
+ keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T")
+ keyboard.T=nil;fire(ui.input.frame,"OnKeyUp","T")
+ assert(s.splits==1 and #s.adds==3 and s.adds[1].hp==0 and s.adds[2].hp+s.adds[3].hp==82)
+ ui:ShowTrainingTools();clickText(ui,"Leader of the Swarm");assert(ui.wcSoloFight.state.shattered.invaders and ui.wcSoloFight.state.plan=="swarm")
+ ui:ShowTrainingTools();clickText(ui,"Two From One");assert(ui.wcSoloFight.state.shattered.swarm and ui.wcSoloFight.state.plan=="pair")
+ ui:SelectEncounter("vixilath");ui:Start(false,"omega");tick()
+ assert(not g.frame:IsShown() and ui.wcSoloFight.state.chapter~="pair")
+ ui:SelectEncounter("rashok")
+end)
+test("Gemellus rejects an actual invalid formation and rewinds that same cast",function()
+ ui:Show();ui:SelectEncounter("gemellus")
+ ui.seedBox:SetText("2");ui.azSeedOverride=true;ui:Start(false,"stars")
+ local f=assert(ui.wcSoloFight)
+ assert(f:SetPlan("pair"))
+ local function tick() now=now+.25;ui:Update(.25) end
+ for _=1,55 do if ui.modal:IsShown() then break end;tick() end
+ local s=f.state
+ assert(s.lastMistake.key=="stars" and s.lastMistake.detail=="invalid" and s.enraged)
+ assert(ui.modalTitle:GetText():find("Proliferate",1,true) and ui.modalBody:GetText():find("valid constellation",1,true))
+ local after=s.time
+ tick();assert(s.time==after)
+ assert(clickReview("Retry from here"));assert(f.state~=s and f.state.seed==2 and ui.wcSoloFight==f)
+ local rewound=f.state
+ assert(not rewound.enraged and rewound.time<after and rewound.plan=="pair")
+ ui:SelectEncounter("rashok")
+end)
+test("Oracle opens all independent 3D vision drills with native boss models",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"The Oracle - Heroic")
+ assert(ui.options.scenario=="oracle" and ui.modalTitle:GetText()=="The Oracle: Practice")
+ clickText(ui,"Vision: Turalyon")
+ local function tick() now=now+.25;ui:Update(.25) end
+ tick()
+ local f=assert(ui.wcSoloFight);local s=f.state;local g=assert(ui.wcSoloBoard);local p=s.player
+ assert(s.phase==2 and g.scene.active and g.scene.bosses[2].a.displayID==141146)
+ assert(g.card.hp:GetText():find("Turalyon",1,true) and g.card.timer:GetText():find("ENERGY",1,true))
+ local o=s.adds
+ o[1]={x=p.x+.09,y=p.y,role="mage",hp=48,max=48,id=1,castStart=s.time-1,ends=s.time+4,assigned=true}
+ tick()
+ assert(g.cast:IsShown() and g.castText:GetText():find("Blinding Light",1,true))
+ keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T")
+ keyboard.T=nil;fire(ui.input.frame,"OnKeyUp","T")
+ assert(s.kicks==1 and o[1].kicked and not o[1].ends)
+ ui:ShowTrainingTools();clickText(ui,"Vision: Arator");tick()
+ assert(ui.wcSoloFight.state.phase==3 and g.scene.bosses[3].a.displayID==147070)
+ ui:ShowTrainingTools();clickText(ui,"Final phase: Desolation");tick()
+ assert(ui.wcSoloFight.state.phase==4 and g.scene.bosses[4].a.displayID==146703)
+ ui:SelectEncounter("rashok")
+end)
+test("Oracle tank soak reviews the actual missed soak and continues without restarting",function()
+ ui:Show();ui:SelectEncounter("oracle");ui:Start(false,"final")
+ local function tick() now=now+.25;ui:Update(.25) end
+ tick()
+ local f=assert(ui.wcSoloFight);local s=f.state
+ s.beam=nil
+ s.dangers[1]={key="mind",x=0,y=.85,r=.18,ends=s.time+.40}
+ for _=1,4 do if ui.modal:IsShown() then break end;tick() end
+ assert(s.lastMistake.key=="mind" and s.lastMistake.detail=="missedSoak")
+ local t=s.time
+ assert(ui.modalTitle:GetText():find("Mind Crush",1,true))
+ tick();assert(s.time==t)
+ assert(clickReview("Continue pull"));tick();assert(f.state==s and s.time>t)
+ ui:SelectEncounter("rashok")
+end)
+
+
+test("Xal'atath labels provisional practice and loads the native display and shared recollection health",function()
+ ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore")
+ assert(ui.modalBody:GetText():find("not PTR-verified",1,true))
+ clickText(ui,"Xal'atath - Journal Preview")
+ assert(ui.options.scenario=="xalatath" and ui.modalTitle:GetText()=="Xal'atath: Practice")
+ clickText(ui,"Descent: Horizon's Gates")
+ local function tick() now=now+.2;ui:Update(.2) end
+ tick()
+ local f=assert(ui.wcSoloFight);local s=f.state;local g=assert(ui.wcSoloBoard);local p=s.player
+ assert(s.phase==2 and g.scene.active and g.scene.bosses[1].a.displayID==147740)
+ assert(g.card.timer:GetText():find("Journal preview",1,true))
+ local o=s.gates[s.gateIndex];p.x,p.y=o.x,o.y
+ tick();assert(not p.subrealm and g.castText:GetText():find("One With the Worldsoul",1,true))
+ for _=1,16 do tick() end
+ assert(p.subrealm and g.card.hp:GetText():find("Dark Recollections",1,true))
+ local hp=s.memoryHP
+ ui:UseSelectedAbility();assert(s.memoryHP<hp)
+ for _=1,7 do tick() end
+ assert(s.dilation>=1 and g.card.timer:GetText():find("Dilation ",1,true))
+ ui:UseSelectedAbility();assert(s.nextShot-s.time<.48)
+ s.memoryHP=.1;tick()
+ assert(s.releaseAt and p.subrealm and g.card.title:GetText():find("Recollections defeated",1,true))
+ assert(g.card.next:GetText():find("Twilight Execution",1,true) and not f:Damage())
+ for _=1,12 do tick() end
+ assert(s.phase==3 and not p.subrealm and g.cast:IsShown() and g.castText:GetText():find("Twilight Execution",1,true))
+ assert(s.cast.ends-s.cast.start==30)
+ ui:SelectEncounter("rashok")
+end)
+test("Xal'atath Deliverance uses a real ground point and explains a real miss",function()
+ ui:Show();ui:SelectEncounter("xalatath");ui:Start(false,"empress")
+ local function tick() now=now+.20;ui:Update(.20) end
+ tick()
+ local f=assert(ui.wcSoloFight);local s=f.state;local g=assert(ui.wcSoloBoard)
+ assert(s.phase==4 and g.scene.bosses[2].a.fileID==8649657 and g.scene.bosses[2].visible)
+ assert(g.scene.soul[1].a.fileID==8200413 and g.scene.soul[1].visible)
+ local scale=EL.XalatathFight.scale
+ s.crescent={start=s.time,ends=s.time+.05,dir=0,spot={x=.79,y=0}}
+ s.player.x,s.player.y=.79,0
+ tick()
+ assert(s.worldsoulMight==1 and s.emPower==1 and s.crest==1)
+ assert(g.card.timer:GetText():find("Might 1",1,true))
+ assert(not g.scene.soul[1].visible and g.scene.soul[2].visible and g.scene.soul[2].a.fileID==8200414)
+ s.charge=1
+ s.adds[1]={x=.12,y=.15,key="march",born=s.time,ends=s.time+6,id=1,aim={x=.34,y=.56}}
+ g.actions[1]:GetScript("OnClick")(g.actions[1])
+ assert(ui.aiming=="xalDeliver")
+ ui:UseAbility("xalDeliver",.12*scale,.15*scale)
+ assert(s.charge==0 and s.evaporated==1 and s.adds[1].deadAt and not ui.aiming)
+ s.charge=1
+ g.actions[1]:GetScript("OnClick")(g.actions[1])
+ ui:UseAbility("xalDeliver",.86*scale,.30*scale)
+ tick()
+ assert(s.lastMistake.detail=="empty" and ui.modalTitle:GetText():find("Deliverance",1,true))
+ local t=s.time
+ tick();assert(s.time==t)
+ assert(clickReview("Continue pull"));tick();assert(f.state==s and s.time>t)
+ ui:SelectEncounter("rashok")
+end)
+
+test("Xal'atath shows the German preview label and keeps an Empress fallback while the asset loads",function()
+ local old=GetLocale
+ GetLocale=function() return "deDE" end
+ local ok,err=pcall(function()
+  ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore")
+  assert(ui.modalBody:GetText():find("nicht PTR-bestätigt",1,true))
+  clickText(ui,"Xal'atath - Journal-Vorschau")
+ end)
+ GetLocale=old
+ assert(ok,err)
+ ui:Start(false,"empress")
+ local g=assert(ui.wcSoloBoard);local scene=g.scene
+ local boss=scene.bosses[2]
+ local load=boss.a.IsLoaded
+ boss.scale=nil;boss.check=0;boss.a.IsLoaded=function() return false end
+ now=now+.2;ui:Update(.2)
+ assert(scene.bosses[1].visible and not boss.visible)
+ boss.a.IsLoaded=load
+ now=now+.4;ui:Update(.4)
+ assert(boss.visible and not scene.bosses[1].visible)
+ ui:SelectEncounter("rashok")
+end)
+
+test("Xal'atath resolves the final Plummet before opening the Eyes and announces actionable overlaps",function()
+ local F=EL.XalatathFight
+ local f=F.New(411,"pull")
+ local s=f.state
+ s.time=107; s.nextEvent=#s.events
+ for _=1,15 do f:Advance(.1,{}) end
+ assert(s.time>108 and s.phase==1 and #s.marks==2)
+ for _=1,40 do f:Advance(.1,{}) end
+ assert(s.phase==2 and #s.marks==0 and s.gatesOpenAt>s.time)
+ assert(s.history[2].at>=112 and s.cast.key=="gateWindup")
+ local final=F.New(411,"empress")
+ local st=final.state
+ for _=1,310 do final:Advance(.1,{}) end
+ assert(st.energy>90 and st.energy<100 and not st.crescent)
+ for _=1,12 do final:Advance(.1,{}) end
+ assert(st.energy==100 and st.crescent)
+ local t=st.time
+ local orbit={untilAt=t+3}
+ st.orbitOwn={orbit=orbit,tone="sun"}
+ local key,_,own,second=F.Focus(st)
+ assert(key=="crescent" and own and second=="cloak")
+ local _,_,_,nextText=EL.WorldcoreSoloSpecs.xalatath.coach(st)
+ assert(nextText:find("Also active:",1,true) and nextText:find("Galaxy's Cloak",1,true))
+end)
+
+test("Xal'atath layers native Devour art without replacing the exact safe Crescent",function()
+ ui:Show();ui:SelectEncounter("xalatath");ui:Start(false,"empress")
+ local function tick() now=now+.2;ui:Update(.2) end
+ tick()
+ local f,g=assert(ui.wcSoloFight),assert(ui.wcSoloBoard)
+ local s,scene=f.state,g.scene
+ local raw=EL.XalatathFight.crescentRules
+ s.crescent={start=s.time,ends=s.time+4,dir=0,spot={x=.79,y=0}}
+ assert(EL.XalatathFight.InCrescent(s.crescent,{x=(raw.inner+raw.outer)/2,y=0}))
+ assert(not EL.XalatathFight.InCrescent(s.crescent,{x=.3,y=0}))
+ assert(not EL.XalatathFight.InCrescent(s.crescent,{x=-.79,y=0}))
+ tick()
+ assert(scene.nativeSpell.devour.a.fileID==8559839 and scene.nativeSpell.devour.visible and scene.sectorN==60)
+ s.crescent=nil;tick()
+ assert(not scene.nativeSpell.devour.visible and scene.sectorN==0)
+ ui:SelectEncounter("rashok")
+end)
+
+local function testSavedWorldcoreStartup(scenario)
+ local priorInstance,priorOptions,namedFrame=EL.instance,EL.Store.GetOptions(),EncounterLabWindow
+ EL.instance=nil
+ EL.Store.SaveOptions({scenario=scenario})
+ local ok,err=pcall(function()
+  SlashCmdList.ENCOUNTERLAB('')
+  local cold=assert(EL.instance)
+  assert(cold.options.scenario==scenario and cold.frame:IsShown() and cold.selectingEncounter)
+  cold:SelectEncounter(scenario)
+  assert(cold.drillOptionsButton:IsShown() and cold.drillOptionsButton.caption:GetText()=="Practice")
+  fire(cold.drillOptionsButton,'OnClick')
+  assert(cold.modal:IsShown() and cold.modalTitle:GetText():find(": Practice",1,true))
+ end)
+ if EL.instance then EL.instance:Hide() end
+ EL.instance,EncounterLabWindow=priorInstance,namedFrame
+ EL.Store.SaveOptions(priorOptions)
+ assert(ok,err)
+end
+for _,scenario in ipairs({"kethrezar","eccutus","vixilath","gemellus","oracle","xalatath"}) do
+ test("/el cold start with saved "..scenario,function() testSavedWorldcoreStartup(scenario) end)
+end
+
+test("Worldcore co-op beta: both clients can start all bosses, move, pause and share boss damage",function()
+ local lead=ui
+ local guest=EL.UI.New()
+ guest:Show()
+ local named=EncounterLabWindow
+ local w=EL.WorldcoreCoop
+ local queue,roster={},{lead=true,mate=true}
+ local function session(name)
+  return w.New({now=GetTime,blocked=InCombatLockdown,context=function()
+   return {name=name,leader="lead",channel="PARTY",roster=roster}
+  end,send=function(m,c) queue[#queue+1]={m,c,name};return true end})
+ end
+ local h,g=session("lead"),session("mate")
+ local function frames(n)
+  for _=1,n do
+   now=now+.10
+   lead:Update(.10);guest:Update(.10)
+   while #queue>0 do local p=table.remove(queue,1);h:Receive(unpack(p));g:Receive(unpack(p)) end
+  end
+ end
+ local prior=w.Get
+ local ok,err=pcall(function()
+  keyboard,mouse={},{}
+  w.Get=function() return h end
+  SLASH_ENCOUNTERLAB1="/el"
+  SlashCmdList.ENCOUNTERLAB("coop");clickText(lead,"Host")
+  w.Get=function() return g end
+  guest:ShowWorldcoreCoop();clickText(guest,"Join")
+  frames(30)
+  assert(h.peer=="mate" and g.phase=="lobby","could not host/join")
+  for i,id in ipairs(w.order) do
+   lead:ShowWorldcoreCoop()
+   clickText(lead,w.names[i]);frames(24)
+   local a,b=lead.wcDuoRun,guest.wcDuoRun
+   assert(a.id==id and b.id==id and a.epoch==b.epoch,id.." start did not sync")
+   local sa,sb=a.model.state,b.model.state
+   assert(sa.time>.4 and sb.time>.4 and sa.coopActor and sb.coopActor,id.." did not advance")
+   assert(math.abs(sa.time-sb.time)<.7,id.." drifted")
+   if id=="azhemoth" then
+    guest:PauseForFocus("Simulated ALT or chat focus");frames(12)
+    local t=sa.time;frames(6);assert(sa.time==t,"focus pause did not freeze host")
+    guest:TogglePause();frames(12)
+    assert(sa.time>t and sb.status=="running","focus pause could not resume after one click")
+   end
+   if id=="kethrezar" then assert(sa.player.group~=sb.player.group,"expected opposite Domain teams") end
+   if id=="eccutus" then
+    local x=sb.player.x;sb.player.x=x+.14;frames(9)
+    assert(math.abs(sa.coopActor.x-sb.player.x)<.09,"mate position was not shared")
+    guest:UseSelectedAbility();frames(7)
+    assert(b.damage>0 and a.applied>0,"mate boss damage did not reach host")
+    guest:TogglePause();frames(12)
+    local t=sa.time;frames(6);assert(sa.time==t,"mate pause did not freeze host")
+    guest:TogglePause();frames(12);assert(sa.time>t,"mate resume did not resume host")
+    sb.result="failed";frames(12)
+    assert(a.out=="f" and b.out=="f","mate wipe did not end both attempts")
+   end
+  end
+ end)
+ w.Get=prior
+ guest:Hide();lead:Hide()
+ EncounterLabWindow=lead.frame
+ assert(ok,err)
+end)
+
 print(string.format('INTEGRATION %d checks; %d failed. Mock/static proof only; no live WoW proof.',checks,failures))
 os.exit(failures==0 and 0 or 1)

@@ -23,6 +23,30 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Tempest renderer tests failed' }
     & lua 'tests\twin_fangs_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Twin Fangs tests failed' }
+    & lua 'tests\azhemoth_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Azhemoth rehearsal tests failed' }
+    & lua 'tests\archaedas_puzzle_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Archaedas puzzle tests failed' }
+    & lua 'tests\archaedas_sync_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Archaedas group sync tests failed' }
+    & lua 'tests\archaedas_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Archaedas full-fight tests failed' }
+    & lua 'tests\kethrezar_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Kethrezar 50-pull gate failed' }
+    & lua 'tests\eccutus_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Eccutus 50-pull gate failed' }
+    & lua 'tests\vixilath_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Vixilath 50-pull gate failed' }
+    & lua 'tests\azhemoth_50_pull_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Azhemoth 50-pull gate failed' }
+    & lua 'tests\archaedas_50_pull_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Archaedas 50-pull gate failed' }
+    & lua 'tests\xalatath_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Xal''atath 50-pull gate failed' }
+    & lua 'tests\oracle_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Oracle 50-pull gate failed' }
+    & lua 'tests\gemellus_fight_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Gemellus 50-pull gate failed' }
     & lua 'tests\integration_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
     & lua 'tests\input_test.lua'

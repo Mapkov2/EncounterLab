@@ -1,0 +1,383 @@
+local _,EL=...
+local UI,W=EL.UI,EL.WorldcoreCoop
+local function tr(en,de) return (GetLocale and GetLocale()=="deDE") and de or en end
+local function linkError(reason)
+ if reason=="chatRestricted" then return tr("WoW has disabled addon messages here. Try again outside the instance.","WoW blockiert hier Addon-Nachrichten. Testet ausserhalb der Instanz.") end
+ if reason=="noHost" then return tr("No response from the host. Check the build on both clients and host again outside an instance.","Keine Antwort vom Host. Prueft beide Builds und testet ausserhalb einer Instanz.") end
+ if reason=="noConfirm" then return tr("Host found, but joining was not confirmed. Leave on both clients and try again.","Host gefunden, aber der Beitritt wurde nicht bestaetigt. Beide verlassen die Lobby und versuchen es erneut.") end
+ if reason=="full" then return tr("The host already has a mate in the duo lobby.","Der Host hat bereits einen Mate in der Duo-Lobby.") end
+ if reason=="groupChanged" then return tr("The WoW group or leader changed. Open the lobby again.","WoW-Gruppe oder Gruppenlead hat gewechselt. Oeffnet die Lobby erneut.") end
+ if reason and (reason:match("^send:%d+$") or reason=="sendFailed") then
+  return tr("WoW did not accept the addon messages. Try again outside an instance.","WoW hat die Addon-Nachrichten nicht angenommen. Testet ausserhalb einer Instanz.").." ("..reason..")"
+ end
+ return tr("Connection to your mate ended. Host and join again.","Verbindung zum Mate beendet. Erneut hosten und beitreten.")
+end
+local function model(self,id)
+ if id=="azhemoth" then return self.sim
+ elseif id=="archaedas" then return self.arFight
+ elseif id=="kethrezar" then return self.kethFight
+ else return self.wcSoloFight end
+end
+local function bossKey(id)
+ return (id=="archaedas" or id=="azhemoth") and "bossHealth" or "bossHP"
+end
+local function raidKey(id) return id=="archaedas" and "raidHealth" or "raidHP" end
+local function hp(s,id) return (s[bossKey(id)] or 100)*(id=="azhemoth" and 100 or 1) end
+local function phase(s,id)
+ if id=="azhemoth" then return s.aerial and 2 or s.burnActive and 3 or 1 end
+ return tonumber(s.phase) or 1
+end
+local function outcome(s,id)
+ if s.result=="won" or s.defeated then return "w" end
+ if s.result=="failed" or id=="azhemoth" and s.status=="finished" then return "f" end
+ return "p"
+end
+local function publish(s,id,damage,paused,raid,out)
+ local p=s.player
+ return {x=p.x,y=p.y,z=p.z,yaw=p.displayYaw or p.yaw,moving=p.moving or math.abs((p.x or 0)-(p.previousX or p.x or 0))>.002
+  or math.abs((p.y or 0)-(p.previousY or p.y or 0))>.002,hp=s.health or 100,time=s.time or 0,mechanic=phase(s,id),
+  boss=hp(s,id),raid=raid,outcome=out,damage=damage,paused=paused}
+end
+-- Damage from the other player's accepted boss hits goes through the host's
+-- health gates. NPC and add damage is not transmitted as player boss damage.
+function W.ApplyDamage(s,id,amount)
+ if amount<=0 or outcome(s,id)~="p" then return end
+ if id=="kethrezar" then EL.KethrezarFight.ApplyCoopBossDamage(s,amount);return end
+ local key=bossKey(id)
+ if id=="azhemoth" then
+  s[key]=math.max(s.canFinish and 0 or .001,s[key]-amount*.01);return
+ end
+ local lower=0
+ if id=="archaedas" then
+  if s.bossHidden then return end
+  if s.phase==1 then lower=49 end
+ elseif id=="oracle" then
+  if s.nextVision then return end
+ elseif id=="xalatath" then
+  if s.phase==2 or s.fear then return end
+  if s.phase==1 then lower=74 elseif s.phase==3 then lower=18 end
+ end
+ s[key]=math.max(lower,s[key]-amount)
+end
+local function hookDefensive(f,key)
+ local defend=f[key]
+ if not defend then return end
+ f[key]=function(sim,...)
+  local duo=W.controls[sim.state]
+  if duo and (duo.blocked or duo.out~="p") then return false end
+  return defend(sim,...)
+ end
+end
+local function hookDamage(f,key)
+ local damage=f[key]
+ f[key]=function(sim,...)
+  local s=sim.state
+  local duo=W.controls[s]
+  if not duo then return damage(sim,...) end
+  if duo.blocked or duo.out~="p" then return false end
+  local before=hp(s,duo.id)
+  local p=phase(s,duo.id)
+  local success,reason=damage(sim,...)
+  if success then
+   local delta=math.max(0,before-hp(s,duo.id))
+   duo.damage=duo.damage+delta
+   -- Keep phase-triggering shots accounted for in the phase they came from.
+   if delta>0 then duo.damagePhase=p end
+  end
+  return success,reason
+ end
+end
+hookDamage(EL.Azhemoth,"Shoot");hookDamage(EL.KethrezarFight,"Damage");hookDamage(EL.ArchaedasFight,"Damage")
+hookDefensive(EL.Azhemoth,"Defend");hookDefensive(EL.KethrezarFight,"Defensive");hookDefensive(EL.ArchaedasFight,"Defensive")
+for _,cfg in pairs(EL.WorldcoreSoloSpecs) do hookDamage(cfg.fight,"Damage");hookDefensive(cfg.fight,"Defensive") end
+
+local rawStart,rawSelect,rawDrill,rawUpdate=UI.Start,UI.SelectEncounter,UI.SelectDrill,UI.Update
+local function clearRun(self)
+ local duo=self.wcDuoRun
+ if not duo then return end
+ local m=duo.model
+ if m and m.state then
+  local s=m.state
+  s.coopActor=nil;W.controls[s]=nil
+  if duo.id=="azhemoth" and self.sim==m and s.status~="finished" then m:SetPaused(true) end
+ end
+ if self.arFight==m then self.arFight=nil end
+ if self.kethFight==m then self.kethFight=nil end
+ if self.wcSoloFight==m then self.wcSoloFight=nil end
+ if duo.id=="azhemoth" and self.sim==m then
+  m:Destroy();self.sim,self.rehearsal=nil,nil
+ end
+ self.wcDuoRun=nil
+end
+local function endSession(self,send)
+ local session=self.wcDuo
+ if session and send then session:Leave() end
+ clearRun(self);self.wcDuo=nil
+ if self.wcDuoHud then self.wcDuoHud:Hide() end
+end
+local function resetLocal(self,c)
+ clearRun(self)
+ self:EndReplay()
+ rawSelect(self,c.boss)
+ if c.boss=="archaedas" then rawDrill(self,3) end
+ local az=c.boss=="azhemoth"
+ local originalDrill,originalSpeed,originalMode=self.options.azhemothDrill,self.options.speed,self.options.mode
+ if az then
+  self.options.azhemothDrill,self.options.speed,self.options.mode="full",1,"practice"
+ end
+ self.seedBox:SetText(tostring(c.seed));self.azSeedOverride=true
+ rawStart(self,false,"pull")
+ if az then
+  self.options.azhemothDrill,self.options.speed,self.options.mode=originalDrill,originalSpeed,originalMode
+  self:SaveOptions()
+ end
+ local m=model(self,c.boss)
+ if not m then return false end
+ local d={id=c.boss,epoch=c.epoch,model=m,damage=0,applied=0,out="p",blocked=true}
+ self.wcDuoRun=d
+ local s=m.state
+ W.controls[s]=d
+ if az then s.assisted=true;self.recorded=true;self.rehearsal=nil end
+ -- Opposite opening positions; Keth'rezar has two fixed teams.
+ if c.role=="guest" then
+  s.player.x=s.player.x+(az and 5 or .15)
+  if c.boss=="kethrezar" then
+   local from=s.player.group
+   s.player.group=3-from
+   for i=3,#s.raid do
+    if s.raid[i].group==s.player.group then s.raid[i].group=from;break end
+   end
+  end
+ end
+ self:SetMenuVisible(false)
+ return true
+end
+local function makeHud(self)
+ local f=CreateFrame("Frame",nil,self.frame);f:SetSize(390,32);f:SetPoint("TOPLEFT",self.viewport,"TOPLEFT",14,-60)
+ f:SetFrameLevel(self.input.frame:GetFrameLevel()+70)
+ EL.Theme.Panel(f,EL.Theme.colors.shell)
+ local label=f:CreateFontString(nil,"OVERLAY");EL.Theme.Font(label,12,true);label:SetPoint("LEFT",f,"LEFT",10,0)
+ label:SetWidth(300);label:SetJustifyH("LEFT")
+ local b=UI.CreateButton(f,"Co-op",76,26,function() self:ShowWorldcoreCoop() end)
+ b:SetPoint("RIGHT",f,"RIGHT",-4,0)
+ f.text=label
+ self.wcDuoHud=f
+ return f
+end
+local function showHud(self,c,d)
+ local hud=self.wcDuoHud or makeHud(self)
+ local r=c.remote
+ if self.modal and self.modal:IsShown() then hud:Hide();return end
+ hud:Show()
+ local status=d.out=="w" and tr("Boss defeated","Boss besiegt") or d.out=="f" and tr("Raid wipe","Raid-Wipe")
+  or d.blocked and tr("Paused","Pausiert") or tr("Duo","Duo")
+ local mate=r and ("  |  "..tr("Mate","Mate").." %.0f%%"):format(r.hp) or ""
+ local boss=c.role=="guest" and r and r.boss or hp(d.model.state,d.id)
+ hud.text:SetText(("%s  |  Boss %.0f%%  |  Raid %.0f%%%s"):format(status,boss,d.raid or 100,mate))
+end
+local function shareActor(s,d,r,dt)
+ if not r then s.coopActor=nil;return end
+ local a=s.coopActor
+ if not a then a={x=r.x,y=r.y,z=r.z};s.coopActor=a end
+ local t=math.min(1,dt*13)
+ a.x,a.y,a.z=a.x+(r.x-a.x)*t,a.y+(r.y-a.y)*t,a.z+(r.z-a.z)*t
+ a.yaw,a.moving,a.role,a.coop=r.yaw,r.moving and not d.blocked,"ranged",true
+end
+local function localPause(self,d,s)
+ if self.modal and self.modal:IsShown() or self.selectingEncounter or self.options.fullscreen and self.menuVisible then return true end
+ if d.pause then return true end
+ return d.id=="azhemoth" and (self.loadingScene or s.status=="paused") or false
+end
+local function setGuestHealth(s,d,r)
+ if r.mechanic~=phase(s,d.id) then
+  if d.id=="kethrezar" and r.mechanic==2 and s.phase==1 then EL.KethrezarFight.ApplyCoopBossDamage(s,math.max(0,s.bossHP-30)) else return end
+ end
+ s[bossKey(d.id)]=r.boss*(d.id=="azhemoth" and .01 or 1)
+ if d.out=="p" and s.result=="won" and r.boss>0 then s.result=nil end
+end
+local function roundEnd(self,d)
+ local c=self.wcDuo
+ self:Modal(d.out=="w" and tr("Co-op: boss defeated","Koop: Boss besiegt") or tr("Co-op: raid wipe","Koop: Raid-Wipe"))
+ self.modalPage="wcDuoResult"
+ self.modal:SetHeight(282);self.modalBody:SetHeight(138)
+ self.modalBody:SetText(d.out=="w" and tr("You finished the duo pull. The group leader can select any other Worldcore boss.",
+  "Ihr habt den Duo-Pull geschafft. Der Gruppenlead kann jetzt jeden anderen Worldcore-Boss wählen.")
+  or tr("The shared pull ended when one training run wiped. The group leader can retry or choose another boss.",
+  "Der gemeinsame Pull endet beim Wipe eines Spielers. Der Gruppenlead kann wiederholen oder einen anderen Boss wählen."))
+ self:ModalButton(tr("Co-op lobby","Koop-Lobby"),22,192,286,function() self:ShowWorldcoreCoop() end)
+ if c.role=="host" then
+  local nextBoss=W.order[W.index[d.id]+1]
+  local nextId=(d.out=="w" and nextBoss) or d.id
+  local label=nextId~=d.id and tr("Next boss","Naechster Boss") or tr("Repeat pull","Pull wiederholen")
+  self:ModalButton(label,320,192,286,function()
+   if self.wcDuo==c and c:Start(nextId,nextId==d.id and c.seed or nil) then self:CloseModal() end
+  end)
+ end
+end
+function UI:Update(dt)
+ local c=self.wcDuo
+ if not c then return rawUpdate(self,dt) end
+ if InCombatLockdown() then self:Hide();return end
+ c:Tick()
+ if c.role=="idle" then
+  local reason=c.reason
+  endSession(self,false)
+  self:ShowWorldcoreCoop(linkError(reason))
+  return rawUpdate(self,dt)
+ end
+ if c.phase~="running" then
+  local ready=c.role=="host" and c.confirmed or c.role=="guest" and c.peer
+  if self.modalPage=="wcDuo" and (self.wcDuoLatch~=ready or self.wcDuoOffer~=c.sid or self.wcDuoProblem~=c.sendProblem) then self:ShowWorldcoreCoop() end
+  return rawUpdate(self,dt)
+ end
+ local d=self.wcDuoRun
+ if not d or d.epoch~=c.epoch then
+  if not resetLocal(self,c) then endSession(self,true);return end
+  d=self.wcDuoRun
+ end
+ local s,id,r=d.model.state,d.id,c.remote
+ local now=GetTime()
+ local mine=localPause(self,d,s)
+ d.blocked=mine or not r or r.paused or now-r.at>1.6 or d.out~="p"
+ if c.role=="host" then
+  d.raid=math.min(s[raidKey(id)] or 100,r and r.raid or 100)
+  if r and r.damage>d.applied then
+   local damage=math.min(1.0,r.damage-d.applied)
+   d.applied=r.damage
+   if r.mechanic==phase(s,id) and d.out=="p" then W.ApplyDamage(s,id,damage) end
+  end
+ else
+  if r then d.raid=r.raid;setGuestHealth(s,d,r);d.out=r.outcome end
+ end
+ shareActor(s,d,r,dt)
+ -- Render even when frozen, but never let a paused co-op view advance,
+ -- fire held shots, or mutate movement state (not even on accumulated ticks).
+ local step=math.min(.1,dt)
+ if c.role=="guest" and r then
+  local lead=r.time+(r.paused and 0 or math.min(now-r.at,.30))
+  step=math.max(0,math.min(.1,step+math.max(-step,math.min(step, (lead-(s.time or 0))*.06))))
+ end
+ rawUpdate(self,d.blocked and 0 or step)
+ local current=outcome(s,id)
+ if c.role=="host" and d.out=="p" then
+  if current=="f" or r and r.outcome=="f" then d.out="f"
+  elseif current=="w" then d.out="w" end
+ end
+ c.localState=publish(s,id,d.damage,localPause(self,d,s),c.role=="host" and d.raid or s[raidKey(id)] or 100,
+  c.role=="host" and d.out or current)
+ if c.role=="guest" and d.damagePhase then c.localState.mechanic=d.damagePhase end
+ if d.out~="p" and not d.endShown then d.endShown=true;roundEnd(self,d) end
+ showHud(self,c,d)
+end
+function UI:ShowWorldcoreCoop(notice)
+ if InCombatLockdown() then return end
+ if self.selectingEncounter then self.selectingEncounter=false;self:ApplyLayout() end
+ local c=self.wcDuo
+ self:Modal(tr("Worldcore co-op beta","Worldcore-Koop-Beta"))
+ local ready=c and (c.role=="host" and c.confirmed or c.role=="guest" and c.peer)
+ self.modalPage="wcDuo";self.wcDuoLatch=ready;self.wcDuoOffer=c and c.sid;self.wcDuoProblem=c and c.sendProblem
+ self.modal:SetHeight(c and c.role=="host" and c.confirmed and 430 or 338)
+ self.modalBody:SetHeight(113)
+ local info=notice or tr("Both players need this build and the same WoW group. The leader hosts; their mate joins. NPCs fill the rest. Boss progress is shared; personal mechanics run on each player's client.",
+  "Ihr braucht beide diesen Build und dieselbe WoW-Gruppe. Der Gruppenlead hostet, der Mate tritt bei. NPCs füllen auf. Bossfortschritt ist gemeinsam; persönliche Mechaniken laufen pro Spieler.")
+ if c then
+  local link=ready and tr("Mate connected.","Mate verbunden.")
+   or c.role=="guest" and c.sid and tr("Host found; confirming join.","Host gefunden. Beitritt wird bestaetigt.")
+   or c.role=="guest" and tr("Looking for the host.","Suche nach dem Host.")
+   or tr("Waiting for your mate.","Wartet auf deinen Mate.")
+  info=info.."\n\n"..(c.sendProblem and not ready and linkError(c.sendProblem) or link)
+ end
+ self.modalBody:SetText(info)
+ if not c then
+  self:ModalButton(tr("Host","Hosten"),22,184,286,function() self:WorldcoreCoopConnect(true) end)
+  self:ModalButton(tr("Join","Beitreten"),320,184,286,function() self:WorldcoreCoopConnect(false) end)
+ elseif c.role=="host" and c.confirmed then
+  for i,id in ipairs(W.order) do
+   self:ModalButton(W.names[i],22+(i-1)%2*298,164+math.floor((i-1)/2)*41,286,function()
+    if self.wcDuo==c and c:Start(id) then self:CloseModal();c:Tick() end
+   end)
+  end
+ end
+ if c then
+  local y=c.role=="host" and c.confirmed and 337 or 225
+  self:ModalButton(tr("Leave co-op","Koop verlassen"),22,y,286,function() endSession(self,true);self:ShowWorldcoreCoop() end)
+  if self.wcDuoRun and self.wcDuoRun.out=="p" then
+   self:ModalButton(tr("Back to pull","Zurück zum Pull"),320,y,286,function() self:CloseModal() end)
+  end
+ end
+end
+function UI:WorldcoreCoopConnect(host)
+ local c=W.Get()
+ if not c then self:ShowWorldcoreCoop(tr("Addon messaging is unavailable.","Addon-Nachrichten sind nicht verfügbar."));return end
+ local ok
+ if host then ok=c:Host() else ok=c:Join() end
+ if not ok then
+  self:ShowWorldcoreCoop(host and tr("Join a WoW group and be its leader to host.","Zum Hosten musst du eine WoW-Gruppe leiten.")
+   or tr("Join your mate's WoW group before joining the drill.","Tritt vor dem Drill der WoW-Gruppe deines Mates bei."))
+  return
+ end
+ self.wcDuo=c
+ self:ShowWorldcoreCoop()
+end
+function UI:Start(repeatRun,checkpoint)
+ if self.wcDuo then return self:ShowWorldcoreCoop() end
+ return rawStart(self,repeatRun,checkpoint)
+end
+function UI:SelectEncounter(id)
+ if self.wcDuo then endSession(self,true) end
+ return rawSelect(self,id)
+end
+function UI:SelectDrill(i)
+ if self.wcDuo then return self:ShowWorldcoreCoop() end
+ return rawDrill(self,i)
+end
+local rawHide,rawPause,rawRevive,rawFocus=UI.OnHide,UI.TogglePause,UI.Revive,UI.PauseForFocus
+function UI:PauseForFocus(reason)
+ local d=self.wcDuoRun
+ if not d then return rawFocus(self,reason) end
+ d.pause=true;self.input:Release();self:Notice(reason)
+end
+function UI:OnHide() endSession(self,true);return rawHide(self) end
+function UI:TogglePause()
+ local d=self.wcDuoRun
+ if d then
+  local sim=d.id=="azhemoth" and d.model
+  if not d.pause and sim and sim.state.status=="paused" and not self.menuVisible and not (self.modal and self.modal:IsShown()) then
+   if self.loadingScene or self.renderFailure then self:Notice(tr("Arena not ready yet.","Arena noch nicht bereit."));return end
+   sim:SetPaused(false)
+  else d.pause=not d.pause end
+  self.input:Clear();self.input:Acquire();return
+ end
+ return rawPause(self)
+end
+function UI:Revive()
+ if self.wcDuoRun then
+  if self.wcDuoRun.id=="azhemoth" and self.wcDuoRun.out=="p" and not self.wcDuoRun.blocked then return rawRevive(self) end
+  return self:ShowWorldcoreCoop()
+ end
+ return rawRevive(self)
+end
+local rawExplain=UI.ExplainWorldcoreFailure
+function UI:ExplainWorldcoreFailure(sim,token,name,detail,wipe,lookback)
+ local d=self.wcDuoRun
+ if not d or d.model~=sim then return rawExplain(self,sim,token,name,detail,wipe,lookback) end
+ if d.seen==token or self.modal and self.modal:IsShown() or d.out~="p" then return end
+ d.seen=token
+ self:Modal(tr("Co-op: ","Koop: ")..(name or tr("Mechanic","Mechanik")))
+ self.modal:SetHeight(282);self.modalBody:SetHeight(140);self.modalBody:SetText(detail or "")
+ local label=tr("Continue together","Gemeinsam weiterspielen")
+ self:ModalButton(label,22,195,286,function()
+  self:CloseModal()
+  if d.id=="azhemoth" and sim.state.player.dead and d.out=="p" then rawRevive(self) end
+ end)
+end
+local function guard(name)
+ local raw=UI[name]
+ if not raw then return end
+ UI[name]=function(self,...)
+  local d=self.wcDuoRun
+  if d and d.blocked then return end
+  return raw(self,...)
+ end
+end
+for _,name in ipairs({"UseSelectedAbility","UseAbility","WorldcoreSoloAction","ArchaedasKick","ArchaedasUse"}) do guard(name) end

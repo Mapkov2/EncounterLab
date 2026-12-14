@@ -1,0 +1,164 @@
+io.stdout:setvbuf("no")
+local EL={}
+assert(loadfile("EncounterLab/Simulation.lua"))("EncounterLab",EL)
+assert(loadfile("EncounterLab/EccutusFight.lua"))("EncounterLab",EL)
+EL.WorldcoreSoloSpecs={}
+assert(loadfile("EncounterLab/EccutusUI.lua"))("EncounterLab",EL)
+local spec=EL.WorldcoreSoloSpecs.eccutus
+local F=EL.EccutusFight
+local sqrt,abs,cos,sin,pi=math.sqrt,math.abs,math.cos,math.sin,math.pi
+local function len(x,y)return sqrt(x*x+y*y)end
+local function untilTime(f,t,c) while f.state.time<t-.00001 and not f.state.result do f:Advance(.10,c) end end
+local function check(name,b) assert(b,name);print("PASS "..name) end
+do
+ local f=F.New(2,"forge")
+ local s=f.state
+ if not s.forge then untilTime(f,F.forgeAt[1]+.05) end
+ local e=assert(s.forge)
+ check("Range POV: forge training hands off at eight stacks, not ten",
+    F.beamSwapStacks==8 and e.swapAt-e.start>=8.6 and e.swapAt-e.start<9.5)
+end
+local function tactics(s,mode)
+ local p=s.player
+ local x,y=.12,-.38
+ if s.matrixCast then
+  local m=s.matrixCast
+  local goal=m.cells[m.own][3]
+  if mode~="drop" then x,y=goal.x,goal.y end
+ elseif s.weapon then
+  local q=s.weapon
+  if q.kind=="staff" then
+   if q.locked and q.center and mode~="staff" then
+    local dx,dy=p.x-q.center.x,p.y-q.center.y
+    local d=len(dx,dy)
+    if d<.01 then dx,dy,d=0,-1,1 end
+    x,y=q.center.x+dx/d*.29,q.center.y+dy/d*.29
+   elseif q.own and mode~="staff" then x,y=q.goal.x,q.goal.y
+   elseif q.own then x,y=q.goal.x,q.goal.y end
+  elseif q.own and mode==q.kind then x,y=.12,-.79
+  elseif q.own and not q.decoy then x,y=q.goal.x,q.goal.y end
+ elseif s.hammer then
+  local a=s.hammer.yaw+pi/2
+  x,y=s.boss.x+cos(a)*.37,s.boss.y+sin(a)*.37
+ elseif s.forge and s.forge.enabled then
+  local f=s.forge
+  local l=f.cover
+  local t=.27
+  if mode~="forge" and (s.time<f.swapAt or mode=="stacks") then x,y=l.a.x+(l.b.x-l.a.x)*t,l.a.y+(l.b.y-l.a.y)*t
+  else x,y=l.a.x+(l.b.x-l.a.x)*t+(f.own==1 and .18 or -.18),l.a.y+(l.b.y-l.a.y)*t end
+ elseif s.wall then
+  x,y=.12,s.wall.dir*.74
+ end
+ local d=len(p.x-x,p.y-y)
+ return {yaw=math.atan2(y-p.y,x-p.x),forward=d>.013 and math.min(1,d/.023) or 0}
+end
+local function pull(seed,mode,limit)
+ local f=F.New(seed)
+ local s=f.state
+ local seen,previous={}
+ while s.time<(limit or 464) and not s.result do
+  f:Advance(.10,tactics(s,mode))
+  if mode~="no-dps" and s.time%1.8<1.46 then f:Damage() end
+  if s.health<47 then f:Defensive() end
+  if s.lastMistake~=previous then
+   local m=s.lastMistake
+   if m then seen[m.key]=(seen[m.key] or 0)+1 end
+   previous=m
+  end
+ end
+ return f,seen
+end
+local f=F.New(2)
+untilTime(f,11)
+check("Titanic Matrices warn for eight seconds",f.state.matrixCast and abs(f.state.matrixCast.ends-f.state.matrixCast.start-8)<.001)
+untilTime(f,18.1)
+check("matrices are physically spawned and mitigate boss damage",f.state.matrixCount==9 and #f.state.matrices==9)
+local a=F.New(1,"arrow");local b=F.New(2,"staff");local c=F.New(3,"forge")
+check("third phase, second phase and forge startpoints resume the timed pull",a.state.phase==2 and b.state.phase==3 and c.state.time>114)
+untilTime(c,117.1)
+check("forge startpoint produces four physical interception segments",c.state.forge and #c.state.forge.lanes==4 and c.state.forge.enabled)
+local field=F.New(41)
+untilTime(field,56.5)
+local fs=field.state
+local w=fs.wall
+check("Containment has three staggered sections",w and w.segments and #w.segments==3)
+local a,b,y=F.WallSpan(fs,w,2)
+local leftA,leftB,leftY=F.WallSpan(fs,w,1)
+local rightA,rightB,rightY=F.WallSpan(fs,w,3)
+check("wall sections have open gaps and different sweep positions",leftA<leftB and leftB<a and b<rightA and rightA<rightB and leftY~=y and rightY~=y)
+local previously=fs.player.slowUntil
+fs.player.x,fs.player.y=(b+rightA)/2,y
+field:Advance(1/60,{})
+check("a player in the gap does not get the wall slow",fs.player.slowUntil==previously)
+fs.player.x,fs.player.y=0,F.WallPosition(w,fs.time+1/60,2)
+field:Advance(1/60,{})
+check("contact with a visible panel applies Containment slow",fs.player.slowUntil>fs.time and fs.lastMistake.key=="wall")
+check("the Containment stop teaches the gap and slow",fs.lastMistake.detail=="wall"
+ and spec.why(fs.lastMistake.detail):find("gap",1,true)
+ and spec.why(fs.lastMistake.detail):find("slow",1,true))
+local lens=F.New(41)
+untilTime(lens,106.75)
+local ls=lens.state
+local lensA,lensB,lensY=F.WallSpan(ls,ls.lens,1)
+check("Lens Flare is still a continuous separate sweep",not ls.lens.segments and lensA<-.50 and lensB>.50)
+ls.player.x,ls.player.y=.33,lensY
+local lensSlow=ls.player.slowUntil
+local hudName,hudAction,hudDetail=spec.coach(ls)
+lens:Advance(1/60,{})
+check("the Containment gap is not safe against Lens Flare",ls.lastMistake and ls.lastMistake.key=="lens")
+check("Lens contact leaves slow unchanged",ls.player.slowUntil==lensSlow)
+local why=spec.why(ls.lastMistake.detail or ls.lastMistake.key)
+check("the Lens stop teaches the continuous sweep and matrix priority",ls.lastMistake.detail=="lens"
+ and why:find("no gaps",1,true) and why:find("matrices",1,true) and not why:find("slow",1,true))
+check("the live Lens coach teaches the same rules",hudName==F.names.lens
+ and hudAction:find("matrices",1,true) and hudDetail:find("no gaps",1,true))
+GetLocale=function() return "deDE" end
+check("the German Lens stop teaches the same rules",spec.why("lens"):find("keine L",1,true)
+ and spec.why("lens"):find("Matrizen",1,true))
+GetLocale=nil
+
+local staff=F.New(41,"staff")
+local st=staff.state
+st.time,st.nextPulse,st.events=330,math.huge,{}
+st.health=40
+st.player.x,st.player.y=0,.13
+st.weapon={kind="staff",center={x=0,y=.13},r=.15,locked=true,ends=330,people={st.player}}
+staff:Advance(1/60,{})
+check("Cynosure Staff marks a player struck by its surge for ten seconds",
+ st.player.staffUntil and abs(st.player.staffUntil-st.time-10)<.001)
+st.player.x,st.player.y=.65,-.18
+st.health=50
+untilTime(staff,st.player.staffTick-.018)
+local before=st.health
+staff:Advance(.05,{})
+check("Cynosure Staff keeps ticking after the hit even after leaving the circle", st.health<before)
+
+local fails,clears,total=0,0,0
+local earliest,latest=math.huge,0
+local counts={}
+local modeList={"blade","arrow","staff","drop","stacks","forge","no-dps","no-dps","staff","blade"}
+for i=1,50 do
+ local mode=i<=40 and "standard" or modeList[i-40]
+ local seed=17731+i*571
+ if mode=="blade" or mode=="arrow" then
+  local stage=mode=="blade" and 1 or 2
+  while F.New(seed).state.skipOwn[stage]==1 do seed=seed+1 end
+ end
+ local f,h=pull(seed,mode)
+ local s=f.state
+ local ok
+ if mode=="standard" then
+  ok=s.result=="won" and s.phase==3 and s.hammers>=6 and (s.weaponHits.blade or 0)>=4 and (s.weaponHits.arrow or 0)>=4 and (s.weaponHits.staff or 0)>=1 and s.playerBeam>=6
+  if ok then clears=clears+1;earliest=math.min(earliest,s.time);latest=math.max(latest,s.time) end
+ elseif mode=="no-dps" then ok=s.result=="failed" and s.bossHP>0 and s.phase==3
+ elseif mode=="drop" then ok=(h.matrix or 0)>0
+ elseif mode=="stacks" then ok=(h.beam or 0)>0
+ else ok=(h[mode] or 0)>0 end
+ if not ok then fails=fails+1 end
+ total=total+1;counts[mode]=(counts[mode] or 0)+1
+ print(("%02d %s %s %.1fs HP %.1f%% phase %d blade %d arrow %d staff %d hammers %d beam %d det %d reason %s"):format(
+  i,mode,ok and "PASS" or "FAIL",s.time,s.bossHP,s.phase,s.weaponHits.blade or 0,s.weaponHits.arrow or 0,s.weaponHits.staff or 0,s.hammers,s.playerBeam,s.detonated,tostring(s.failKey)))
+end
+print(("ECCUTUS %d PULLS: %d full-pull KOs (%.1fâ€“%.1fs), %d deliberately failed mechanics/low-DPS scenarios, %d test failures"):format(total,clears,earliest,latest,total-counts.standard,fails))
+assert(total==50 and fails==0,"Eccutus pull gate failed")
+
