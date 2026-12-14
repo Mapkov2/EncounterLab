@@ -1,5 +1,5 @@
 local _,EL=...
-local Coop={prefix="EL_WC_DUO1",order={"azhemoth","kethrezar","eccutus","vixilath","gemellus","oracle","archaedas","xalatath"}}
+local Coop={prefix="EL_WC_GROUP2",order={"azhemoth","kethrezar","eccutus","vixilath","gemellus","oracle","archaedas","xalatath"}}
 EL.WorldcoreCoop=Coop
 Coop.controls=setmetatable({},{__mode="k"})
 Coop.names={"Azhemoth","Keth'rezar","Forgewatcher Eccutus","Vixilath","Gemellus Prime","The Oracle","Echo of Archaedas","Xal'atath (Journal Preview)"}
@@ -7,7 +7,7 @@ Coop.index={}
 for i,id in ipairs(Coop.order) do Coop.index[id]=i end
 
 local min,max,floor=math.min,math.max,math.floor
-local WAIT,INTERVAL,LIMIT=9,.27,2147483646
+local WAIT,INTERVAL,LIMIT=9,1.05,2147483646
 local sequence=0
 local Session={};Session.__index=Session
 local function number(v,lo,hi)
@@ -23,7 +23,7 @@ local function nonce(now)
  return (floor(now*1000)+sequence*48271)%LIMIT+1
 end
 local function fields(msg)
- if type(msg)~="string" or #msg>216 or msg:find("[%z\1-\31\127]") then return end
+ if type(msg)~="string" or #msg>240 or msg:find("[%z\1-\31\127]") then return end
  local a={}
  for word in (msg.."|"):gmatch("(.-)|") do a[#a+1]=word;if #a>20 then return end end
  return a
@@ -31,26 +31,84 @@ end
 local function decode(a,i)
  local x,y,z=number(a[i],-9000,9000),number(a[i+1],-9000,9000),number(a[i+2],0,1600)
  local yaw,moving=number(a[i+3],0,6284),bool(a[i+4])
- local hp=number(a[i+5],0,10000)
- if not (x and y and z and yaw and moving~=nil and hp) then return end
- return {x=x/100,y=y/100,z=z/100,yaw=yaw/1000,moving=moving,hp=hp/100}
+ local hp,area=number(a[i+5],0,10000),number(a[i+6],0,4)
+ if not (x and y and z and yaw and moving~=nil and hp and area) then return end
+ return {x=x/100,y=y/100,z=z/100,yaw=yaw/1000,moving=moving,hp=hp/100,area=area}
 end
 local function encode(p)
  return quant(p.x,100,-90,90),quant(p.y,100,-90,90),quant(p.z,100,0,16),
-  quant((p.yaw or 0)%(2*math.pi),1000,0,6.284),flag(p.moving),quant(p.hp,100,0,100)
+  quant((p.yaw or 0)%(2*math.pi),1000,0,6.284),flag(p.moving),quant(p.hp,100,0,100),p.area or 0
 end
 local function same(self,c)
  return c and self.channel==c.channel and self.leader==c.leader and c.roster[c.name]
 end
+-- The host broadcasts one compact, ordered roster. A slot identifies a
+-- trainer participant, never a WoW unit. Cross-realm names stay local.
+-- The short key is only a lookup index. We still verify the actual sender,
+-- current roster, session, member token, pull epoch and packet counter.
+Coop.limit=8
+local build=EL.VERSION or "dev"
+local function key(name)
+ local n=17
+ for i=1,#name do n=(n*131+name:byte(i))%16777216 end
+ return ("%06x"):format(n)
+end
+local function rosterString(c)
+ local out={}
+ for i=2,#c.names do
+  local name=c.names[i]
+  out[#out+1]=key(name)..("%08x"):format(c.members[name].token)
+ end
+ return table.concat(out)
+end
+local function rosterRead(c,vector,group)
+ if not vector or #vector<14 or #vector%14~=0 or #vector>14*(Coop.limit-1) or vector:find("[^0-9a-f]") then return end
+ local lookup={}
+ for name in pairs(group.roster) do
+  local id=key(name)
+  if lookup[id]~=nil then lookup[id]=false else lookup[id]=name end
+ end
+ local list,members,slot={group.leader},{}
+ for i=1,#vector,14 do
+  local name=lookup[vector:sub(i,i+5)]
+  local token=tonumber(vector:sub(i+6,i+13),16)
+  if not name or name==group.leader or members[name] or token<1 or token>LIMIT then return end
+  list[#list+1]=name
+  members[name]={token=token,received=0}
+  if name==group.name and token==c.token then slot=#list end
+ end
+ if slot then return list,members,slot end
+end
+local function refresh(self)
+ self.confirmed=#self.names>=2
+ self.peer=self.names[2]
+ for i=2,#self.names do
+  if not self.members[self.names[i]].ready then self.confirmed=false end
+ end
+end
 function Coop.New(env)
- return setmetatable({env=env,role="idle",phase="idle"},Session)
+ local self=setmetatable({env=env,credit=8,refill=env.now()},Session)
+ self:Reset()
+ return self
 end
 function Session:Route(target,...)
  if not self.channel or self.env.blocked() then return end
+ local now=self.env.now()
+ self.credit=min(8,self.credit+max(0,now-self.refill));self.refill=now
+ if now<(self.backoff or 0) then return false end
+ if self.credit<1 then self.backoff=now+1-self.credit;return false end
  local a={...}
  for i,v in ipairs(a) do a[i]=tostring(v) end
- local sent,why=self.env.send(table.concat(a,"|"),self.channel,target)
- if sent then self.sendProblem=nil else self.sendProblem=why or "sendFailed" end
+ local payload=table.concat(a,"|")
+ if #payload>240 then return false end
+ self.credit=self.credit-1
+ local sent,why=self.env.send(payload,self.channel,target)
+ if sent then self.sendProblem=nil
+ else
+  self.sendProblem=why or "sendFailed"
+  if why=="throttle" then self.backoff=now+2 end
+  if why=="chatRestricted" then self:Reset(why) end
+ end
  return sent
 end
 function Session:Send(...)
@@ -59,73 +117,135 @@ end
 function Session:Reset(reason)
  self.role,self.phase,self.reason="idle","idle",reason
  self.channel,self.leader,self.sid,self.token,self.peer=nil,nil,nil,nil,nil
- self.boss,self.seed,self.epoch,self.remote,self.localState,self.ackAfter=nil,nil,nil,nil,nil,nil
+ self.boss,self.seed,self.epoch,self.remote,self.localState=nil,nil,nil,nil,nil
  self.sent,self.received,self.nextSend,self.lastSeen=0,0,0,0
- self.confirmed,self.joinBy,self.replyAfter,self.sendProblem=nil,nil,nil,nil
+ self.confirmed,self.joinBy,self.sendProblem=nil,nil,nil
  self.direct,self.tryDirect,self.queryAfter=false,false,nil
+ self.names,self.members,self.slot,self.revision,self.vector={},{},nil,0,nil
+ self.lastFlags,self.started,self.joinTries,self.rejectAfter=nil,nil,0,nil
 end
 function Session:TransportStopped(reason) self:Reset(reason) end
 function Session:Leave()
- if self.role~="idle" and self.sid and self.token then self:Send("X",self.sid,self.token) end
+ if self.role~="idle" and self.sid then self:Send("X",self.sid,self.token or 0) end
  self:Reset()
 end
 function Session:Host()
+ local stop,why=self.env.blocked()
+ if stop then return false,why or "combat" end
  local c=self.env.context()
- if self.env.blocked() or not c or c.name~=c.leader then return false,"leader" end
+ if not c or c.name~=c.leader then return false,"leader" end
  self:Leave()
  self.role,self.phase,self.channel,self.leader="host","lobby",c.channel,c.leader
  self.sid=nonce(self.env.now());self.epoch=0
+ self.names[1],self.slot=c.name,1
  self:Tick()
- return true
+ return self.role=="host",self.reason
 end
 function Session:Join()
+ local stop,why=self.env.blocked()
+ if stop then return false,why or "combat" end
  local c=self.env.context()
- if self.env.blocked() or not c or c.name==c.leader then return false,"group" end
+ if not c or c.name==c.leader then return false,"group" end
  self:Leave()
  self.role,self.phase,self.channel,self.leader="guest","waiting",c.channel,c.leader
  self.token=nonce(self.env.now());self.lastSeen=self.env.now();self.joinBy=self.lastSeen+18
  self:Tick()
- return true
+ return self.role=="guest",self.reason
 end
 function Session:Start(id,seed)
- if self.role~="host" or not self.confirmed or not self.peer or not Coop.index[id] or self.epoch>=LIMIT or self.env.blocked()
-  or not same(self,self.env.context()) then return false end
+ if self.role~="host" or not self.confirmed or not Coop.index[id] or self.epoch>=LIMIT or self.env.blocked() then return false end
+ local c=self.env.context()
+ if not same(self,c) then return false end
+ local now=self.env.now()
+ for name,m in pairs(self.members) do
+  if not c.roster[name] or not m.ready or now-m.seen>WAIT then return false end
+ end
  self.epoch=self.epoch+1
- self.boss,self.seed,self.phase=id,seed or nonce(self.env.now()),"running"
+ self.boss,self.seed,self.phase=id,seed or nonce(now),"running"
  self.sent,self.received,self.nextSend=0,0,0
- self.remote,self.localState=nil,nil
+ self.remote,self.localState,self.lastFlags=nil,nil,nil
+ self.started=now
+ for _,m in pairs(self.members) do m.remote=nil;m.received=0;m.allowance=nil end
  return true
+end
+function Session:Remote(i)
+ if i==self.slot then return end
+ if i==1 then return self.remote end
+ local m=self.members[self.names[i]]
+ return m and m.remote
+end
+function Session:Remove(index)
+ local name=table.remove(self.names,index)
+ self.members[name]=nil
+ self.revision=self.revision+1
+ self.vector=rosterString(self)
+ if #self.names==1 then self.direct=false end
+ refresh(self)
 end
 function Session:Tick()
  if self.role=="idle" then return end
+ local stop,reason=self.env.blocked()
+ if stop then self:Reset(reason or "combat");return end
  local c=self.env.context()
- if self.env.blocked() or not same(self,c) then self:Reset("groupChanged");return end
+ if not same(self,c) then self:Reset("groupChanged");return end
  local now=self.env.now()
- if self.role=="guest" and self.phase=="waiting" and now>=self.joinBy then
-  self:Reset(self.sid and "noConfirm" or "noHost");return
+ if self.role=="guest" then
+  if self.phase~="running" and not self.confirmed and now>=self.joinBy then
+   self:Reset(self.sendProblem or (self.sid and "noConfirm" or "noHost"));return
+  end
+  if self.phase~="waiting" and now-self.lastSeen>WAIT then self:Reset(self.sendProblem or "lost");return end
+ else
+  for i=#self.names,2,-1 do
+   local name=self.names[i];local m=self.members[name]
+   if not c.roster[name] or now-m.seen>WAIT or (self.phase=="running" and not m.remote and now-self.started>WAIT) then
+    if self.phase=="running" then self:Send("X",self.sid,0);self:Reset("lost");return end
+    self:Remove(i)
+   end
+  end
  end
- if self.peer and (not c.roster[self.peer] or now-self.lastSeen>WAIT) or self.role=="guest" and now-self.lastSeen>WAIT then
-  self:Reset(self.sendProblem or (self.role=="guest" and not self.sid and "noHost" or "lost"));return
- end
- if now<self.nextSend then return end
- self.nextSend=now+(self.phase=="running" and INTERVAL or 1)
  local s=self.localState
- if self.role=="host" then
-  if self.phase=="lobby" then self:Send("O",self.sid);return end
-  if not s then return end
-  self.sent=self.sent+1
-  self:Send("S",self.sid,self.token,self.epoch,self.sent,Coop.index[self.boss],self.seed,
-   quant(s.time,100,0,1800),s.mechanic,quant(s.boss,100,0,100),quant(s.raid,100,0,100),s.outcome or "p",flag(s.paused),encode(s))
- elseif not self.peer then
-  local to=self.tryDirect and self.leader or nil
+ if now<(self.backoff or 0) then return end
+ local flags=s and ((s.outcome or "p")..flag(s.paused))
+ if now<self.nextSend and (not flags or flags==self.lastFlags and s.mechanic==self.lastPhase) then return end
+ self.nextSend=now+INTERVAL
+ if self.role=="host" and self.phase=="lobby" then
+  if self.peer then self:Send("A",self.sid,build,self.revision,self.vector,flag(self.confirmed))
+  else self:Send("O",self.sid,build) end
+ elseif self.role=="guest" and not self.peer then
+  local to=(self.direct or (self.tryDirect and (not self.sid or self.joinTries>=2))) and self.leader or nil
   self.tryDirect=not self.tryDirect
-  if self.sid then self:Route(to,"J",self.sid,self.token) else self:Route(to,"Q") end
+  if self.sid then self.joinTries=self.joinTries+1;self:Route(to,"J",self.sid,self.token,build) else self:Route(to,"Q") end
  elseif self.phase=="lobby" then self:Send("K",self.sid,self.token)
  elseif s then
   self.sent=self.sent+1
-  self:Send("P",self.sid,self.token,self.epoch,self.sent,s.mechanic,quant(s.damage,1000,0,400),
-   quant(s.raid,100,0,100),s.outcome=="f" and "f" or "p",flag(s.paused),encode(s))
+  local sent
+  if self.role=="host" then
+   sent=self:Send("S",self.sid,self.vector,self.epoch,self.sent,Coop.index[self.boss],self.seed,
+    quant(s.time,100,0,1800),s.mechanic,quant(s.boss,100,0,100),quant(s.raid,100,0,100),s.outcome or "p",flag(s.paused),encode(s))
+  else
+   sent=self:Send("P",self.sid,self.token,self.epoch,self.sent,s.mechanic,quant(s.damage,1000,0,400),
+    quant(s.raid,100,0,100),s.outcome=="f" and "f" or "p",flag(s.paused),encode(s))
+  end
+  if sent then self.lastFlags,self.lastPhase=flags,s.mechanic end
  end
+end
+local function participant(self,a,m,now)
+ if #a~=17 or self.phase~="running" or number(a[4],1,LIMIT)~=self.epoch then return end
+ local seq=number(a[5],1,LIMIT)
+ local phase,damage,raid=number(a[6],1,32),number(a[7],0,400000),number(a[8],0,10000)
+ local r=decode(a,11)
+ local paused=bool(a[10])
+ if not (seq and seq>m.received and phase and damage and raid and r and paused~=nil and (a[9]=="p" or a[9]=="f")) then return end
+ -- Allow multiple delayed hits together, but reject replayed damage totals
+ -- and implausible spikes. Each sender has a separate allowance per pull.
+ local previous=m.remote
+ local delta=damage/1000-(previous and previous.damage or 0)
+ local allowance=min(16,(m.allowance or 4)+2*max(0,now-(previous and previous.at or self.started)))
+ if delta<0 or delta>allowance then return end
+ m.allowance=allowance-delta
+ r.mechanic,r.damage,r.raid,r.outcome,r.paused,r.at=phase,damage/1000,raid/100,a[9],paused,now
+ m.remote,m.received,m.seen=r,seq,now
+ return true
 end
 function Session:Receive(msg,channel,sender,direct)
  if self.role=="idle" or self.env.blocked() or channel~=self.channel then return end
@@ -135,62 +255,83 @@ function Session:Receive(msg,channel,sender,direct)
  if not a then return end
  local op,sid,token=a[1],number(a[2],1,LIMIT),number(a[3],1,LIMIT)
  local now=self.env.now()
- if self.role=="host" then
-  if op=="Q" and #a==1 and self.phase=="lobby" and not self.peer and now>=(self.queryAfter or 0) then
-   self.queryAfter=now+.65;self:Route(direct and sender or nil,"O",self.sid);return
+ if op=="Q" and self.role=="host" and self.phase=="lobby" and #a==1 and direct and not self.peer and now>=(self.queryAfter or 0) then
+  self.queryAfter=now+2;self:Route(sender,"O",self.sid,build);return true
+ end
+ if self.role=="guest" and sender==self.leader and self.phase~="running" and sid and (not self.sid or self.sid==sid)
+  and (op=="O" and #a==3 or op=="A" and #a==6 and bool(a[6])~=nil) then
+  if a[3]~=build then self:Reset("version");return end
+  if not self.sid then self.sid,self.nextSend,self.direct=sid,0,not not direct end
+  if op=="A" then
+   local rev=number(a[4],1,LIMIT)
+   if not rev or rev<self.revision then return end
+   local names,members,slot=rosterRead(self,a[5],c)
+   if not slot then return end
+   if not self.peer then self.nextSend=0 end
+   if self.revision~=rev then self.joinBy=now+18 end
+   self.confirmed=bool(a[6])
+   self.revision,self.vector,self.names,self.members,self.slot=rev,a[5],names,members,slot
+   self.peer,self.phase,self.direct=sender,"lobby",not not direct
   end
-  if sid~=self.sid then return end
-  if op=="J" and #a==3 and token and self.phase=="lobby" then
-   if self.peer and self.peer~=sender then
-    if now>=(self.replyAfter or 0) then self.replyAfter=now+1;self:Send("B",sid,token) end
+  if op=="A" or not self.peer then self.lastSeen=now end
+  return true
+ end
+ if sid~=self.sid or not sid then return end
+ if self.role=="host" and op=="J" and #a==4 and token and a[4]==build and self.phase=="lobby" then
+  local m=self.members[sender]
+  if not m then
+   if #self.names>=Coop.limit or self.peer and (self.direct or direct) then
+    if now>=(self.rejectAfter or 0) then self.rejectAfter=now+1;self:Route(direct and sender or nil,"B",sid,token,key(sender)) end
     return
    end
-   if self.token~=token then self.confirmed=nil;self.ackAfter=nil end
-   self.peer,self.token,self.lastSeen=sender,token,now
-   if now>=(self.ackAfter or 0) then self.ackAfter=now+.65;self:Route(direct and sender or nil,"A",sid,token) end
+   self.names[#self.names+1]=sender;self.direct=not not direct
+  end
+  if not m or token~=m.token then
+   self.members[sender]={token=token,seen=now,received=0}
+   self.revision=self.revision+1;self.vector=rosterString(self);refresh(self)
+   self.nextSend=0
+  else
+   m.seen=now
+   if direct and not m.ready and #self.names==2 then self.direct=true end
+  end
+  return true
+ end
+ local m=self.members[sender]
+ if m and m.token==token then
+  if op=="P" and participant(self,a,m,now) then
+   if self.role=="host" and sender==self.peer then self.remote=m.remote end
    return true
   end
-  if sender~=self.peer or token~=self.token then return end
-  if op=="K" and #a==3 then self.lastSeen=now;self.confirmed=true;self.direct=self.direct or not not direct;return true end
-  if op=="X" and #a==3 then self:Reset("left");return true end
-  if op~="P" or #a~=16 or self.phase~="running" or number(a[4],1,LIMIT)~=self.epoch then return end
-  local seq=number(a[5],1,LIMIT)
-  local phase,damage,raid=number(a[6],1,32),number(a[7],0,400000),number(a[8],0,10000)
-  local r=decode(a,11)
-  local paused=bool(a[10])
-  if not (seq and seq>self.received and phase and damage and raid and r and paused~=nil and (a[9]=="p" or a[9]=="f")) then return end
-  local old=self.remote
-  if old and damage<old.damage*1000-.5 then return end
-  r.mechanic,r.damage,r.raid,r.outcome,r.paused,r.at=phase,damage/1000,raid/100,a[9],paused,now
-  self.remote,self.received,self.lastSeen=r,seq,now
-  return true
+  if self.role=="host" then
+   if op=="K" and #a==3 and self.phase=="lobby" then m.seen=now;m.ready=true;refresh(self);return true end
+   if op=="X" and #a==3 then
+    if self.phase=="running" then self:Send("X",sid,0);self:Reset("left")
+    else for i=2,#self.names do if self.names[i]==sender then self:Remove(i);break end end end
+    return true
+   end
+  end
  end
- if sender~=self.leader then return end
- if op=="O" and #a==2 and sid and (not self.sid or self.sid==sid) then
-  self.sid,self.lastSeen=sid,now
-  if not self.peer and direct then self.tryDirect=true end
-  return true
- end
- if sid~=self.sid or not sid or token~=self.token then return end
- if op=="B" and #a==3 and not self.peer then self:Reset("full");return true end
- if op=="A" and #a==3 and not self.peer then
-  self.peer,self.phase,self.lastSeen=sender,"lobby",now;self.direct=self.direct or not not direct;self.nextSend=0;return true
- end
- if op=="X" and #a==3 then self:Reset("left");return true end
- if op~="S" or #a~=19 then return end
+ if self.role~="guest" or sender~=self.leader then return end
+ if op=="B" and #a==4 and token==self.token and a[4]==key(c.name) and not self.peer then self:Reset("full");return true end
+ if op=="X" and #a==3 and a[3]=="0" then self:Reset("left");return true end
+ if op~="S" or #a~=20 or not self.peer then return end
  local epoch,seq,boss,seed=number(a[4],1,LIMIT),number(a[5],1,LIMIT),number(a[6],1,#Coop.order),number(a[7],1,LIMIT)
  local t,phase,bossHP,raid=number(a[8],0,180000),number(a[9],1,32),number(a[10],0,10000),number(a[11],0,10000)
  local paused,outcome,r=bool(a[13]),a[12],decode(a,14)
  if not (epoch and seq and boss and seed and t and phase and bossHP and raid and paused~=nil and r
   and (outcome=="p" or outcome=="w" or outcome=="f")) then return end
  if self.epoch and (epoch<self.epoch or epoch==self.epoch and
-  (seq<=self.received or Coop.order[boss]~=self.boss or seed~=self.seed)) then return end
- local changed=self.epoch~=epoch
- if changed then self.sent,self.localState=0,nil end
+  (seq<=self.received or Coop.order[boss]~=self.boss or seed~=self.seed or a[3]~=self.vector)) then return end
+ if self.epoch~=epoch then
+  local names,members,slot=rosterRead(self,a[3],c)
+  if not slot then return end
+  self.names,self.members,self.slot,self.vector=names,members,slot,a[3]
+  self.sent,self.localState,self.nextSend,self.lastFlags=0,nil,0,nil
+  self.confirmed,self.started=true,now
+ end
  r.time,r.mechanic,r.boss,r.raid,r.outcome,r.paused,r.at=t/100,phase,bossHP/100,raid/100,outcome,paused,now
  self.peer,self.phase,self.epoch,self.boss,self.seed=sender,"running",epoch,Coop.order[boss],seed
  self.remote,self.received,self.lastSeen=r,seq,now
- if changed then self.nextSend=0 end
  return true
 end
 
@@ -198,17 +339,19 @@ function Coop.Status()
  local c=Coop.Get()
  if not c or not c.env.report then return EL.VERSION.." transport=unavailable" end
  local channel,d=c.env.report()
- return ("%s %s %s/%s reason=%s sent=%d failed=%d received=%d matched=%d alternate=%d unknown=%d"):format(
-  EL.VERSION,channel,c.role,c.phase,c.reason or c.sendProblem or "-",d.sent,d.sendFail,d.received,d.accepted,d.alternate,d.unmatched)
+ local stop,why=c.env.blocked()
+ return ("%s %s %s/%s players=%d reason=%s sent=%d failed=%d received=%d matched=%d unknown=%d"):format(
+  EL.VERSION,c.direct and "WHISPER" or channel,c.role,c.phase,#c.names,stop and why or c.reason or c.sendProblem or "-",
+  d.sent,d.sendFail,d.received,d.accepted,d.unmatched)
 end
 function Coop.Get()
  if not Coop.instance then Coop.instance=EL.CreateTrainingPartyTransport(Coop.prefix,Coop.New,true) end
  return Coop.instance
 end
 
--- Renderer-only substitution: keep the invisible AI seat available for
--- encounter scripts until those assignments are authored for two humans.
+-- Leave NPC scripts and tank slots intact. Participant positions are
+-- visual overlays, independent of each player's personal assignments.
 function Coop.Actor(s,a,i)
- if a and i==3 and s.coopActor then return s.coopActor end
+ if a and s.coopActors and s.coopActors[i] then return s.coopActors[i] end
  return a
 end

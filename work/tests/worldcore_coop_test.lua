@@ -23,15 +23,23 @@ local function tick()
 end
 assert(h:Host() and g:Join());for i=1,8 do tick() end
 assert(h.peer=="mate" and g.phase=="lobby")
-assert(not h:Receive("J|"..h.sid.."|44","PARTY","other"))
+assert(not h:Receive("J|"..h.sid.."|44","PARTY","other"),"old protocol must not join")
 for _,id in ipairs(W.order) do
  assert(h:Start(id,700))
  h.localState={x=1.5,y=-2,z=0,yaw=2,moving=true,hp=90,time=1,mechanic=1,boss=99,raid=95}
- tick();assert(g.boss==id and g.seed==700 and g.remote.boss==99 and g.remote.moving)
+ now=now+1;tick();assert(g.boss==id and g.seed==700 and g.remote.boss==99 and g.remote.moving)
  g.localState={x=1,y=4,z=3,yaw=1,moving=false,hp=70,mechanic=1,damage=.095,raid=75,paused=true}
- tick();assert(h.remote and h.remote.paused and h.remote.damage==.095 and h.remote.y==4)
- assert(not h:Receive("P|"..h.sid.."|"..h.token.."|"..h.epoch.."|999|1|0|0|f|0|0|0|0|0|0|0","PARTY","other"))
- h.localState.outcome="w";tick();assert(g.remote.outcome=="w")
+ now=now+1;tick();assert(h.remote and h.remote.paused and h.remote.damage==.095 and h.remote.y==4)
+ local function inject(sender,epoch,seq,damage)
+  return h:Receive(table.concat({"P",h.sid,g.token,epoch,seq,1,damage,0,"f",0,0,0,0,0,0,0,0},"|"),"PARTY",sender)
+ end
+ assert(not inject("other",h.epoch,999,95))
+ assert(not inject("mate",h.epoch-1,999,95))
+ assert(not inject("mate",h.epoch,g.sent,95))
+ assert(not inject("mate",h.epoch,999,94))
+ assert(not inject("mate",h.epoch,999,400000))
+ assert(h.remote.outcome=="p" and h.remote.damage==.095)
+ h.localState.outcome="w";now=now+1;tick();assert(g.remote.outcome=="w")
 end
 roster.mate=nil;tick();assert(h.phase=="idle" and h.reason=="lost")
 -- A lost join ACK must not let the leader start before the guest confirms.
