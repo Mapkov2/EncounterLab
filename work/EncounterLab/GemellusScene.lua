@@ -42,6 +42,7 @@ local function sparkle(self,x,y,z,size,c,art)
  local p=self.sparks[self.sparkN]
  if not p then p=G.quad(self.overlay,nil,"ADD");self.sparks[self.sparkN]=p end
  p:SetTexture("Interface\\AddOns\\EncounterLab\\Media\\"..(art or "GemellusStar.tga"))
+ p:SetBlendMode(art=="KethrezarVoidOrb.tga" and "BLEND" or "ADD")
  p:SetVertexColor(c[1],c[2],c[3],1);G.pin(self,p,x*scale,y*scale,z,size,c[4])
 end
 local function words(self,i,x,y,z,str,c)
@@ -136,7 +137,9 @@ local function constellation(self,s)
  elseif s.stars and s.starUntil>s.time then
   local alpha=(s.starUntil-s.time)/6
   for i,g in ipairs(s.stars) do
-   sparkle(self,g.x,g.y,4.0,g.size>=4 and 7.7 or 5.2,{.42,.77,1,alpha})
+   local size=g.size>=4 and 8.6 or 4.1
+   sparkle(self,g.x,g.y,4.0,size*1.35,{.14,.47,1,alpha*.67},"AzhemothBloom.tga")
+   sparkle(self,g.x,g.y,4.0,size,{.72,.92,1,alpha},"KethrezarVoidOrb.tga")
    if #s.stars>1 then
     local next=s.stars[i%#s.stars+1]
     beam(self,g,next,{.43,.74,1,alpha*.88},3.5,4.0,4.0)

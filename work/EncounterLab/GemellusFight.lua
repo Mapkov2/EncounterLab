@@ -168,10 +168,12 @@ local function finishProliferate(s)
   if g.size>=4 then large[#large+1]=g else small[#small+1]=g end
  end
  for i,g in ipairs(large) do spawn(s,"major",g.x,g.y,86,s.time+4+i*.52) end
- local minorCount=k=="invaders" and 11 or k=="swarm" and 5 or 0
- for i=1,minorCount do
-  local g=small[(i-1)%#small+1]
-  spawn(s,"minor",g.x,g.y,25,s.time+3+(i%3)*.65)
+ -- Each isolated star produces a Minoris at the actual player's location.
+ -- On the reference pull the first four-second casts completed 9.68 s
+ -- and 9.26 s after Proliferate. Later casts depend on interrupts.
+ local first=k=="invaders" and 5.68 or 5.26
+ for _,g in ipairs(small) do
+  spawn(s,"minor",g.x,g.y,25,s.time+first)
  end
  s.constellation={name=k,start=s.time,ends=s.time+20}
  hurtRaid(s,12,"stars")
@@ -282,7 +284,7 @@ function F:Kick()
  local a=findCast(s)
  if not a then return false,"noCast" end
  s.nextKick=s.time+14;s.kicks=s.kicks+1
- if a.role=="mercurial" and a.gen<4 then
+ if a.role=="mercurial" and a.gen<3 then
   a.pool.assisted=true
   splitMercurial(s,a)
  else a.next=s.time+5.0;a.ends=nil end
@@ -363,10 +365,12 @@ local function addTick(s)
     end
     if pool.lastTick~=s.time then
      pool.lastTick=s.time
-     local live=0
-     for _,m in ipairs(pool.members) do if m.hp>0 then live=live+1 end end
-     -- Approximate grouped raid cleave, not a literal raid damage scalar.
-     poolDamage(s,pool,rate*(1+.36*(live-1))*fixed)
+     local stacked=0
+     for _,m in ipairs(pool.members) do
+      if m.hp>0 and hit(m,s.boss,.22) then stacked=stacked+1 end
+     end
+     -- Split copies only contribute extra cleave once pulled onto the boss.
+     poolDamage(s,pool,rate*(1+.36*max(0,stacked-1))*fixed)
     end
    else a.hp=max(0,a.hp-rate*fixed) end
    if a.hp==0 then a.deadAt=s.time;a.ends=nil

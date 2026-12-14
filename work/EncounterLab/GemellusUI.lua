@@ -67,14 +67,16 @@ local function coach(s)
    or tr("SPREAD to your own star marker.","SPREAD: Geh allein zu deinem markierten Stern.")
   local nodes={p}
   for _,a in ipairs(s.raid) do nodes[#nodes+1]=a end
-  local _,_,big,small=F.Classify(nodes)
-  detail=tr("%s. Current formation: %d large / %d small. Changing the plan moves the NPCs, not you.",
-   "%s. Aktuell: %d große / %d kleine. Die Formation ändert die NPC-Route, nicht deine Position."):format(layout,big,small)
-  badge=tr("STAR SETUP","STERNAUFSTELLUNG")
+  local actual,_,big,small,other=F.Classify(nodes)
+  detail=tr("%s. Now %d large, %d small, %d incomplete. Each solo star spawns an add.",
+   "%s. Jetzt %d groß, %d klein, %d unvollständig. Jeder Einzelstern ruft ein Add."):format(layout,big,small,other)
+  badge=not actual and tr("INVALID FORMATION","UNGÜLTIGE FORMATION")
+   or s.shattered[actual] and tr("ALREADY USED","SCHON GESPIELT")
+   or actual==s.plan and tr("HOLD POSITION","POSITION HALTEN") or tr("CHECK FORMATION","AUFSTELLUNG PRÜFEN")
  elseif ownSear and not mark and not F.FindCast(s) then
   name=F.names.sear
   action=tr("YOUR SEAR: spread away from others. The circle follows you.","DEIN SEAR: Geh auf Abstand. Der Kreis folgt dir.")
-  detail=tr("It pulses for six seconds and leaves no pool.","Er tickt sechs Sekunden lang und hinterl\u00e4sst keine Pf\u00fctze.")
+  detail=tr("It pulses for six seconds and leaves no pool.","Er tickt sechs Sekunden lang und hinterlässt keine Pfütze.")
   badge=tr("ON YOU","AUF DIR")
  elseif s.constellation and not s.constellation.shieldDown then
   name="Shield of Many"

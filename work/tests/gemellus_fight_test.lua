@@ -66,6 +66,22 @@ check("one big star with a small star forms Leader of the Swarm",F.Classify({sta
 check("two separately stacked groups form Two From One",F.Classify({stack[1],stack[2],stack[3],stack[4],other[1],other[2],other[3],other[4]})=="pair")
 check("an ambiguous two-person cluster is not accepted as a stack",F.Classify({stack[1],stack[2],{x=.3,y=.2}})==nil)
 local f=F.New(2,"stars")
+do
+ local sim=F.New(2,"swarm")
+ local s=sim.state
+ for i=1,30 do sim:Advance(.10) end
+ local z=assert(s.proliferate)
+ s.player.x,s.player.y=z.goal.x,z.goal.y
+ for i=1,82 do sim:Advance(.10) end
+ local minors,major=0,0
+ for _,a in ipairs(s.adds) do
+  if a.role=="minor" then
+   minors=minors+1
+   assert(abs(a.next-206.523)<.03,"Minoris cast should start before the observed 210.523 completion")
+  elseif a.role=="major" then major=major+1 end
+ end
+ check("one add per real star, including the sixth and seventh solo stars",#s.stars==8 and minors==7 and major==1)
+end
 for i=1,30 do f:Advance(.10) end
 check("Proliferate checkpoint enters a live nine-second cast",f.state.proliferate and abs(f.state.proliferate.ends-99.016)<.002)
 do
@@ -96,6 +112,9 @@ do
  check("Damage to one copy lowers both bars",one.hp==remaining-12 and two.hp==one.hp)
  for i=1,44 do f:Advance(.1,{}) end
  check("Raid assists early chained kicks toward eight shared-health copies",s.splits==7)
+ local last=s.adds[#s.adds]
+ last.ends=s.time+1;s.nextKick=0;s.player.x,s.player.y=last.x,last.y
+ check("an eighth-generation pack cannot be split past eight copies",f:Kick() and s.splits==7)
  for i=1,100 do f:Advance(.1,{}) end
  for _,a in ipairs(s.adds) do check("The shared pack dies together",a.hp==0) end
 end
