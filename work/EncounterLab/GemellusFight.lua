@@ -148,12 +148,13 @@ local function poolDamage(s,pool,amount)
   end
  end
 end
+local cleaveRadius,cleaveBonus=.22,.36
 local function cleaveFactor(s,pool)
  local stacked=0
  for _,m in ipairs(pool.members) do
-  if m.hp>0 and hit(m,s.boss,.22) then stacked=stacked+1 end
+  if m.hp>0 and hit(m,s.boss,cleaveRadius) then stacked=stacked+1 end
  end
- return 1+.36*max(0,stacked-1)
+ return 1+cleaveBonus*max(0,stacked-1)
 end
 local function splitMercurial(s,a)
  local pool=a.pool
@@ -351,11 +352,15 @@ function F:Damage()
  s.nextShot=s.time+.47;s.shots=s.shots+1;s.shotAt=s.time
  if nearest~=s.boss then
   if nearest.pool then
-   local factor=hit(nearest,s.boss,.22) and cleaveFactor(s,nearest.pool) or 1
+   local factor=hit(nearest,s.boss,cleaveRadius) and cleaveFactor(s,nearest.pool) or 1
    poolDamage(s,nearest.pool,12*factor)
   else
-   nearest.hp=max(0,nearest.hp-12)
-   if nearest.hp==0 then nearest.deadAt=s.time end
+   for _,a in ipairs(s.adds) do
+    if a.hp>0 and not a.pool and hit(a,nearest,cleaveRadius) and d(a,s.player)<=(s.melee and addReach or .86)^2 then
+     a.hp=max(0,a.hp-(a==nearest and 12 or 12*cleaveBonus))
+     if a.hp==0 then a.deadAt=s.time;a.ends=nil end
+    end
+   end
   end
   s.shotTarget=nearest
  else

@@ -160,7 +160,7 @@ function Input:RefreshBindings()
         end
         effective[action] = keys
     end
-    self.effectiveBindings = effective
+    self.effectiveBindings, self.boundKeys = effective, used
     self.bindingOptions, self.bindingConfig, self.bindingPreset = options, options.bindings, options.bindingPreset
 end
 
@@ -415,7 +415,11 @@ function Input:KeyDown(key)
     elseif self:Matches("pause", assigned) then ui:TogglePause()
     elseif ui.ArchaedasKick and ui.options.scenario=="archaedas" and self:Matches("kick", assigned) then ui:ArchaedasKick()
     elseif ui.WorldcoreSoloCanKick and ui:WorldcoreSoloCanKick() and self:Matches("kick", assigned) then ui:WorldcoreSoloAction("kick")
-    elseif self:Matches("walk", assigned) then self.walking = not self.walking end
+    elseif self:Matches("walk", assigned) then self.walking = not self.walking
+    elseif ui.options.scenario=="vixilath" and not self.boundKeys[assigned]
+        and (assigned=="1" or assigned=="2" or assigned=="3") then
+        ui:WorldcoreSoloAction("cache",assigned)
+    end
     -- Action handlers can clear movement; latch the press to reject OS key repeat.
     self.presses[key] = true
 end

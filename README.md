@@ -8,6 +8,8 @@ EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PT
 
 Four additional drills keep the regular training roster. Catch one of eight orbs per wave in Keth'rezar's final phase. Balance four Staff tethers at Eccutus and continue into the final Forge. At Vixilath, carry Aegis ammunition to the cannon, load it yourself, then fire before Omega. At The Oracle, interrupt Devour Soul in two pairs. The standard pulls keep their usual assignments.
 
+At an active Vixilath cache, use **1** for Titanshell, **2** for Realmbreaker or **3** for Aegis. Your own bindings take priority. At Gemellus, move before the empowered Gravity Pulse and keep your landing clear. Group nearby star adds for cleave.
+
 Use **`/el lab` → Solo lab** beside a Worldcore boss. Pick melee or ranged, 65% or full speed, then a pull or mechanic. **Pause on mistakes** explains each error. **Continuous** keeps the clock running until the encounter ends. The usual boss buttons still open the original ranged practices.
 
 Hold your attack key (default **F**). In melee, a short arc marks the edge of your target's reach. Teal means in range. Amber means out of range. Step away when your assignment requires it. **Mark** saves one moment in the current pull. **Review** pauses to show encounter counters, melee contact time and the longest gap. Return to your mark, go back about ten seconds or pick one of the last four recorded mistakes to try again with the same assignments. Rewinding discards later progress. Marks and results stay in memory for that attempt.

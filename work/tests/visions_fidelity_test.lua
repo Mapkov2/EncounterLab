@@ -14,6 +14,71 @@ local function tick(f,n)
  for i=1,n do f:Advance(.10,{}) end
 end
 local function d(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
+for _,de in ipairs({true,false}) do
+ local lang=de and "deDE" or "enUS"
+ GetLocale=function() return lang end
+ local coach=EL.WorldcoreSoloSpecs.gemellus.coach
+ test(lang.." empowered Gravity warns before it moves the player",function()
+  local f=G.New(3);local s=f.state
+  s.events={{key="gravity",at=2}}
+  assert(coach(s)~=G.names.gravity)
+  s.shattered.swarm=true
+  local name,action,detail=coach(s)
+  assert(name==G.names.gravity and action:find(de and "innen" or "inward"))
+  assert(detail:find(de and "Gegenlaufen" or "running") and detail:find(de and "Platz" or "room"))
+  tick(f,21)
+  assert(#s.pulses==1 and select(3,coach(s)):find(de and "Gegenlaufen" or "running"))
+  s.pulses[2]={empowered=false};s.markers={{key="sear",from=s.player}}
+  assert(select(2,coach(s)):find(de and "zwischen" or "between"))
+  s.markers={{key="rip",from=s.player}}
+  assert(coach(s)==G.names.rip)
+ end)
+ test(lang.." live star adds drive the kick, double stack and burn calls",function()
+  local f=G.New(4,"pair");local s=f.state
+  s.events={};s.constellation={name="pair",ends=s.time+20}
+  s.adds={{role="major",hp=10},{role="major",hp=10},{role="minor",hp=0}}
+  local _,action,detail=coach(s)
+  assert(action:find(de and "beide" or "both") and not detail:find("Minoris"))
+  s.adds[2].hp=0
+  assert(not select(2,coach(s)):find(de and "beide" or "both"))
+  s.adds[1].hp=0;tick(f,1)
+  assert(s.shatterCount==3 and select(2,coach(s)):find("60%%"))
+  s=G.New(1).state;s.constellation={name="invaders"}
+  local a={x=0,y=-.4,hp=4,role="minor"}
+  s.adds={a}
+  _,action,detail=coach(s)
+  assert(action:find("Minoris") and detail:lower():find("cleav"))
+  a.ends=2
+  assert(select(2,coach(s)):find(de and "Unterbrich" or "Interrupt"))
+ end)
+ test(lang.." two-stack checkpoint calls the gap before the first of two pushes",function()
+  local f=G.New(4,"pair");local s=f.state
+  for i=1,170 do
+   local q=s.proliferate and s.proliferate.goal
+   local c={}
+   if q and d(s.player,q)>.015^2 then
+    c.yaw=math.atan2(q.y-s.player.y,q.x-s.player.x);c.forward=1
+   end
+   f:Advance(.10,c)
+   if #s.pulses>0 then break end
+  end
+  assert(s.constellation and s.constellation.name=="pair" and #s.pulses==1 and s.pulses[1].push==0)
+  assert(select(2,coach(s)):find(de and "zwischen" or "between"))
+ end)
+end
+test("Cleave reaches only living, clustered star adds within the attacker's range",function()
+ for _,melee in ipairs({false,true}) do
+  local f=G.New(4);local s=f.state
+  s.melee=melee;s.player.x,s.player.y=0,0
+  local edge=melee and 6/G.scale or .86
+  local a,b,c,e={role="minor",hp=25,x=edge-.1,y=0},{role="minor",hp=25,x=edge-.05,y=0},
+   {role="minor",hp=25,x=edge+.01,y=0},{role="minor",hp=25,x=-edge+.01,y=0}
+  s.adds={a,b,c,e}
+  assert(f:Damage() and a.hp==13 and b.hp<25 and b.hp>13 and c.hp==25 and e.hp==25)
+  s.nextShot=0;b.hp=1;b.ends=2
+  assert(f:Damage() and b.hp==0 and not b.ends and b.deadAt==s.time)
+ end
+end)
 local function sear()
  local f=G.New(1)
  local s=f.state

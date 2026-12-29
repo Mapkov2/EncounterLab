@@ -39,7 +39,8 @@ local function controlCast(s)
  end
  return wing
 end
-local function coach(s)
+local cacheKeys={["1"]="amp",["2"]="clear",["3"]="dome"}
+local function coach(s,bound)
  local p=s.player
  local name,action,detail,badge,next,at
  local function event(k,when)
@@ -110,6 +111,12 @@ local function coach(s)
   name=F.names.prime
   action=tr("Go to cannon %d's blue rear cache.","Zur blauen Kiste hinten für Kanone %d."):format(runner.id)
   detail=tr("Take ammo selects %s. Or pick a shell.","Holen wählt %s. Oder wähle direkt."):format(F.names[runner.plan])
+  if F.AtCache(p,runner) then
+   action=tr("Cannon %d: take %s.","Kanone %d: Nimm %s."):format(runner.id,F.names[runner.plan])
+   detail=(bound and bound["1"] and "" or "[1] ").."Titanshell   "..
+    (bound and bound["2"] and "" or "[2] ").."Realmbreaker   "..
+    (bound and bound["3"] and "" or "[3] ").."Aegis"
+  end
   badge=tr("YOUR CARGO","DEINE MUNITION")
  elseif mark and (not s.soak or mark.ends<=s.soak.ends) then
   name=F.names.crystal
@@ -150,13 +157,20 @@ local function notify(ui,ok,err)
   or err=="repeat" and tr("This cannon can't repeat its last shell.","Diese Kanone kann ihren letzten Schuss nicht wiederholen.")
   or err=="stunned" and tr("You are stunned.","Du bist betäubt.")
  or err=="noLeap" and tr("No leaping Burrower in range.","Kein springender Burrower in Reichweite.")
- or err=="exhausted" and tr("Your device lockout is active; an ally must operate it.","Dein Geräte-Debuff läuft; ein Mitspieler muss sie bedienen.")
+ or err=="exhausted" and tr("Wait for your device lockout to expire.","Warte, bis du das Gerät wieder bedienen kannst.")
   or tr("Not ready or no interruptible cast in range.","Nicht bereit oder kein kickbarer Cast in Reichweite.")
  ui:Notice(text)
 end
 local function action(ui,id,x,y)
  local f=ui.wcSoloFight
- if id=="kick" then notify(ui,f:Kick())
+ if id=="cache" then
+  local s=f.state
+  if not s.player.ammo then
+   for _,c in ipairs(s.cannons) do
+    if F.AtCache(s.player,c) then return notify(ui,f:Interact(cacheKeys[x])) end
+   end
+  end
+ elseif id=="kick" then notify(ui,f:Kick())
  elseif id=="stun" then notify(ui,f:Stun())
  elseif id=="aim" then
   ui.aiming="vixDome"

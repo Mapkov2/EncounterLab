@@ -1,10 +1,12 @@
 # EncounterLab · Worldcore Heroic
 
-**0.26.0-worldcore-lab · 29. Dezember 2026 · Nahkampf und Fernkampf**
+**0.26.1-worldcore-lab · 29. Dezember 2026 · Nahkampf und Fernkampf**
 
 ## Wie die Reviews in den Ablauf einfließen
 
-Für diese Fassung wurde [Max’ Originalkommentar von 37:15 bis 1:36:00](https://youtu.be/MSpqQfHG07Q?t=2235) lokal mit Whisper transkribiert. Die Zeitmarken beziehen sich auf das Video. Der Pull-Timer beginnt erst mit Kampfbeginn. Die Bildkontrolle nutzt einzelne Vorschaubilder im Abstand von zehn Sekunden. Bei [Whispyr](https://youtu.be/oWNsluNM3FA) standen die Bildfolge und die vorhandene Untertitelauswertung zur Verfügung. Ein erneuter Abruf seiner Tonspur gelang nicht. Die sieben vorhandenen Auswertungen öffentlicher Heroic-Pulls dienen als Zeitreferenzen. Die Reviews springen zwischen Szenen und Versuchen.
+Für diese Fassung wurden [Max’ Originalkommentar von 37:15 bis 1:36:00](https://youtu.be/MSpqQfHG07Q?t=2235) und [Whispyrs vollständige englische Tonspur von 55:14 Minuten](https://youtu.be/oWNsluNM3FA) lokal mit Whisper transkribiert. Die automatische Erkennung kann Namen und Zahlen verwechseln. Die Bildkontrolle nutzt einzelne Vorschaubilder im Abstand von zehn Sekunden und eine Detailaufnahme der Munitionsauswahl. Sieben vorhandene Auswertungen öffentlicher Heroic-Pulls dienen als Zeitreferenzen. Beide Reviews springen zwischen Szenen und Versuchen.
+
+Bei [23:56](https://youtu.be/oWNsluNM3FA?t=1436) erklärt Whispyr die Munitionswahl mit den Tasten 1, 2 und 3. Im Trainer steht 1 für Titanshell, 2 für Realmbreaker und 3 für Aegis. Die konkrete Zuordnung ist eine Trainingsentscheidung. Eigene Tastenbelegungen haben Vorrang. Bei [33:13](https://youtu.be/oWNsluNM3FA?t=1993) beschreibt er, warum das Positionieren vor dem verstärkten Rückstoß bei Gemellus so wichtig ist. Der Trainer warnt dafür drei Sekunden früher. Der Cast selbst bleibt unverändert.
 
 Die folgende Tabelle zeigt, welche Entscheidung im jeweiligen Moment zählt. Exakte Positionen, Laufgeschwindigkeiten, Schadenswerte und die NPC-Strategie sind Übungswerte. Die Belege und verbleibenden Unterschiede stehen in den verlinkten Einzelvergleichen.
 
@@ -31,7 +33,7 @@ Spring zur Marke, ungefähr zehn Sekunden zurück oder direkt vor einen der vier
 
 ## Übungen aus den beiden Besprechungen
 
-Die Zeitangaben springen in die Videos. Der Timer im Spiel läuft ab Pull. Die Hinweise beruhen auf den verfügbaren Videobildern und automatisch erstellten englischen Untertiteln. Die ZIP enthält weder Video- noch Tonspuren der Reviews.
+Die Zeitangaben springen in die Videos. Der Timer im Spiel läuft ab Pull. Die ZIP enthält weder die Aufnahmen noch die Transkripte der Reviews.
 
 | Kampf | Maximum | Whispyr | Was du üben kannst |
 |---|---|---|---|

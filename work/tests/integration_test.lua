@@ -2286,6 +2286,37 @@ test("Vixilath connects the native bridge, ground-aimed Aegis, cargo and Kick",f
  assert(not g.frame:IsShown() and ui.wcSoloFight.state.phase==3)
  ui:SelectEncounter("rashok")
 end)
+test("Vixilath connects unbound 1/2/3 only to an active cache, never to firing",function()
+ ui:Show();ui:SelectEncounter("vixilath");ui:Start(false,"operator")
+ for i=1,7 do now=now+.10;ui:Update(.1) end
+ local f=assert(ui.wcSoloFight);local s=f.state;local c=s.cannons[1]
+ local p,input=s.player,ui.input
+ local function key(k)
+  fire(input.frame,"OnKeyDown",k);fire(input.frame,"OnKeyUp",k)
+ end
+ assert(c.cache and c.ownRunner and c.previous=="amp")
+ key("1");assert(not p.ammo and c.cache,"cannot repeat the previous round")
+ local prev,mode=ui.options.bindings,ui.options.bindingPreset
+ ui.options.bindingPreset,ui.options.bindings="custom",{forward="3"}
+ input:RefreshBindings()
+ key("3");assert(not p.ammo and c.cache,"movement bindings win")
+ ui.options.bindings,ui.options.bindingPreset=prev,mode
+ input:RefreshBindings()
+ ui.wcSoloPaused=true;key("3");ui.wcSoloPaused=false
+ assert(not p.ammo and c.cache,"no selection during pause")
+ p.x=0;key("3");assert(not p.ammo and c.cache,"no pickup from across the bridge")
+ p.x,p.y=c.crate.x,c.crate.y
+ c.previous=nil
+ for k,kind in ipairs({"amp","clear","dome"}) do
+  c.cache,p.ammo=true,nil
+  key(tostring(k))
+  assert(p.ammo and p.ammo.kind==kind and p.ammo.cannon==1 and not c.cache,"wrong pickup "..kind)
+ end
+ p.x,p.y=c.x,c.y
+ assert(f:Interact("load"));p.sick=0
+ key("3");assert(c.mode=="loaded" and not s.dome,"number key fired the cannon")
+ ui:SelectEncounter("rashok")
+end)
 test("Vixilath reviews a real fall and continues the exact recovered state",function()
  ui:Show();ui:SelectEncounter("vixilath");ui:Start()
  local f=ui.wcSoloFight

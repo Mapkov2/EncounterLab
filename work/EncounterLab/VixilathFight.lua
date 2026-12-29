@@ -177,6 +177,7 @@ local function prime(s,i)
  end
  setDomeAim(s,.10,.26)
 end
+function F.AtCache(p,c) return c.cache and c.mode=="primed" and near(p,c.crate,.125) end
 local function pickup(s,c,a,kind)
  if not c.cache or c.mode~="primed" or a.ammo or a.sick>s.time then return false end
  kind=kind or c.plan

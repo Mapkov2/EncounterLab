@@ -240,7 +240,7 @@ local function refreshGuide(self,s)
     end
     local time=deadline and key~="done" and key~="reset" and not dead and ("  /  %.1f s"):format(math.max(0,deadline-s.time)) or ""
     local segment=s and s.cycle>0 and (s.aerial and (german() and "Flug " or "Air ") or (german() and "Boden " or "Ground "))..s.cycle.."  /  " or ""
-    if s and s.landings then segment=segment..(german() and "Boss-Schaden +" or "Boss damage +")..(s.landings*10).."%  /  " end
+    if s and s.landings then segment=segment..(german() and "Schaden durch Boss +" or "Damage from boss +")..(s.landings*10).."%  /  " end
     local critical,window=Guide.Critical(s)
     g.timer:SetText(critical and (critical.." / "..badge) or (segment..badge..time))
     if critical then

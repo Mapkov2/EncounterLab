@@ -1,3 +1,9 @@
+## 0.26.1-worldcore-lab
+
+- Choose ammunition at an active Vixilath cache with 1 (Titanshell), 2 (Realmbreaker) or 3 (Aegis). Existing bindings take priority. Loading and firing still require separate actions.
+- At Gemellus Prime, get up to three seconds of advance warning before empowered Gravity Pulse. The coach points out the gap between two push sources and calls for the final burn once the major adds are down. Attacks now cleave nearby constellation adds within reach.
+- Azhemoth’s landing bonus now explicitly describes the damage the boss deals. Updated the encounter notes using Whispyr’s original commentary and added regression tests for the cache and Gemellus coaching.
+
 ## 0.26.0-worldcore-lab
 
 - Choose among 40 starts in the solo lab. New drills cover eight Keth'rezar orbs, four Eccutus Staff tethers, loading and firing one Aegis cannon, and paired Oracle interrupts.

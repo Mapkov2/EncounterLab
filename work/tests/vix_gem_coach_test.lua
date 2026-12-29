@@ -34,6 +34,9 @@ for _,lang in ipairs({"enUS","deDE"}) do
  local n,a,d=vix(s)
  check(n==V.names.prime and has(a,"cache","Kiste") and d:find(V.names.amp,1,true),"available cache")
  s.player.x,s.player.y=c.crate.x,c.crate.y
+ n,a,d=vix(s,{["2"]=true})
+ check(a:find(V.names.amp,1,true) and d:find("[1]",1,true) and not d:find("[2]",1,true)
+  and d:find("[3]",1,true),"cache keys hide an existing binding")
  assert(f:Interact("get"))
  n,a=vix(s)
  check(n==V.names.amp and has(a,"Load","Laden"),"carry before empty-cache warning")

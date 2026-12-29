@@ -41,7 +41,7 @@ local function coach(s)
   if t and t>=s.time and (not at or t<at) then at,next=t,which end
  end
  local z=s.proliferate
- local mark,ownSear,rip,sear
+ local mark,ownSear,rip,sear,soon
  for _,m in ipairs(s.markers) do
   if m.from==p then
    if m.key=="rip" then mark=m elseif m.key=="sear" then ownSear=m end
@@ -49,7 +49,11 @@ local function coach(s)
   elseif m.key=="sear" then sear=true end
  end
  if z then event(F.names.stars,z.ends) end
- for _,e in ipairs(s.events) do if F.names[e.key] then event(F.names[e.key],e.at) end end
+ for _,e in ipairs(s.events) do
+  if F.names[e.key] then event(F.names[e.key],e.at) end
+  if e.key=="gravity" and s.shattered.swarm and e.at-s.time<=3 then soon=true end
+ end
+ local cast=not z and not mark and F.FindCast(s)
  if s.result then
   name=s.result=="won" and tr("Pull complete","Pull geschafft") or tr("Raid wipe","Raid-Wipe")
   action=s.result=="won" and tr("Gemellus Prime defeated.","Gemellus Prime besiegt.") or why(s.failKey)
@@ -79,38 +83,50 @@ local function coach(s)
   badge=not actual and tr("INVALID FORMATION","UNGÜLTIGE FORMATION")
    or s.shattered[actual] and tr("ALREADY USED","SCHON GESPIELT")
    or actual==s.plan and tr("HOLD POSITION","POSITION HALTEN") or tr("CHECK FORMATION","AUFSTELLUNG PRÜFEN")
- elseif ownSear and not mark and not F.FindCast(s) then
+ elseif ownSear and not mark and not cast and #s.pulses==0 then
   name=F.names.sear
   action=tr("YOUR SEAR: spread away from others. The circle follows you.","DEIN SEAR: Geh auf Abstand. Der Kreis folgt dir.")
   detail=tr("It pulses for six seconds and leaves no pool.","Er tickt sechs Sekunden lang und hinterlässt keine Pfütze.")
   badge=tr("ON YOU","AUF DIR")
- elseif s.constellation and not s.constellation.shieldDown and not mark and #s.pulses==0 then
-  name="Shield of Many"
-  action=tr("Switch to the constellation adds while the boss is shielded.",
-   "Wechsel auf die Konstellations-Adds, solange der Boss geschützt ist.")
-  detail=tr("Adds dead = shield down early. Kick Minoris and spread for a large add's Cosmic Rip.",
-   "Sterben die Adds, fällt der Schild früh. Kick Minoris und verteile dich beim Rip eines großen Adds.")
  else
-  local cast=F.FindCast(s)
+  local big,small=0,0
+  if s.constellation then
+   for _,a in ipairs(s.adds) do
+    if a.hp>0 then
+     if a.role=="major" then big=big+1 elseif a.role=="minor" then small=small+1 end
+    end
+   end
+  end
   if mark then
    name=F.names.rip
    action=tr("YOUR RIP: move to free ground at your blue-green marker.","DEIN RIP: Geh zu freiem Boden beim blaugrünen Marker.")
    detail=tr("The pool lasts two minutes. Keep it away from teammates and off the middle.",
     "Die Pfütze bleibt zwei Minuten. Leg sie nicht neben Mitspieler oder in die Mitte.")
    badge=tr("ON YOU","AUF DIR")
-  elseif #s.pulses>0 then
+  elseif #s.pulses>0 or soon then
    name=F.names.gravity
-   action=#s.pulses>1 and tr("Get between the two push sources.","Stell dich zwischen die beiden Rückstöße.")
+   local strong=soon or s.pulses[1].empowered
+   action=(#s.pulses>1 or big==2) and tr("Get between the two push sources.","Stell dich zwischen die beiden Rückstöße.")
+    or strong and tr("Move inward now. Keep the landing clear.","Jetzt nach innen. Halte die Landebahn frei.")
     or tr("Move inward against Gravity Pulse.","Lauf gegen Gravity Pulse nach innen.")
-   detail=s.pulses[1].empowered and tr("Each push is stronger. Leave room behind you.",
-     "Jeder Schub wird stärker. Lass hinter dir Platz.")
+   detail=strong and tr("Leave room behind you. Just running against it won't work.",
+     "Lass hinter dir Platz. Gegenlaufen allein reicht nicht.")
     or tr("There are several pushes, not just the first one.","Es gibt mehrere Rückstöße, nicht nur den ersten.")
   elseif cast then
    name=cast.role=="mercurial" and F.names.silence or F.names.sear
    action=tr("Interrupt the marked add.","Unterbrich das markierte Add.")
    detail=cast.role=="mercurial" and tr("Kick to split Mercurial. The copies share health; stack and cleave them.",
     "Kick zum Teilen. Die Kopien teilen sich HP; zieh sie zusammen und cleave sie.")
-    or tr("Minoris does not split when kicked.","Minoris teilt sich beim Kick nicht.")
+    or tr("Cleave nearby Minoris together.","Cleave eng stehende Minoris.")
+  elseif s.constellation then
+   name=s.constellation.shieldDown and F.names[s.constellation.name] or "Shield of Many"
+   action=big==2 and tr("Kill both large adds first.","Töte zuerst beide großen Adds.")
+    or small>0 and tr("Focus Minoris. Rotate kicks.","Fokus auf Minoris. Wechselt euch beim Kicken ab.")
+    or tr("Kill the large add.","Töte das große Add.")
+   detail=small>0 and big>0 and tr("Cleave nearby adds. Watch the large add's push.","Cleave nahe Adds. Achte auf den Rückstoß des großen Adds.")
+    or small>0 and tr("Cleave nearby adds together.","Cleave eng stehende Adds zusammen.")
+    or big==2 and tr("Stand between them for the pushes.","Stell dich beim Rückstoß zwischen die Adds.")
+    or tr("Dodge Rip and leave room for the push.","Meide Rip und lass Platz für den Rückstoß.")
   elseif s.wrack>1 then
    name="Astral Cinders / Wrack"
    action=tr("The healers are clearing a heal absorb. Avoid extra damage.",
@@ -127,7 +143,7 @@ local function coach(s)
    detail=tr("Sear leaves no pool. Avoid Null Zones.","Sear hinterlässt keine Pfütze. Meide Null Zones.")
   else
    name=F.names.dust
-   action=s.shatterCount==3 and tr("Finish Gemellus before the fourth cast ends.","Besieg Gemellus vor Ende des vierten Casts.")
+   action=s.shatterCount==3 and tr("Burn Gemellus now (+60%).","Jetzt Gemellus bursten (+60%).")
     or tr("Keep attacking. Plan the next unused constellation.","Greif weiter an. Plane die nächste unbenutzte Konstellation.")
    detail=tr("Each broken constellation increases damage taken by Gemellus by 20%%.","Jede gebrochene Konstellation erhöht den Schaden auf Gemellus um 20%%."):format()
   end

@@ -4,6 +4,8 @@ The linked review chapters describe placement and decisions. Their timestamps ar
 
 ## Forgewatcher Eccutus
 
+[Whispyr at 20:39](https://youtu.be/oWNsluNM3FA?t=1239) describes four tethered players in his group. Select the four-tether Staff drill to practice that assignment. The standard pull uses three.
+
 At [49:13](https://youtu.be/MSpqQfHG07Q?t=2953), Maximum describes roughly half the matrices moving with players. The trainer previews the incoming drops and attaches four or five of the nine to carriers. Remaining matrices land at the indicated stationary locations. [At 50:41](https://youtu.be/MSpqQfHG07Q?t=3041) he calls for a beam rotation. Eight stacks is a local handoff rule. [At 52:46](https://youtu.be/MSpqQfHG07Q?t=3166) he distinguishes the visible three tethers from four in a larger raid. The four-tether drill averages all four positions until lock and continues through the last Forge. Both Staff starts use 32% health to approximate arrival from a full pull.
 
 | Evidence | What the player can practice |
@@ -22,6 +24,8 @@ The [6:56 reference kill](https://www.warcraftlogs.com/reports/26GPx4n7ChL9K8Tp?
 - [Whispyr at 20:20](https://www.youtube.com/watch?v=oWNsluNM3FA&t=1220s) shows the beams converging at the edge. The trainer anchors the emitters on the circular rim. In this practice strategy, twelve NPCs form three shifts for four lanes. You open your lane and move aside at about eight stacks. The next soaker physically steps in. Standing in front still intercepts the beam. A pink ring marks the handoff threshold. Individual stack counts contribute to the shared health pool, including damage from lingering stacks after the swap. Staffing, rotation and damage weights are trainer choices. Healing remains pooled.
 
 ## Vixilath
+
+[Whispyr at 23:56](https://youtu.be/oWNsluNM3FA?t=1436) explains the three number keys at the cache. In the trainer, unbound keys 1, 2 and 3 select Titanshell, Realmbreaker and Aegis respectively. The exact key order is a training choice. The buttons remain available when keys are reassigned.
 
 At [59:32](https://youtu.be/MSpqQfHG07Q?t=3572), Maximum describes a separate lockout on each cannon's previous round. The planner considers both cannons together after a missed load to avoid accidentally suggesting two Titanshells when a complementary pair is possible. [At 1:01:11](https://youtu.be/MSpqQfHG07Q?t=3671) he describes one person handling both jobs on Heroic. The Aegis drill starts at the left cache before the third priming. Carry the round, load the gun, wait for the displayed device cooldown, aim off the boss and fire before the second Omega. The assistant will let the window expire if you skip your shot.
 

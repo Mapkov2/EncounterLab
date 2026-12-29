@@ -4,6 +4,8 @@ The two video clocks below refer to Maximum’s review and Whispyr’s melee ses
 
 ## Gemellus Prime
 
+[Whispyr at 29:56](https://youtu.be/oWNsluNM3FA?t=1796) explains grouping and interrupting the smaller adds. A player attack now cleaves other nearby Minoris in reach. At [33:13](https://youtu.be/oWNsluNM3FA?t=1993) he emphasizes positioning before the empowered knockback. The coach gives three seconds of extra warning and points out the gap while both sources are alive. This lead time is a coaching choice. At [33:43](https://youtu.be/oWNsluNM3FA?t=2023) he describes finishing the two major adds before burning Prime with the 60% bonus.
+
 At [1:03:28](https://youtu.be/MSpqQfHG07Q?t=3808) Maximum connects repeated interrupts, shared health and cleaving the grouped copies. Both the player and the simulated raid now gain cleave from living copies near Prime. Hitting a distant copy still removes one hit from the same pool. Follow-up casts during the player's interrupt cooldown no longer call for a personal kick. The damage coefficient is a training value.
 
 | Evidence | What happens in the trainer |
@@ -43,6 +45,8 @@ At [1:21:55](https://youtu.be/MSpqQfHG07Q?t=4915) Maximum explains the shared hi
 The Minoris assignment heuristic gives a fresh circle to the least marked eligible players before repeating. The two targets of one cast are always distinct. The footage cannot establish the server's target-selection algorithm. The training raid steps inward for Gravity Pulse, retaining priority for a designated Rip drop or star. The three expanding waves show the three simulated pushes. Their individual displacement distances remain estimates.
 
 ### The Oracle
+
+[Whispyr at 37:22](https://youtu.be/oWNsluNM3FA?t=2242) describes four linked casters. Each player interrupts their own cast. The paired drill assigns two players to interrupt first and leaves the other pair to follow.
 
 The active Threads at [Whispyr 37:00](https://youtu.be/oWNsluNM3FA?t=2220) have a brighter blue-white center than the warnings. The gold sectors at [Maximum 1:20:00](https://youtu.be/MSpqQfHG07Q?t=4800) and [Whispyr 41:30](https://youtu.be/oWNsluNM3FA?t=2490) cover lanes right to the platform edge. Each drawn boundary now intersects the circular rim from Arator's offset position. There is no longer a thin, unintended safe strip on the far side. The two opposite openings and exact angles remain the trainer's geometry.
 
