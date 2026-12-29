@@ -222,8 +222,8 @@ function UI:ShowEncounters(category)
     self:Modal(selectorText(raid.title,raid.german))
     self.modal:SetHeight(172+#raid.bosses*40);self.modalBody:SetHeight(45)
     self.modalBody:SetText(category=="worldcore" and selectorText(
-        "Journal Preview: Xal'atath is playable, but the timing and arena are not PTR-verified.",
-        "Journal-Vorschau: Xal'atath ist spielbar, aber Timing und Arena sind nicht PTR-bestätigt.")
+        "Solo lab offers melee, ranged, slow motion and rewind.\nXal'atath is a Journal preview. Timing and arena are not PTR-verified.",
+        "Im Solo-Labor kannst du Nahkampf, Fernkampf, Zeitlupe und Rücksprünge wählen.\nXal'atath ist eine Journal-Vorschau. Timing und Arena sind nicht PTR-bestätigt.")
         or selectorText("Choose an encounter to see its drills and settings.",
         "Wähle einen Boss, um die Übungen und Einstellungen zu öffnen."))
     for i,entry in ipairs(raid.bosses) do
@@ -231,10 +231,11 @@ function UI:ShowEncounters(category)
         local label=entry.german and selectorText(name,entry.german) or
             ((id=="archaedas" or id=="kethrezar" or (EL.WorldcoreSoloSpecs and EL.WorldcoreSoloSpecs[id])) and name or L[name])
         local y=109+(i-1)*40
-        self:ModalButton(label,22,y,briefings[id] and 426 or 586,function() chooseBoss(self,id) end):Selected(self.options.scenario==id)
+        self:ModalButton(label,22,y,briefings[id] and 302 or 586,function() chooseBoss(self,id) end):Selected(self.options.scenario==id)
         if briefings[id] then
             local guide=id=="xalatath" and selectorText("Journal guide","Journal-Guide") or selectorText("Briefing","Kurz erklärt")
-            self:ModalButton(guide,460,y,148,function() brief(self,id,label) end)
+            self:ModalButton(guide,334,y,130,function() brief(self,id,label) end)
+            self:ModalButton(selectorText("Solo lab","Solo-Labor"),474,y,134,function() self:ShowWorldcoreLab(id) end)
         end
     end
     if category=="worldcore" and self.ShowWorldcoreCoop then

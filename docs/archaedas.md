@@ -9,6 +9,8 @@ rings and moving Eclipse front from the PTR room as reference.
 
 ## Lockdown Network
 
+The [current comparison](fidelity-archaedas-xalatath.md) covers three public pulls and the solo lab. Apparatuses initially tether the nearest actor. Free allies bring a tether toward the lit edge so their opposite group can interrupt. The stronger orange line identifies your tether. A kick transfers it. Defense Matrix reduces direct damage by 99% until the Apparatus crosses, so automatic attacks prioritize other targets. The separate interrupt assignment can belong to a different player.
+
 1. **Lockdown:** separate your mark from the other players during its **6 seconds**;
    it explodes within **8 yards** and knocks back nearby players.
 2. **Count your links** in the five-mark version. The four-link player is the hub.

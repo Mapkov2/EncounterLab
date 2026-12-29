@@ -33,11 +33,22 @@ end
 local function mix(a,b,f) return a+(b-a)*f end
 local function clamp(f) return min(1,max(0,f)) end
 local function d2(x,y,u,v) return (x-u)^2+(y-v)^2 end
-local function contact(ax,ay,bx,by,x,y,r)
+local function contact(ax,ay,bx,by,x,y,r,first)
     local dx,dy=bx-ax,by-ay
     local len=dx*dx+dy*dy
-    local f=len>0 and clamp(((x-ax)*dx+(y-ay)*dy)/len) or 0
-    return d2(ax+f*dx,ay+f*dy,x,y)<=r*r
+    local f=len>0 and ((x-ax)*dx+(y-ay)*dy)/len or 0
+    local q=clamp(f)
+    if d2(ax+q*dx,ay+q*dy,x,y)>r*r then return false end
+    if not first or len==0 then return true,q end
+    -- Entry time on the relative ray, including contacts before its closest point.
+    return true,clamp(f-sqrt(max(0,(r*r-d2(ax+f*dx,ay+f*dy,x,y))/len)))
+end
+A.blastLength,A.blastSlope=14,.53
+function A.InBlast(h,x,y)
+    local dx,dy=x-h.x,y-h.y
+    local u,v=cos(h.angle),sin(h.angle)
+    local forward=dx*u+dy*v
+    return forward>0 and forward<A.blastLength and math.abs(dy*u-dx*v)<forward*A.blastSlope
 end
 
 -- Keep the footprint just inside the rock props. Aim, impact, collision and rebound use this same point.
@@ -88,18 +99,22 @@ local function hurt(self,reason,damage,key,spacing)
     s.hitThrottle=s.hitThrottle or {}
     if s.time<(s.hitThrottle[key] or 0) then return false end
     s.hitThrottle[key]=s.time+(spacing or 1)
+    if s.landings and key~="core" and key~="shardling" and key~="jagged" and key~="gold" then
+        damage=damage*(1+.1*s.landings)
+    end
     if s.time<(s.defensiveUntil or 0) then damage=damage*.55 end
     if key=="earth" then s.earthHitAt=s.time end
     s.health=max(0,(s.health or 100)-damage)
     s.lastDamage={reason=reason,time=s.time}
-    if key~="tremor" and key~="gold" and key~="core" and key~="stompDot" and key~="reboundPulse" and key~="spikeDot" and key~="spikeBurst" and key~="stomp" and key~="delugeDot" and key~="jagged" then s.coachError={reason=reason,time=s.time} end
+    if key~="collision" and key~="tremor" and key~="gold" and key~="core" and key~="stompDot" and key~="reboundPulse" and key~="spikeDot" and key~="spikeBurst" and key~="stomp" and key~="delugeDot" and key~="jagged" then s.coachError={reason=reason,time=s.time} end
     if s.health<=0 then fail(self,reason) end
     return true
 end
+function A.Stunned(s) return s.collision and s.time>=s.collision.at end
 function A.Defend(sim)
     local s=sim.state
     if not s.ranged or s.player.dead or s.defeated or s.status~="running"
-        or s.time<(s.defensiveReady or 0) then return false end
+        or A.Stunned(s) or s.time<(s.defensiveReady or 0) then return false end
     s.defensiveUntil,s.defensiveReady=s.time+7,s.time+60
     return true
 end
@@ -125,22 +140,32 @@ end
 function A.SlingConflict(s,x,y)
     local h=s.shots[1]
     if not h or not h.own then return end
+    local reason,cx,cy,at
     for _,k in ipairs(s.wallCrystals) do
-        if contact(h.x,h.y,x,y,k.x,k.y,2.8) then return "Sling hit a crystal at the wall",k.x,k.y end
+        local hit,f=contact(h.x,h.y,x,y,k.x,k.y,2.8,true)
+        if hit and (not at or f<at) then reason,cx,cy,at="Sling hit a crystal at the wall",k.x,k.y,f end
     end
     for j=2,#s.shots do
         local k=s.shots[j]
-        if contact(h.x,h.y,x,y,k.x,k.y,2) or contact(h.x-k.x,h.y-k.y,x-k.ex,y-k.ey,0,0,2.6) then
-            return "Sling crossed another crystal's path"
+        -- In a full pull both crystals move. Only the isolated aiming drill
+        -- also rejects crossing the other crystal's launch point.
+        local hit,f=contact(h.x-k.x,h.y-k.y,x-k.ex,y-k.ey,0,0,2.6,true)
+        if not hit and not s.ranged then hit,f=contact(h.x,h.y,x,y,k.x,k.y,2,true) end
+        if hit and (not at or f<at) then
+            reason,cx,cy,at="Sling crossed another crystal's path",mix(h.x,x,f),mix(h.y,y,f),f
         end
     end
+    return reason,cx,cy,at
 end
 local function lock(self)
     local s=self.state
     for i,h in ipairs(s.shots) do h.ex,h.ey=target(s,h,i);h.locked=true end
     local h=s.shots[1]
-    local conflict=A.SlingConflict(s,h.ex,h.ey)
-    if conflict then fail(self,conflict) end
+    local conflict,_,_,f=A.SlingConflict(s,h.ex,h.ey)
+    if not conflict then return end
+    if self.drill then return fail(self,conflict) end
+    local at=mix(s.time,s.nextEventAt,f)
+    s.collision={reason=conflict,at=at,ends=at+8,tick=at+1}
 end
 local function land(s)
     for _,h in ipairs(s.shots) do
@@ -209,6 +234,10 @@ function A.SpikePlacement(s)
     if d2(p.x,p.y,0,0)<dropEdge^2 then return "inside" end
     return "clear"
 end
+function A.Bonded(s)
+    local a,b=s.adds[1],s.adds[2]
+    return b and not a.broken and not b.broken and d2(a.x,a.y,b.x,b.y)<=40^2
+end
 local function breakAdd(s,h,i)
     if h.broken then return end
     h.health,h.broken=.01,true
@@ -223,7 +252,33 @@ local function damageBoss(s,amount)
     s.bossHealth=max(s.canFinish and 0 or .001,before-amount)
     return before-s.bossHealth
 end
+function A.MeleeTarget(s)
+    if not s.ranged or s.player.dead or s.defeated or A.Stunned(s) then return end
+    if not s.aerial then return s.boss,s.boss.radius+5,"boss" end
+    -- Kite your own fixate at the edge of melee. Never redirect a swing
+    -- to the healthier add on the opposite side of the room.
+    local p=s.player
+    local best,index,dist,kind,reach
+    for i,h in ipairs(s.shardlings) do
+        local d=d2(p.x,p.y,h.x,h.y)
+        if not h.raider and d<=5^2 then return h,5,"shardling",i end
+        if not dist or d<dist then best,index,dist,kind,reach=h,i,d,"shardling",5 end
+    end
+    for i,h in ipairs(s.adds) do
+        if not h.broken then
+            local d=d2(p.x,p.y,h.x,h.y)
+            if not dist or d<dist or (kind=="shardling" and d<=7.5^2) then
+                best,index,dist,kind,reach=h,i,d,"add",7.5
+            end
+        end
+    end
+    return best,reach,kind,index
+end
 function A.Target(s)
+    if s.melee then
+        local h,reach,kind,i=A.MeleeTarget(s)
+        return h,kind,i,reach
+    end
     if not s.aerial then return s.boss,"boss" end
     local p=s.player
     local best,index,dist
@@ -251,17 +306,27 @@ function A.Target(s)
 end
 function A.Shoot(sim)
     local s=sim.state
-    if not s.ranged or s.player.dead or s.defeated or s.status~="running" then return false,"inactive" end
+    if not s.ranged or s.player.dead or s.defeated or s.status~="running" or A.Stunned(s) then return false,"inactive" end
     if s.time<(s.shotReady or 0) then return false,"cooldown" end
-    local h,kind,i=A.Target(s)
+    local h,kind,i,reach=A.Target(s)
     if not h then return false,"no target" end
     local p=s.player
-    if d2(p.x,p.y,h.x,h.y)>48^2 then return false,"range" end
+    if s.melee then
+        if not EL.InMelee(s,h,reach) then return false,"range" end
+    elseif d2(p.x,p.y,h.x,h.y)>48^2 then return false,"range" end
     local amount=kind=="boss" and A.shotDamage or kind=="add" and .095 or .29
     if s.burnActive and kind=="boss" then amount=amount*2 end
     if s.aerial and kind=="boss" then amount=amount*.01 end
     if kind=="boss" then amount=damageBoss(s,amount)
     elseif kind=="add" then
+        if A.Bonded(s) then return false,"bond" end
+        for j=#s.shardlings,1,-1 do
+            local small=s.shardlings[j]
+            if d2(h.x,h.y,small.x,small.y)<=8^2 then
+                small.health=small.health-.145
+                if small.health<=0 then table.remove(s.shardlings,j) end
+            end
+        end
         h.health=max(0,h.health-amount)
         if h.health<=.01 then breakAdd(s,h,i) end
     else
@@ -285,6 +350,7 @@ function A.GoldPool(s,unit)
     end
 end
 local function beginBurn(s)
+    s.landings=(s.landings or 0)+1
     for _,h in ipairs(s.cover) do pool(s,h.x,h.y,3.8) end
     -- Group tactic seen after the landing: tank near a cluster of burn pools.
     -- Pick a covered side, but stay between the gold and the arena center.
@@ -304,7 +370,7 @@ local function beginBurn(s)
     s.burnReached,s.descentPath,s.failedDescent=nil,nil,nil
     s.boss.x,s.boss.y,s.boss.z=0,0,0
     s.descentFX={x=0,y=0,time=s.time}
-    s.cover,s.orbs,s.shardlings={},{},{}
+    s.cover,s.orbs,s.shardlings,s.adds={},{},{},{}
     if s.cycle==2 then
         -- Ramp the raid through the entire final ground phase, never drop HP at a scripted kill.
         s.finalRaidDps=max(.0012,(s.bossHealth-.12)/(403-s.time))
@@ -439,8 +505,7 @@ local function event(self,id)
         s.nextOrb=s.time;s.orbEmits=5
         phase(s,"Radiant Deluge",s.nextEventAt)
     elseif id=="husks" then
-        for i,h in ipairs(s.adds) do breakAdd(s,h,i) end
-        s.adds={}
+        if #s.cover==2 then s.adds={} end
         phase(s,"Crystalized Crust: find a husk",s.nextEventAt)
     elseif id=="descent" then
         s.descentPath={starts=s.nextEventAt-.75,ends=s.nextEventAt}
@@ -501,16 +566,14 @@ local function stepMechanics(self,dt)
             s.nextCore=s.nextCore+3
             hurt(self,echoes>0 and "Unbound Echoes" or "Pulsing Core",living*4*pressure,"core",1)
         end
-        for _,h in ipairs(s.adds) do
-            if not h.broken then
-                local remaining=s.cycle==1 and 43.96 or 63.845
-                h.health=max(.06,h.health-dt*.94/remaining)
+        local bonded=A.Bonded(s)
+        for i,h in ipairs(s.adds) do
+            if not h.broken and not bonded then
+                h.health=h.health-dt*(s.cycle==1 and .02255 or .01553)
+                if h.health<=.01 then breakAdd(s,h,i) end
             end
             if not h.broken and t>=h.nextBlast-1e-8 then
-                local dx,dy=p.x-h.x,p.y-h.y
-                local forward=dx*cos(h.angle)+dy*sin(h.angle)
-                local side=dx*-sin(h.angle)+dy*cos(h.angle)
-                if forward>0 and forward<14 and math.abs(side)<forward*.53 then fail(self,"Radiant Blast") end
+                if A.InBlast(h,p.x,p.y) then fail(self,"Radiant Blast") end
                 h.nextBlast=h.nextBlast+9
             end
         end
@@ -572,7 +635,7 @@ local function stepMechanics(self,dt)
         local pulse=s.reboundPulse
         if pulse and t>=pulse.next then
             s.reboundPulseFX={x=s.boss.x,y=s.boss.y,time=t}
-            hurt(self,"Crystalline Rebound",s.cycle==2 and 20 or 17,"reboundPulse",.5)
+            hurt(self,"Crystalline Rebound",17,"reboundPulse",.5)
             pulse.left=pulse.left-1;pulse.next=pulse.next+2
             if pulse.left<=0 then s.reboundPulse=nil;s.criticalOverlap=nil end
         end
@@ -589,14 +652,15 @@ local function stepMechanics(self,dt)
             s.delugeDot.tick=s.delugeDot.tick+1
         end
     end
-    if not self.drill and not s.aerial and not s.defeated then
+    if not self.drill and not s.aerial and not s.defeated and not A.Stunned(s) then
         local raidDps=s.finalRaidDps or (s.cycle<2 and .0018 or .00118)
         if s.burnStart and #s.raid>0 then
             -- Credit only the NPCs actually standing in transformed pools.
             -- The player's own bonus is applied separately by Shoot.
             local buffed=0
             for _,unit in ipairs(s.raid) do
-                if A.GoldPool(s,unit) then buffed=buffed+1 end
+                if (unit.role~="melee" or d2(unit.x,unit.y,s.boss.x,s.boss.y)<=(s.boss.radius+5)^2)
+                    and A.GoldPool(s,unit) then buffed=buffed+1 end
             end
             raidDps=raidDps*(1+buffed/#s.raid)
         end
@@ -612,10 +676,18 @@ local function stepMechanics(self,dt)
             s.bleed.tick=s.bleed.tick+2
         end
     end
-    if s.healAt and t>=s.healAt and not s.player.dead then
+    if A.Stunned(s) then
+        local c=s.collision
+        if t>=c.tick then
+            hurt(self,c.reason,18,"collision",.5)
+            c.tick=c.tick+1
+            if c.tick>c.ends+.01 then s.collision=nil end
+        end
+        s.healAt=t+.4
+    elseif s.healAt and t>=s.healAt and not s.player.dead then
         s.health=min(100,(s.health or 100)+(s.burnActive and 8 or 4));s.healAt=t+.4
     end
-    EL.AzhemothRaid.Update(s,dt)
+    if not A.Stunned(s) then EL.AzhemothRaid.Update(s,dt) end
     s.lines={}
     s.slingConflict,s.conflictX,s.conflictY=nil,nil,nil
     for i,h in ipairs(s.shots) do
@@ -711,8 +783,13 @@ local function hazards(self)
     end
 
 end
+local stunnedInput={}
 local function step(self,input,dt)
     if self.state.player.dead and not self.drill then self.state.status="wiped";return end
+    if A.Stunned(self.state) then
+        input=stunnedInput
+        self._jumpQueued,self._planarVX,self._planarVY=false,0,0
+    end
     dt=min(dt,max(0,self.duration-self.state.time))
     self.baseStep(self,input,dt,self.state.elapsed+dt)
     if self.state.ranged and input.shoot then A.Shoot(self) end
@@ -729,6 +806,7 @@ local function revive(self)
     local s,p=self.state,self.state.player
     p.x,p.y,p.previousX,p.previousY=0,-5,0,-5
     s.status="running";s.assisted=true;s.health=100;s.bleed=nil;s.delugeDot=nil;s.coachError=nil
+    s.collision=nil
     if s.failedDescent then beginBurn(s) end
     return true
 end

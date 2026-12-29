@@ -6,12 +6,12 @@ local function cue(key,name,who,enAction,enWhy,deAction,deWhy)
     cues[key]={name,who,enAction,enWhy,deAction,deWhy}
 end
 -- Names stay as in the journal/log. The second line is the action, not another spell name.
-cue("ready","Azhemoth","range","Start at range, then follow each callout.","You play Ranged DPS. The NPC tanks handle the boss and tank swaps.",
-    "Starte auf Distanz. Folge dann den Ansagen.","Du spielst Range-DD. Die NPC-Tanks übernehmen den Boss und den Tankwechsel.")
-cue("reset","Azhemoth","range","Get back to the ranged group. Stay off dark ground.","Watch the Next line to prepare without leaving your current safe spot early.",
-    "Geh zurück zur Range-Gruppe. Meide dunkle Flächen.","Bei „Als Nächstes“ siehst du, was kommt. Bleib bis dahin auf freiem Boden.")
-cue("other","Bonecrumble Slam","tank","No action for you. Stay with the ranged group.","The current NPC tank takes the hit, then the two tanks switch.",
-    "Keine Aufgabe für dich. Bleib bei der Range-Gruppe.","Der aktive NPC-Tank nimmt den Schlag. Danach wechseln sich die Tanks ab.")
+cue("ready","Azhemoth","range","Get into attack range and watch your assignments.","The NPC tanks handle the boss and tank swaps.",
+    "Geh in Angriffsreichweite und achte auf deine Aufgaben.","Die NPC-Tanks übernehmen den Boss und den Tankwechsel.")
+cue("reset","Azhemoth","range","Get back in reach. Stay off dark ground.","Watch the next call before leaving your safe spot.",
+    "Geh wieder in Reichweite. Meide dunkle Flächen.","Achte auf die nächste Ansage, bevor du den sicheren Platz verlässt.")
+cue("other","Bonecrumble Slam","tank","Stay clear of the active tank.","The current NPC tank takes the hit, then the two tanks switch.",
+    "Keine Aufgabe für dich. Halte Abstand zum Tank.","Der aktive NPC-Tank nimmt den Schlag. Danach wechseln sich die Tanks ab.")
 cue("stomp","Earthfracture Stomp","raid","Stay on clean ground while the boss moves out.","The tank drops the dark pool at the edge, then brings the boss back in for Sling.",
     "Bleib auf freiem Boden, während der Boss rausläuft.","Der Tank legt die dunkle Fläche am Rand ab und zieht den Boss für Sling zurück zur Mitte.")
 cue("aim","Crystalline Sling","you","You have the red tether. Aim it at an empty wall spot.","Move to turn the line. Never aim across another shot, through the boss or into an old wall crystal. The ground preview shows the impact.",
@@ -56,18 +56,20 @@ cue("criticalExit","Fractured Earth + Crystalline Rebound","you","Your puddle is
     "Deine Pfütze liegt. Sofort raus, aber nicht durch eine blaue Bahn.","Die Pfütze tickt weiter. Bleib bis zum letzten Raidpuls in der Lücke. Ein Personal hilft, ersetzt aber nicht das Rauslaufen.")
 cue("criticalHold","Fractured Earth + Crystalline Rebound","raid","Stay on clean ground until the last pulse.","Even after the crystals are gone, Rebound still pulses. Do not cut through a puddle to regroup.",
     "Bleib bis zum letzten Puls auf freiem Boden.","Auch nachdem die Kristalle weg sind, pulst Rebound noch. Lauf auf dem Rückweg nicht durch eine Pfütze.")
-cue("ascend","Brilliant Ascent","raid","Switch from boss to adds as he takes off.","Two Unbound Azerite need to stay apart. Follow a ranged group, not the tank or the add's front.",
-    "Wechsle vom Boss auf die Adds, sobald er abhebt.","Die beiden Unbound Azerite bleiben getrennt. Folge einer Range-Gruppe, nicht dem Tank oder der Front des Adds.")
-cue("adds","Unbound Azerite","raid","Bring both large adds down to 1% together.","Stay behind your add, away from its frontal. The shot swaps to the healthier add if it is in range. The boss takes almost no damage in the air.",
-    "Bring beide großen Adds möglichst gleichzeitig auf 1 %.","Bleib hinter dem Add, raus aus der Front. Der Übungsschuss wechselt zum gesünderen Add, wenn es in Reichweite ist. Der Boss ist in der Luft fast immun.")
+cue("ascend","Brilliant Ascent","raid","Switch to adds when the boss takes off.","The tanks separate the two Unbound Azerite. Approach from behind.",
+    "Wechsle beim Abheben auf die Adds.","Die Tanks trennen die beiden Unbound Azerite. Geh von hinten heran.")
+cue("adds","Unbound Azerite","raid","Bring both large adds down to 1% together.","Stay behind your add. Attacks also hit nearby Shardlings.",
+    "Bring beide großen Adds möglichst gleichzeitig auf 1 %.","Bleib hinter dem Add. Du triffst kleine Adds in seiner Nähe mit.")
+cue("bond","Resonant Bond","raid","Large adds immune. Dodge while tanks separate them.","They must be more than 40 yards apart. No crystal means no cover.",
+    "Große Adds immun. Weich aus, bis die Tanks sie trennen.","Sie brauchen mehr als 40 Meter Abstand. Ohne Kristall fehlt die Deckung.")
 cue("balance","Unbound Echoes","raid","One add hardened early. Finish the other now!","The surviving add deals 30% more damage immediately and stacks again every 5 sec. Keep dodging orbs.",
     "Ein Add ist schon erstarrt. Erledige jetzt das andere!","Das zweite Add macht sofort 30 % mehr Schaden; alle 5 Sek. kommt ein weiterer Stapel dazu. Weich den Kugeln aus.")
 cue("kite","Fixate - Azerite Shardling","you","Pink line on you! Kite away from the raid and add fronts.","Don't let the Shardling reach you: its melee adds a stacking Jagged Fists bleed.",
     "Pinke Linie auf dir! Kite außen herum, weg von Gruppe und Frontals.","Lass das kleine Add nicht an dich ran. Seine Treffer stapeln die Blutung Jagged Fists.")
-cue("kiteWatch","Fixate - Azerite Shardling","other","You're not fixated. Let the kiters go wide; shoot the large adds.","Keep their path clear and stay behind an Unbound Azerite. Bring the two large adds to 1% together.",
-    "Kein Fixate auf dir. Lass den Kitern außen Platz und schieß auf die großen Adds.","Bleib hinter einem Unbound Azerite. Bring beide großen Adds möglichst gleichzeitig auf 1 %.")
-cue("delugeWatch","Radiant Deluge + Fixate","other","Dodge between orbs and leave the kiters a clear route.","Keep shooting the large adds from behind. Don't cross the pink tethers to follow a kiter.",
-    "Weich zwischen den Kugeln aus und lass den Kitern den Weg frei.","Schieß weiter von hinten auf die großen Adds. Lauf den pinken Linien nicht hinterher.")
+cue("kiteWatch","Fixate - Azerite Shardling","other","No fixate on you. Give kiters room and attack the large adds.","Stay behind an Unbound Azerite. Bring both large adds to 1% together.",
+    "Kein Fixate auf dir. Lass den Kitern Platz und greif die großen Adds an.","Bleib hinter einem Unbound Azerite. Bring beide großen Adds möglichst gleichzeitig auf 1 %.")
+cue("delugeWatch","Radiant Deluge + Fixate","other","Dodge between orbs and leave the kiters a clear route.","Attack the large adds from behind. Keep the pink tethers clear.",
+    "Weich zwischen den Kugeln aus und lass den Kitern den Weg frei.","Greif die großen Adds von hinten an. Lauf den pinken Linien nicht hinterher.")
 cue("deluge","Radiant Deluge","raid","Step into the gaps between the gold-blue orbs.","An orb hit leaves a burn. If you're also fixated, keep kiting through a clear gap.",
     "Geh seitlich in die Lücken zwischen den gold-blauen Kugeln.","Kugeltreffer brennen nach. Wenn du auch Fixate hast, kite weiter durch eine freie Lücke.")
 cue("delugeKite","Radiant Deluge + Fixate","you","Dodge between the orbs while kiting your Shardling.","Keep moving sideways into open space. Don't run into the add group's frontal.",
@@ -80,13 +82,16 @@ cue("safe","Shattering Descent","raid","You are in cover. Stay in the strip unti
     "Du bist geschützt. Bleib bis zum Einschlag im Streifen.","Erst danach werden die alten dunklen Pfützen gold. Das ist dein Schadensfenster, nicht dein Schutz.")
 cue("burn","Crumbled Azerite","range","Now step into a gold pool: double damage and healing.","The tank brings the boss toward the gold. Use your damage cooldowns in a pool before it shrinks, and watch the fire ticks.",
     "Jetzt in eine goldene Pfütze: doppelter Schaden und doppelte Heilung.","Der Tank zieht den Boss Richtung Gold. Nutz deine Schadens-CDs in der Pfütze, bevor sie schrumpft, und achte auf den Feuerschaden.")
-cue("buff","Crumbled Azerite","range","Buff active. Keep shooting, watch your HP.","You only get the training damage bonus while in the gold pool. Leave if you need to survive or when the pool runs out.",
+cue("buff","Crumbled Azerite","range","Buff active. Keep attacking, watch your HP.","You only get the training damage bonus while in the gold pool. Leave if you need to survive or when the pool runs out.",
     "Buff aktiv. Mach Schaden und behalte deine HP im Blick.","Im Training zählt der Bonus, solange du im Gold stehst. Geh raus, wenn die HP knapp werden oder die Pfütze verschwindet.")
-cue("finish","Azhemoth","range","Finish Azhemoth. Hold or tap the shot key while you move.","The last practice mechanic is complete. Damage now determines when the boss falls.",
-    "Erledige Azhemoth. Halte oder tippe die Schusstaste beim Laufen.","Die letzte Übungsmechanik ist erledigt. Jetzt entscheidet der Schaden, wann der Boss fällt.")
+cue("buffFar",cues.buff[1],"range","Buff active. Boss out of reach.",cues.buff[4],"Buff aktiv. Boss außer Reichweite.",cues.buff[6])
+cue("finish","Azhemoth","range","Finish Azhemoth. Hold or tap attack while you move.","The last practice mechanic is complete. Damage now determines when the boss falls.",
+    "Erledige Azhemoth. Greif im Laufen an.","Die letzte Übungsmechanik ist erledigt. Jetzt entscheidet der Schaden, wann der Boss fällt.")
 cue("done","Azhemoth defeated","range","Pull complete. Repeat it to practice your reactions.","This rehearsal ends after the six-crystal section seen in the PTR video.",
     "Pull geschafft. Wiederhol ihn, um die Reaktionen zu üben.","Diese Probe endet nach der Sechs-Kristall-Phase aus dem PTR-Video.")
 
+cue("collision","Crystalline Sling","raid","Crystals collided. The raid is stunned!","The stun lasts 8 seconds. Keep moving crystals apart and avoid the ones already on the wall.",
+    "Kristalle kollidiert! Der Raid ist betäubt.","Die Betäubung dauert 8 Sekunden. Trenn die Flugbahnen und halte Abstand zu alten Wandkristallen.")
 local phase={
     ["Get ready"]="ready",["Earthfracture Stomp"]="stomp",["Earthfracture Stomp: Fractured Earth"]="stomp",
     ["Crystalline Sling: aim at a free wall"]="aim",["Crystalline Sling: move clear"]="fire",
@@ -97,7 +102,7 @@ local phase={
     ["Crystalized Crust: find a husk"]="shelter",["Shattering Descent: get behind a husk"]="cover",
     ["Azhemoth defeated"]="done",
 }
-local labels={range={"RANGED DPS","RANGE-DD"},you={"ON YOU","AUF DIR"},other={"ON TEAMMATES","AUF MITSPIELERN"},
+local labels={range={"DPS","DD"},you={"ON YOU","AUF DIR"},other={"ON TEAMMATES","AUF MITSPIELERN"},
     raid={"RAID","RAID"},tank={"ON TANK","AUF DEM TANK"}}
 function G.Critical(s,locale)
     local o=s and s.criticalOverlap
@@ -115,6 +120,7 @@ end
 function G.Resolve(s)
     if not s then return "ready" end
     if s.status=="finished" or s.defeated then return "done" end
+    if EL.Azhemoth.Stunned(s) then return "collision",s.collision.ends end
     local key=phase[s.phase] or "reset"
     if G.Critical(s) then
         local o=s.criticalOverlap
@@ -138,7 +144,7 @@ function G.Resolve(s)
     if s.tankWindow then return "other",s.tankWindow.ends end
     if key=="aim" or key=="fire" then
         if s.shots[1] and not s.shots[1].own then key=key=="aim" and "watch" or "fireWatch"
-        elseif key=="aim" and s.slingConflict then key=s.conflictX and "wall" or "blocked" end
+        elseif key=="aim" and s.slingConflict then key=s.slingConflict=="Sling hit a crystal at the wall" and "wall" or "blocked" end
     end
     if s.aerial and (key=="deluge" or key=="adds") then
         if key=="deluge" and s.phase=="Radiant Deluge" and not s.nextOrb and #s.orbs==0 then key="adds" end
@@ -149,9 +155,14 @@ function G.Resolve(s)
             return key=="deluge" and "delugeWatch" or "kiteWatch",s.phaseEnds
         end
     end
+    if s.aerial and (key=="shelter" or key=="cover" or key=="adds") and #s.cover==0 then
+        if EL.Azhemoth.Bonded(s) then return "bond",s.phaseEnds end
+        if key~="adds" then return "adds",s.phaseEnds end
+    end
     if key=="cover" and EL.Azhemoth.Protected(s) then return "safe",s.phaseEnds end
     if key=="adds" and #s.cover==1 then return "balance",s.phaseEnds end
     if s.burnStart and (key=="reset" or s.phase=="Burn: enter Crumbled Azerite") then
+        if s.burnActive and s.melee and not EL.InMelee(s,EL.Azhemoth.MeleeTarget(s)) then return "buffFar",s.burnStart+10 end
         return s.burnActive and "buff" or "burn",s.burnStart+10
     end
     return key,s.phaseEnds

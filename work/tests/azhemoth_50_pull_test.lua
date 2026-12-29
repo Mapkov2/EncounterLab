@@ -1,6 +1,6 @@
 io.stdout:setvbuf("no")
 local EL={}
-for _,file in ipairs({"Namespace.lua","Simulation.lua","Azhemoth.lua","AzhemothRaid.lua","AzhemothGuide.lua","Rehearsal.lua","Persistence.lua"}) do
+for _,file in ipairs({"Namespace.lua","WorldcoreMelee.lua","Simulation.lua","Azhemoth.lua","AzhemothRaid.lua","AzhemothGuide.lua","Rehearsal.lua","Persistence.lua"}) do
  assert(loadfile("EncounterLab/"..file))("EncounterLab",EL)
 end
 local A=EL.Azhemoth
@@ -159,11 +159,11 @@ local function tactic(s,bot,mode)
   return bot.drop
  end
  bot.spike,bot.drop,bot.retuned=nil,nil,nil
- local default=at(-pi*.47+s.startAngle*.12,21)
+ local default=at(-pi*.47+s.startAngle*.12,s.melee and 9 or 21,s.melee and s.boss)
  local options={default}
  for j=0,17 do 
   local a=j*2*pi/18
-  options[#options+1]=at(a,21);options[#options+1]=at(a,13);options[#options+1]=at(a,27)
+  options[#options+1]=at(a,21);options[#options+1]=at(a,s.melee and 9 or 13,s.melee and s.boss);options[#options+1]=at(a,27)
  end
  local aim=choose(p,options,function(q)
   return safe(s,q,returnSoon)+d(q,default)*.013
@@ -176,6 +176,7 @@ local function tactic(s,bot,mode)
 end
 local function pull(seed,mode)
  local f=A.New({seed=seed});local s=f.state
+ if mode=="melee" then s.melee=true end
  local flags,bot,prior={}, {},nil
  while s.time<419 and s.status=="running" do
   local c=drive(s.player,tactic(s,bot,mode),.1)
@@ -185,6 +186,11 @@ local function pull(seed,mode)
   if s.aerial then flags[s.cycle]=true end
  end
  return s,flags
+end
+if not (arg and arg[1]) then
+ local s,flags=pull(7268,"melee")
+ assert(s.defeated and flags[1] and flags[2] and s.shotCount>100 and not s.player.dead,"melee full pull failed")
+ print("PASS Azhemoth melee: both flights, cover and return to melee")
 end
 local last=tonumber(arg and arg[1]) or 50
 local first=tonumber(arg and arg[2]) or 1

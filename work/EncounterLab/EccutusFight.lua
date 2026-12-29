@@ -3,14 +3,16 @@ local F={}; F.__index=F; EL.EccutusFight=F
 local min,max,sqrt,cos,sin,pi,abs=math.min,math.max,math.sqrt,math.cos,math.sin,math.pi,math.abs
 local dt=1/60
 F.scale=28
+F.lensRadius=8/F.scale
 F.beamSwapStacks=8 -- a practice handoff, not a game cap
+F.raidSize=12 -- three NPC shifts per beam, with the player opening one lane
 local BEAM_OPEN_DELAY=1.6
 function F.BeamStacks(p,time)
  return p and p.beamUntil>time and p.stacks or 0
 end
 F.names={matrix="Titanic Matrices",blade="Alignment Blade",arrow="Constellating Arrow",staff="Cynosure Staff",
- shrapnel="Stellar Shrapnel",hammer="Hammer of Conviction",wall="Containment Field",lens="Lens Flare",
- forge="Protocol: Forge Order",beam="Energy Beam",static="Celestial Static",overload="Matrix Obliteration",
+ hammer="Hammer of Conviction",wall="Containment Field",lens="Lens Flare",
+ forge="Protocol: Forge Order",beam="Energy Beam",static="Celestial Static",overload="Matrix Detonation",
  finish="Final Forge",crash="Holographic Crash"}
 F.phaseAt={0,150.44,302.94}
 F.forgeAt={115.39,267.92,420.42}
@@ -70,7 +72,9 @@ local function phase(s,p,skip)
  s.phaseShot=0
  cast(s,"static",t+3)
  cast(s,"matrix",t+10)
- cast(s,"weapon",t+26,1);cast(s,"weapon",t+55,2);cast(s,"weapon",t+83,3)
+ -- Keep impacts on the pull timeline when applying Arrow’s ten-second mark.
+ local w=t-(p==2 and 5.5 or 0)
+ cast(s,"weapon",w+26,1);cast(s,"weapon",w+55,2);cast(s,"weapon",w+83,3)
  cast(s,"hammer",t+40,1);cast(s,"hammer",t+70,2)
  cast(s,"wall",t+50)
  cast(s,"lens",t+101.5)
@@ -109,25 +113,30 @@ end
 local function setMatrixWarning(s)
  local design=pattern(s.phase,s.mirror)
  local own=rnd(s,3)
- s.matrixCast={start=s.time,ends=s.time+8,cells=design,own=own,
-  players={s.raid[5],s.raid[6],s.raid[7]}}
- s.matrixCast.players[own]=s.player
+ -- Nine cells in the training room. Alternate four and five carried
+ -- placements without changing the later seeded weapon assignments.
+ local m={start=s.time,ends=s.time+8,cells=design,own=own,
+  players={s.raid[5],s.raid[6],s.raid[7]},secondary={}}
+ m.players[own]=s.player
+ for i=1,1+(s.seed+s.phase)%2 do m.secondary[(own+i-1)%3+1]=s.raid[7+i] end
+ s.matrixCast=m
  s.matrixDrops=design
 end
 function F.MatrixPosition(m,lane,i)
- local p=i==3 and m.players[lane] or m.cells[lane][i]
- return radial(p.x,p.y,.86)
+ local carrier=i==3 and m.players[lane] or i==2 and m.secondary[lane]
+ local p=carrier or m.cells[lane][i]
+ local x,y=radial(p.x,p.y,.86)
+ return x,y,carrier
 end
 local function finishMatrix(s)
  local m=s.matrixCast
  for lane,g in ipairs(m.cells) do
   for i,base in ipairs(g) do
-   local p=m.players[lane]
-   local x,y=F.MatrixPosition(m,lane,i)
+   local x,y,p=F.MatrixPosition(m,lane,i)
    s.matrixSerial=s.matrixSerial+1
    local o={x=x,y=y,alive=true,lane=lane,id=s.matrixSerial,spawn=s.time}
    s.matrices[#s.matrices+1]=o
-   if i<3 and near(s.player,o,.095) then playerHit(s,12,"matrix","spawn") end
+   if p~=s.player and near(s.player,o,.095) then playerHit(s,12,"matrix","spawn") end
    if p==s.player and i==3 and not near(o,base,.17) then playerHit(s,0,"matrix","drop") end
   end
  end
@@ -162,12 +171,14 @@ local function lineBetween(a,b,extended)
 end
 local function beginWeapon(s,ordinal)
  local kind=({"blade","arrow","staff"})[s.phase]
- local q={kind=kind,start=s.time,ends=s.time+(s.phase==1 and 5.65 or s.phase==2 and 4.5 or 6.02),r=.185,
+ local q={kind=kind,start=s.time,ends=s.time+(s.phase==1 and 5.65 or s.phase==2 and 10 or 6.02),r=.185,
   ordinal=ordinal,lines={},people={},lane=(ordinal+s.mirror+2)%3+1}
  local own=ordinal%3~=s.skipOwn[s.phase]
+ if own then q.nextTether=s.time+1 end
  if kind=="staff" then
   q.station=idealTarget(s,q.lane,"staff")
   q.people={own and s.player or s.raid[5],s.raid[6],s.raid[7]}
+  if s.fourTethers then q.people[4]=s.raid[8] end
   q.goals={}
   for j=1,#q.people do
    local a=pi/2+(j-1)*2*pi/#q.people
@@ -214,16 +225,28 @@ function F.WallSpan(s,w,i)
  local a,b=panel and max(-bound,panel[1]) or -bound,panel and min(bound,panel[2]) or bound
  if a<b then return a,b,y end
 end
+-- Assign by side of the starting formation. Crossing the room would let a
+-- late runner steal the first tick of somebody else's lane.
+local shifts={{5,6,7},{4,8,9},{3,2,10},{1,12,11}}
 local function startForge(s)
  local f={start=s.time,ends=s.phase<3 and F.phaseAt[s.phase+1] or F.forgeAt[3]+31,
   charge=0,soaked=0,next=s.time+1,lanes={}}
  for i=1,4 do
   local x=(i-2.5)*.37
-  f.lanes[i]={a=point(x,-.92),b=point(x*.18,.75),i=i}
+  f.lanes[i]={a=point(x,-sqrt(s.radius^2-x*x)),b=point(x*.18,.75),i=i}
  end
  f.own=s.phase==1 and (s.seed%2==0 and 1 or 4) or (s.seed%2==0 and 4 or 1)
  f.swapAt=s.time+BEAM_OPEN_DELAY+(F.beamSwapStacks-1)+.25
- f.helper,f.cover,f.enabled,f.ownSoaks=s.raid[7],f.lanes[f.own],true,0
+ f.cover,f.enabled,f.ownSoaks=f.lanes[f.own],true,0
+ -- Leave the lane between turns so that the 15-second debuff can expire.
+ f.duty={}
+ for j,lane in ipairs(f.lanes) do
+  for k,i in ipairs(shifts[j]) do
+   local t=.32+.08*k
+   local x,y=lane.a.x+(lane.b.x-lane.a.x)*t,lane.a.y+(lane.b.y-lane.a.y)*t
+   f.duty[i]={lane=j,turn=k-1,stand=point(x,y),wait=point(x+(k==2 and -.08 or .08),y)}
+  end
+ end
  s.forge=f
 end
 local function destroy(s,o,kind)
@@ -234,14 +257,10 @@ local function destroy(s,o,kind)
   if s.time>=s.obliterationEnd then s.obliteration,s.nextObliteration=0,nil end
   s.obliteration=s.obliteration+1
   s.obliterationEnd=s.time+30
-  s.nextObliteration=s.nextObliteration or s.time+5.2
-  raidHit(s,14+(s.obliteration-1)*2.5,"overload")
+  s.nextObliteration=s.nextObliteration or s.time+2
+  playerHit(s,14);raidHit(s,14+(s.obliteration-1)*2.5,"overload")
  else
   s.cleared=s.cleared+1
-  for i=1,8 do
-   local a=(i-.5)*pi/4+s.mirror*.07
-   s.shards[#s.shards+1]={x=o.x,y=o.y,ox=o.x,oy=o.y,dx=cos(a),dy=sin(a),born=s.time}
-  end
  end
 end
 local function recordImpact(s,x,y,r,key)
@@ -263,22 +282,29 @@ local function broad(s)
   end
  end
 end
+local bossHome,bossForge=point(0,-.20),point(0,.66)
 local function moveNPCs(s)
  local q,m,h,f=s.weapon,s.matrixCast,s.hammer,s.forge
- local bossAim=f and point(0,.66) or point(0,-.20)
- move(s.boss,bossAim,.23)
+ move(s.boss,f and bossForge or bossHome,.23)
+ local shift
+ if f and f.enabled then
+  shift=math.max(0,1+math.floor((s.time-f.swapAt)/F.beamSwapStacks))
+  f.helper=s.raid[shifts[f.own][1+max(0,shift-1)%3]]
+ end
  for i,a in ipairs(s.raid) do
-  local z=i*pi/5
-  local go=point(cos(z)*.29,sin(z)*.27-.20)
+  local go=s.lens and a.spread or a.home
   if m then
-   for lane,p in ipairs(m.players) do if p==a then go=m.cells[lane][3] end end
+   for lane,p in ipairs(m.players) do
+    if p==a then go=m.cells[lane][3]
+    elseif m.secondary[lane]==a then go=m.cells[lane][2] end
+   end
   end
   if h and i==h.tank then go=point(s.boss.x+cos(h.yaw)*.24,s.boss.y+sin(h.yaw)*.24) end
   if q and q.kind=="staff" then
    for j,p in ipairs(q.people) do
     if p==a then
      if q.locked then
-      local angle=j*2*pi/3
+      local angle=pi/2+(j-1)*2*pi/#q.people
       go=point(q.center.x+cos(angle)*.29,q.center.y+sin(angle)*.29)
      else go=q.goals[j] end
     end
@@ -288,15 +314,10 @@ local function moveNPCs(s)
     if pair.p==a then go=pair.goal end
    end
   end
-  if f and f.enabled then
-   for j,l in ipairs(f.lanes) do
-    local assigned=j==f.own and 7 or (j<=2 and j or j+1)
-    if i==assigned then
-     local early=j==f.own and s.time<f.swapAt
-     local t=early and .57 or .48
-     go=point(l.a.x+(l.b.x-l.a.x)*t+(early and .14 or 0),l.a.y+(l.b.y-l.a.y)*t)
-    end
-   end
+  if shift then
+   local duty=f.duty[i]
+   local turn=duty.lane==f.own and shift-1 or shift
+   go=turn>=0 and turn%3==duty.turn and duty.stand or duty.wait
   end
   move(a,go,i<3 and .36 or .34)
  end
@@ -304,6 +325,10 @@ end
 local function calcWeapon(s)
  local q=s.weapon
  if not q then return end
+ if q.nextTether and s.time+1e-8>=q.nextTether and (not q.dispelAt or s.time<q.dispelAt) then
+  playerHit(s,q.kind=="staff" and 2.1 or 1)
+  q.nextTether=q.nextTether+1
+ end
  if q.kind=="staff" then
   if not q.locked then
    local x,y=0,0
@@ -346,21 +371,18 @@ local function fireWeapon(s)
  if q.kind=="staff" then
   recordImpact(s,q.center.x,q.center.y,q.r,"staff")
   if near(s.player,q.center,q.r) then
-   s.player.staffUntil,s.player.staffTick=s.time+10,s.time+1
    playerHit(s,37,"staff","inside")
   end
-  raidHit(s,7,"staff")
+  playerHit(s,7);raidHit(s,7,"staff")
  else
-  if q.kind=="arrow" and q.own then
-   playerHit(s,8)
-  else
-   for i,l in ipairs(q.lines) do
-    -- Once dispelled, the decoy fixes the charge in place. The former
-    -- target has to leave that line too, even if it cleared every matrix.
-    if (q.own~=i or q.decoy) and dotSeg(s.player.x,s.player.y,l.a,l.b)<.044^2 then
-     playerHit(s,22,q.kind,q.own==i and "decoy" or "cross")
-    end
+  if q.kind=="arrow" and q.own then playerHit(s,8) end
+  for i,l in ipairs(q.lines) do
+   local assigned=q.own==i or q.kind=="arrow" and q.own==i-1
+   if (not assigned or q.decoy) and dotSeg(s.player.x,s.player.y,l.a,l.b)<.044^2 then
+    playerHit(s,22,q.kind,q.own==i and "decoy" or "cross")
    end
+   -- Freeze the impact even where a live player was the next leg's origin.
+   l.a=point(l.a.x,l.a.y)
   end
   s.flash={lines=q.lines,ends=s.time+.34}
  end
@@ -392,19 +414,33 @@ end
 local function stepWalls(s,k)
  local o=s[k];if not o then return end
  local p=s.player
- if not o.hit then
-  for i=1,o.segments and #o.segments or 1 do
+ if k=="wall" then
+  for i=1,#o.segments do
    local a,b,y=F.WallSpan(s,o,i)
    if a and p.x>=a and p.x<=b and abs(p.y-y)<o.r then
-    o.hit=true
-    if k=="wall" then p.slowUntil=s.time+15 end
-    playerHit(s,k=="wall" and 8 or 13,k,k)
+    p.slowUntil=s.time+15
+    if not o.nextHit or s.time+1e-8>=o.nextHit then
+     o.nextHit=s.time+1;playerHit(s,8,k,k)
+    end
     break
    end
   end
- end
- if k=="lens" then
+ else
   local y=F.WallPosition(o,s.time,1)
+  local crossing=not o.hit and abs(p.y-y)<o.r
+  local hits=0
+  for _,a in ipairs(s.raid) do
+   local splash=a.lens~=o and abs(a.y-y)<o.r
+   if splash then a.lens=o end
+   if (crossing or splash) and near(p,a,F.lensRadius) then
+    if crossing then hits=hits+1 end
+    if splash then playerHit(s,13,k,k) end
+   end
+  end
+  if crossing then
+   o.hit=true;playerHit(s,13,hits>0 and k or nil,k)
+   if hits>0 then raidHit(s,hits*3,k) end
+  end
   for _,m in ipairs(s.matrices) do
    if m.alive and abs(m.y-y)<o.r+.014 then destroy(s,m,"lens") end
   end
@@ -432,10 +468,12 @@ local function stepBeams(s)
    p.stacks=p.beamUntil>=s.time and p.stacks+1 or 1
    p.beamUntil=s.time+15
    f.soaked=f.soaked+1
+   local hit=2+p.stacks*.52
+   raidHit(s,hit/(1+#s.raid),"beam")
    if p==s.player then
     s.playerBeam=s.playerBeam+1
     if l.i==f.own and s.time<=f.swapAt then f.ownSoaks=f.ownSoaks+1 end
-    playerHit(s,2+p.stacks*.52,p.stacks>=13 and "beam" or nil,"stacks")
+    playerHit(s,hit,p.stacks>=13 and "beam" or nil,"stacks")
    end
   else
    f.charge=f.charge+1;s.forgeLeaks=s.forgeLeaks+1
@@ -447,20 +485,6 @@ local function stepBeams(s)
   if f.ownSoaks==0 then playerHit(s,0,"forge","missed") end
  end
  if f.charge>=37 then wipe(s,"forge") end
-end
-local function moveShards(s)
- for i=#s.shards,1,-1 do
-  local o=s.shards[i]
-  local age=s.time-o.born
-  if age>1.1 then table.remove(s.shards,i)
-  else
-   local travel=age*.43
-   o.x,o.y=o.ox+o.dx*travel,o.oy+o.dy*travel
-   if age>.14 and not o.hit and near(s.player,o,.027) then
-    o.hit=true;playerHit(s,12,"shrapnel","dodge")
-   end
-  end
- end
 end
 local function process(s,e)
  local k=e.key
@@ -478,18 +502,23 @@ end
 function F.New(seed,checkpoint)
  seed=max(1,min(2147483646,math.floor(tonumber(seed) or 1)))
  local s={seed=seed,rng=seed,time=0,phase=1,health=100,raidHP=100,bossHP=100,radius=.96,
-  player=avatar(0,-.56,"ranged"),boss=avatar(0,-.20,"boss"),raid={},events={},matrices={},shards={},
+  player=avatar(0,-.56,"ranged"),boss=avatar(0,-.20,"boss"),raid={},events={},matrices={},
   nextShot=0,playerShots=0,defending=0,defensiveReady=0,invulnerable=0,nextPulse=1,
   mirror=seed%2==0 and 1 or -1,skipOwn={},matrixCount=0,matrixSerial=0,cleared=0,detonated=0,
   obliteration=0,obliterationEnd=0,playerBeam=0,forgeLeaks=0,hammers=0,weaponHits={},mistakes=0,recoveries=0}
- for i=1,10 do
-  local z=i*2*pi/10
-  s.raid[i]=avatar(.33*cos(z),.29*sin(z)-.20,i<=2 and "tank" or i<=4 and "healer" or "ranged")
+ for i=1,F.raidSize do
+  local z=i*2*pi/F.raidSize
+  local a=avatar(.33*cos(z),.29*sin(z)-.20,i<=2 and "tank" or i<=4 and "healer" or "ranged")
+  a.spread,a.home=point(cos(z)*.65,sin(z)*.65),point(cos(z)*.29,sin(z)*.27-.20)
+  s.raid[i]=a
  end
  for i=1,3 do s.skipOwn[i]=rnd(s,3)%3 end
- local p=checkpoint=="arrow" and 2 or checkpoint=="staff" and 3 or 1
- if checkpoint=="lastForge" then p=3;s.time,s.bossHP=F.forgeAt[3]-.5,8
- elseif p>1 then s.time=F.phaseAt[p];s.bossHP=p==2 and 66 or 33;s.skipOwn[p]=0
+ s.fourTethers=checkpoint=="staff4"
+ local p=checkpoint=="arrow" and 2 or (checkpoint=="staff" or s.fourTethers) and 3 or 1
+ if checkpoint=="lastForge" then p=3;s.time,s.bossHP=F.forgeAt[3]-.5,6.5
+ -- Match the upper end of measured melee entries to Staff (30.0–32.1%).
+ -- The old 33% start cost more health than a complete run could carry here.
+ elseif p>1 then s.time=F.phaseAt[p];s.bossHP=p==2 and 66 or 32;s.skipOwn[p]=0
  elseif checkpoint=="forge" then s.time=F.forgeAt[1]-.5;s.bossHP=73 end
  s.nextPulse=s.time+1;phase(s,p,true)
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
@@ -498,11 +527,20 @@ function F:Defensive()
  local s=self.state
  if not s.result and s.time>=s.defensiveReady then s.defending,s.defensiveReady=s.time+6,s.time+45;return true end
 end
+function F.MeleeTarget(s)
+ if not s.result then return s.boss,.34 end
+end
+local function bossMultiplier(s)
+ return (s.forge and 1.20 or 1)*(1-min(.60,s.matrixCount*.01))
+end
 function F:Damage()
  local s=self.state
- if s.result or s.time<s.nextShot or not near(s.player,s.boss,1.45) then return false end
- local multiplier=(s.forge and 1.48 or 1)*(1-min(.60,s.matrixCount*.01))
- s.bossHP=max(0,s.bossHP-.087*multiplier)
+ if s.result or s.time<s.nextShot then return false end
+ if s.melee then
+  if not EL.InMelee(s,F.MeleeTarget(s)) then return false end
+ elseif not near(s.player,s.boss,1.45) then return false end
+ -- Melee gives up swings while placing matrices and taking the beam.
+ s.bossHP=max(0,s.bossHP-(s.melee and .109 or .087)*bossMultiplier(s))
  s.nextShot=s.time+.49;s.playerShots=s.playerShots+1;s.shotAt=s.time
  return true
 end
@@ -510,7 +548,7 @@ local function step(self,c)
  local s=self.state
  local t=s.time+dt;s.time=t
  local p=s.player
- EL.Simulation.MoveAvatar(self.avatar,p,c,dt,F.scale,t,(p.slowUntil or 0)>t and .40 or 1,1.02)
+ EL.Simulation.MoveAvatar(self.avatar,p,c,dt,F.scale,t,(p.slowUntil or 0)>t and .10 or 1,1.02)
  p.x,p.y=radial(p.x,p.y,s.radius)
  for i=#s.events,1,-1 do
   local e=s.events[i]
@@ -522,28 +560,23 @@ local function step(self,c)
  if s.weapon and t>=s.weapon.ends then fireWeapon(s) end
  if s.hammer and t>=s.hammer.ends then fireHammer(s) end
  stepWalls(s,"wall");stepWalls(s,"lens")
- stepBeams(s);moveShards(s);charged(s)
- if p.staffTick and t>=p.staffTick then
-  playerHit(s,2.1)
-  p.staffTick=p.staffTick+1
-  if p.staffTick>p.staffUntil+1e-8 then p.staffTick,p.staffUntil=nil,nil end
- end
- if s.nextObliteration and t>=s.nextObliteration and s.nextObliteration<=s.obliterationEnd then
-  s.nextObliteration=s.nextObliteration+5.2
-  playerHit(s,s.obliteration*10)
-  raidHit(s,s.obliteration*13,"overload")
+ stepBeams(s);charged(s)
+ if s.nextObliteration and t+1e-8>=s.nextObliteration and s.nextObliteration<=s.obliterationEnd+1e-8 then
+  s.nextObliteration=s.nextObliteration+2
+  playerHit(s,s.obliteration*5)
+  raidHit(s,s.obliteration*6.5,"overload")
  end
  if t>=s.obliterationEnd then s.obliteration,s.nextObliteration=0,nil end
  if t>=s.nextPulse then
   s.nextPulse=s.nextPulse+1
-  local stack=p.beamUntil>t and p.stacks or 0
-  local pulse=(s.static and s.static>t and 4.6 or 0)+(s.forge and 3 or 0)+stack*.48
-  playerHit(s,pulse)
-  raidHit(s,pulse*.68,"static")
+  local stacks=F.BeamStacks(p,t)
+  local pulse=(s.static and s.static>t and 4.6 or 0)+(s.forge and 3 or 0)
+  playerHit(s,pulse+stacks*.48)
+  for _,a in ipairs(s.raid) do stacks=stacks+F.BeamStacks(a,t) end
+  raidHit(s,pulse*.68+stacks*.48/(1+#s.raid),stacks>0 and "beam" or "static")
  end
  s.health=min(100,s.health+dt*6.4);s.raidHP=min(100,s.raidHP+dt*4.4)
- local multiplier=(s.forge and 1.48 or 1)*(1-min(.60,s.matrixCount*.01))
- s.bossHP=max(0,s.bossHP-dt*.078*multiplier)
+ s.bossHP=max(0,s.bossHP-dt*.089*bossMultiplier(s))
  if s.bossHP<=0 and not s.result then s.result="won" end
 end
 function F:Advance(elapsed,c)

@@ -140,7 +140,7 @@ function K:Draw(s,camera,paused)
     else for _,o in ipairs(self.curtain) do o:Hide() end end
     for _,o in ipairs(s.pools) do
         patch(o.x,o.y,o.r,"ArchaedasVoid.tga",{.39,.10,.70,.97})
-        ring(o.x,o.y,o.r,{.59,.23,.90,.54},1.6)
+        ring(o.x,o.y,o.full or o.r,{.59,.23,.90,.54},1.6)
     end
     if p.stacks>0 and p.dropAt then
         local footprint=F.PoolRadius(p.stacks)
@@ -163,9 +163,10 @@ function K:Draw(s,camera,paused)
     local q=s.slam or s.impact
     self.note:Hide()
     if q and (s.slam or s.time<(q.ends or 0)) then
-        local c=s.slam and tint.bad or tint.gold
+        local c=s.slam and tint.bad or tint.good
         ring(q.x,q.y,q.r,c,4)
-        patch(q.x,q.y,q.r,"ArchaedasRune.tga",{.95,.22,.56,.78})
+        patch(q.x,q.y,q.r,"ArchaedasRune.tga",{.15,.42,1,.78})
+        ring(q.x,q.y,q.r,{.65,.91,1,.98},2)
         local r=q.final and s.radius or domain and domain.r or .47
         local mid=q.final and 0 or domain and domain.y or -.15
         -- The bright split uses the same boundary as the hit test.
@@ -181,6 +182,12 @@ function K:Draw(s,camera,paused)
             end
         else
             local age=s.time-q.start
+            local f=min(1,age/.65)
+            ring(q.x,q.y,q.r*(1+f),{.28,.72,1,1-f},5)
+            if age<.44 then
+                line(q.x,q.y,.1,q.x,q.y,8*(1-age/.44),{.36,.74,1,.96},10)
+                orb(q.x,q.y,1.3,6+f*5,{.66,.92,1,1-f},"KethrezarRift.tga")
+            end
             -- Sequential bursts behind the impact show the hit travelling
             -- down the marked side. The dodge is judged at the cast impact.
             for i=1,7 do
@@ -202,12 +209,10 @@ function K:Draw(s,camera,paused)
             local c=e.own and tint.bad or tint.violet
             local n=e.aim or e.target
             if (not w.fired or not e.dead or s.time-w.fire<.18) then
-                local dx,dy=n.x-e.x,n.y-e.y
-                local len=max(.001,sqrt(dx*dx+dy*dy))
-                local u,v=e.x+dx/len*2.15,e.y+dy/len*2.15
+                local u,v=F.EchoEnd(s,e,n)
                 line(e.x,e.y,3.7,u,v,3.7,{c[1],c[2],c[3],w.fired and .94 or .48},w.fired and 11 or 2.5)
                 -- Dark violet aim lines in the reference; brighten only the firing core.
-                line(e.x,e.y,3.75,u,v,3.75,w.fired and {.88,.75,1,.94} or {.40,.24,1,.83},w.fired and 3.8 or 1.45)
+                line(e.x,e.y,3.75,u,v,3.75,w.fired and {.88,.75,1,.94} or e.own and {1,.16,.28,.96} or {.40,.24,1,.83},w.fired and 3.8 or 1.45)
                 line(e.x,e.y,.16,u,v,.16,c,w.fired and 5 or 2)
             end
             if not e.dead then
@@ -234,6 +239,7 @@ function K:Draw(s,camera,paused)
         patch(x,y,.19,"ArchaedasVoid.tga",{.52,.23,1,.72})
         orb(x,y,2.3,7.6,{.63,.43,1,1},"KethrezarRift.tga")
     end
+    if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then EL.WorldcoreCoop.DrawRaid(self,s,scale,#s.raid) end
     for i,v in ipairs(s.raid) do
   v=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,v,i) or v
         local np=self.raid[i]
@@ -243,12 +249,15 @@ function K:Draw(s,camera,paused)
         local label=v.coop and v.label or i<=2 and ("TANK %d"):format(i) or nil
         if team and (not domain.active or i<=2) then label=label and label.." / "..team or team end
         if s.phase==2 and i<=2 and (v.tankUntil or 0)>s.time then label=label.." / "..v.tankStacks end
+        if v.dropAt and v.stacks>0 and v.dropAt-s.time<2.7 then
+            ring(v.x,v.y,F.PoolRadius(v.stacks),{.57,.32,.94,.68},1.6)
+        end
         G.figure(self,np,v.x*scale,v.y*scale,0,v.yaw,v.moving,c,label,i)
     end
     local you=domain and "YOU / "..EL.KethrezarFight.TeamLetter(p.group) or "YOU"
     G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,tint.gold,you,"player")
     ring(p.x,p.y,.052,p.tempered>s.time and tint.good or tint.gold,2.3)
-    if s.shotAt and s.time-s.shotAt<.20 then
+    if not s.melee and s.shotAt and s.time-s.shotAt<.20 then
         line(p.x,p.y,1.6,b.x,b.y,6,tint.good,3)
     end
     for i=m+1,#self.marks do G.hideRing(self.marks[i]) end

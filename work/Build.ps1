@@ -49,6 +49,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Oracle 50-pull gate failed' }
     & lua 'tests\gemellus_fight_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Gemellus 50-pull gate failed' }
+    foreach ($test in 'front_melee_test','back_melee_test','worldcore_lab_test',
+                        'first_coach_test','vix_gem_coach_test','oracle_arch_coach_test',
+                        'crystal_fidelity_test','forge_fidelity_test','visions_fidelity_test','eclipse_fidelity_test',
+                        'review_flow_test') {
+        & lua "tests\$test.lua" 'EncounterLab'
+        if ($LASTEXITCODE -ne 0) { throw "Worldcore lab test failed: $test" }
+    }
     & lua 'tests\integration_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
     & lua 'tests\worldcore_coop_test.lua' 'EncounterLab'

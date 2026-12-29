@@ -1,5 +1,6 @@
 io.stdout:setvbuf("no")
 local EL={}
+assert(loadfile("EncounterLab/WorldcoreMelee.lua"))("EncounterLab",EL)
 assert(loadfile("EncounterLab/Simulation.lua"))("EncounterLab",EL)
 assert(loadfile("EncounterLab/KethrezarFight.lua"))("EncounterLab",EL)
 local F=EL.KethrezarFight
@@ -76,15 +77,17 @@ local function tactic(s,mode)
             local dx,dy=p.x-a.x,p.y-a.y
             local r=mag(dx,dy)
             x,y=a.x+dx/math.max(.001,r)*(a.r+.17),a.y+dy/math.max(.001,r)*(a.r+.17)
-        elseif s.phase==2 then x,y=.09,-.18
+        elseif s.phase==2 then x,y=.09,s.melee and s.boss.y-.19 or -.18
+        elseif s.melee then x,y=0,-.21
         else x,y=0,-.66 end
     end
     local len=mag(x-p.x,y-p.y)
     return {yaw=math.atan2(y-p.y,x-p.x),forward=len>.015 and math.min(1,len/.023) or 0}
 end
-local function pull(seed,mode,limit)
-    local f=F.New(seed)
+local function pull(seed,mode,limit,checkpoint)
+    local f=F.New(seed,checkpoint)
     local s=f.state
+    if mode=="melee" then s.melee=true end
     local first,got={},{}
     local previous
     while s.time<(limit or ((mode=="no-dps" or mode=="idle") and 920 or 410)) and not s.result do
@@ -103,6 +106,12 @@ local function pull(seed,mode,limit)
     return f,got,first
 end
 local function check(k,b) assert(b,k);print("PASS "..k) end
+for _,mode in ipairs({"ranged","melee"}) do
+    local f=pull(7,mode,365,"final8")
+    local s=f.state
+    check("Eight-orb practice ends with a playable "..mode.." kill",
+        s.result=="won" and s.orbCount>=32 and s.orbCount==s.orbWave*8 and s.playerSoaks>0 and s.playerDrops>0)
+end
 local a=F.New(2)
 untilTime(a,12.05)
 check("first Domain starts at 12 and hits at 17",a.state.domain.group==1 and math.abs(a.state.domain.impact-17)<.04)
@@ -153,6 +162,22 @@ for _,side in ipairs({-1,1}) do
 end
 untilTime(e,247.6)
 check("final checkpoint shrinks from the golden ring and starts a six-second slam",e.state.radius<.68 and e.state.slam.final and e.state.slam.ends-e.state.slam.start==6)
+do
+ local s=e.state
+ local bossY=s.boss.y
+ local q=s.slam
+ s.player.x,s.player.y=q.side*.10,-.09
+ untilTime(e,q.ends+.04)
+ local x,y=s.player.x,s.player.y
+ check("the final half-room hit stuns even when the tank soaks",s.player.stunUntil and s.player.stunUntil>s.time and not e:Damage())
+ check("a stun cannot consume the personal",not e:Defensive() and s.defensiveReady==0)
+ e:Advance(.15,{jump=true,forward=1})
+ check("Assault stun blocks directional input",s.player.x==x and s.player.y==y)
+ untilTime(e,s.player.stunUntil+.1)
+ check("attacks resume after the stun",e:Damage())
+ untilTime(e,s.phaseAt+30)
+ check("final boss stays fixed while floor contracts",s.radius<.60 and s.boss.y==bossY and not s.boss.moving)
+end
 local p=F.New(19)
 p.state.player.x,p.state.player.y=0,-.66
 p.state.orbs={{x=0,y=-.66,slot=5,speed=.08,own=true}}
@@ -164,7 +189,13 @@ p:Advance(.05)
 check("orb stacks refresh expiry",p.state.player.stacks==2 and p.state.player.dropAt>prev+.40)
 local preview=F.PoolRadius(p.state.player.stacks)
 untilTime(p,5.6)
-check("drop matches the stacked footprint",p.state.pools[1].r==preview and F.PoolRadius(0)==0)
+local pool=p.state.pools[1]
+local initial=pool.r
+check("new pool warns of its final stacked footprint before filling it",initial<preview and pool.full==preview and F.PoolRadius(0)==0)
+untilTime(p,6.1)
+check("stacked pool grows on the floor",pool.r>initial and pool.r<preview)
+untilTime(p,7)
+check("full stacked pool matches preview when damaging",pool.r==preview and p.state.player.activePool==pool)
 check("stacked pool persists with a larger material radius",#p.state.pools==1 and p.state.pools[1].r>.05)
 local threshold=F.New(2)
 untilTime(threshold,18)
@@ -250,6 +281,11 @@ check("Team B can take only the second Domain",domainRound(3).player.group==2)
 local _,double=domainRound(2,true)
 check("an extra soak while Tempered gets its own explanation",double and double.detail=="repeatDomain")
 
+do
+    local s=pull(17492,"melee").state
+    check("melee can honor both Domain assignments and follow the boss after the shift",
+        s.result=="won" and s.domainCount>=4 and s.echoClears>=2 and s.assaultCount>=7 and s.playerSoaks>=3)
+end
 local fails,clears,total=0,0,0
 local earliest,latest=math.huge,0
 local counts={}

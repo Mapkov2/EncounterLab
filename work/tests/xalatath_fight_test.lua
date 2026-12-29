@@ -129,11 +129,52 @@ do
  assert(m.channeling and math.abs(m.ends-ends-6)<.04 and m.pulses>=1,"six-second proximity channel after impact")
  while s.time<m.ends+.10 do f:Advance(.05,{}) end
  assert(m.pulses==20,"Heavenfall emits 20 distance pulses")
+ assert(abs(m.target.heavenUntil-m.channeling-120)<.001 and m.target.heavenHits==21)
+ local prev=m.target.heavenDamage
+ -- Reusing this tank during Heavenstruck multiplies direct hits, not raid falloff.
+ s.marks={{key="heaven",target=m.target,r=.36,ends=s.time+.1}}
+ f:Advance(.15,{})
+ assert(abs(m.target.heavenDamage-prev-3*6)<.001)
  print("PASS Heavenfall impact, timed channel and live proximity pulses")
 end
 local function untilAt(f,at)
  while f.state.time+1e-6<at and not f.state.result do f:Advance(.05,{}) end
  assert(not f.state.result)
+end
+do
+ local f=F.New(41);local s=f.state
+ s.events={{key="blade",i=1,at=4.5}}
+ untilAt(f,7.5)
+ local m=s.marks[1];local tank=m.target
+ assert(tank.role=="tank" and s.harvest>0)
+ local stored=s.harvest
+ s.player.x,s.player.y=tank.x,tank.y
+ untilAt(f,7.7)
+ assert(s.mistakes==0 and s.activeTank~=tank and s.harvest==0)
+ assert(tank.bladeDamage==500+stored and tank.absorb>0 and tank.woundUntil>s.time+24)
+ s.activeTank=tank
+ untilAt(f,8.2);assert(s.harvest==180,"wound triples Hungering Strikes")
+ untilAt(f,33);assert(tank.absorb==0 and s.harvest>180)
+ local a=F.New(41,"empress");s=a.state
+ s.events={{key="arm",i=1,at=.1}}
+ untilAt(a,3.1)
+ local q=s.marks[1].target
+ s.player.x,s.player.y=q.x,q.y
+ untilAt(a,7.5)
+ assert(q.asteroids>=3 and s.mistakes==0,"asteroids hit the tank repeatedly without fake splash")
+ print("PASS single-target tank hits, harvested damage, swap, wound and repeated asteroids")
+end
+do
+ local f=F.New(2,"hammer");local s=f.state
+ local start=s.bossHP
+ while s.time<29.99 do f:Damage();f:Advance(.1,{}) end
+ assert(s.breakPulses==15 and s.phase==4 and abs(s.bossHP-(start-2*s.burstDamage))<.001)
+ local g=F.New(7);s=g.state
+ s.events={{key="promise",i=1,at=.1}}
+ untilAt(g,.2);local promise=s.promise
+ untilAt(g,16.2)
+ assert(not s.promise and promise.pulses==8)
+ print("PASS last Break Free pulse, exact Twilight Execution echo and eight False Promises pulses")
 end
 for _,seed in ipairs({1,2}) do
  local f=F.New(seed,"empress");local s=f.state
@@ -178,7 +219,7 @@ do
 end
 do
  local f=F.New(7);local s=f.state
- s.time=107;s.nextEvent=#s.events
+ s.time=107;s.nextEvent=#s.events;s.nextPulse=108;s.nextStrike=108
  untilAt(f,112.2)
  assert(s.phase==2 and s.pulverizedStacks==1 and s.pulverizedTicks==0)
  untilAt(f,128.2)

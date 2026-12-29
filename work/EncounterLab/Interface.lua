@@ -380,6 +380,9 @@ function UI:Start(repeatRun)
     options.sentinelsNumber=repeatRun and self.lastRunOptions and self.lastRunOptions.sentinelsNumber or self.options.sentinelsNumber
     options.sentinelsReveal=repeatRun and self.lastRunOptions and self.lastRunOptions.sentinelsReveal or self.options.sentinelsReveal
     options.azhemothDrill=repeatRun and self.lastRunOptions and self.lastRunOptions.azhemothDrill or self.options.azhemothDrill
+    if self.labPlan and self.labPlan.id=="azhemoth" and options.scenario=="azhemoth" then
+        options.azhemothDrill,options.mode,options.timeScale="full","practice",1
+    end
     if options.scenario=="azhemoth" and options.azhemothDrill~="sling" then
         if not repeatRun and not self.azSeedOverride then
             local entropy=(time()+math.floor(GetTime()*1000))%2147483646+1

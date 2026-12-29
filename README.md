@@ -4,6 +4,18 @@ Practice raid mechanics inside World of Warcraft before your next pull.
 
 EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PTR**. Open it with **`/el`**, choose an encounter, and start practicing. No raid group or other addon is required.
 
+## Worldcore solo lab
+
+Four additional drills keep the regular training roster. Catch one of eight orbs per wave in Keth'rezar's final phase. Balance four Staff tethers at Eccutus and continue into the final Forge. At Vixilath, carry Aegis ammunition to the cannon, load it yourself, then fire before Omega. At The Oracle, interrupt Devour Soul in two pairs. The standard pulls keep their usual assignments.
+
+Use **`/el lab` → Solo lab** beside a Worldcore boss. Pick melee or ranged, 65% or full speed, then a pull or mechanic. **Pause on mistakes** explains each error. **Continuous** keeps the clock running until the encounter ends. The usual boss buttons still open the original ranged practices.
+
+Hold your attack key (default **F**). In melee, a short arc marks the edge of your target's reach. Teal means in range. Amber means out of range. Step away when your assignment requires it. **Mark** saves one moment in the current pull. **Review** pauses to show encounter counters, melee contact time and the longest gap. Return to your mark, go back about ten seconds or pick one of the last four recorded mistakes to try again with the same assignments. Rewinding discards later progress. Marks and results stay in memory for that attempt.
+
+The **PTR pull** button shows Heroic report IDs, outcomes and timing landmarks for the seven tested bosses. Xal'atath uses Journal rules and estimated timing.
+
+This is solo positioning practice. Hitboxes and strike strengths are training values. The contact percentage includes required movement and excludes intervals with no target. Co-op keeps its shared ranged rules.
+
 ## Worldcore Heroic briefings
 
 Use **Worldcore → Journal guide** for Xal'atath, or `/el xalatath` for direct access. The [Journal rehearsal](docs/xalatath.md) offers the full pull, three phase starts and four focused entries for Torment, Sun and Star pairing, Deliverance and the Maw.
@@ -14,11 +26,20 @@ The optional **12-player pull / 6-person ring** in Echo of Archaedas is a solo e
 
 ## Worldcore co-op beta
 
-Two to eight players can rehearse any full Worldcore pull together outside combat. Everyone needs the same build. Earlier Duo builds use an incompatible protocol.
+Two to 30 players can rehearse a full Worldcore pull together outside combat. Use the same EncounterLab build on every client. Form a raid for groups larger than five. Other raid members can stay out of the rehearsal.
 
 1. Form a WoW party or raid. Everyone opens `/el coop`.
-2. The group leader chooses **Host** and the others choose **Join**. Check the names and P1–P8 slots before choosing a boss.
-3. Opening the co-op menu pauses the group. Resume, retry or change boss together. Reopen the lobby to change participants.
+2. The group leader chooses **Host** and the others choose **Join**. Check the names and P1–P30 slots before choosing a boss. Your own slot is gold. The leader can start once all participants have confirmed the same list.
+3. Opening the co-op menu pauses the group. The leader can see which slot is holding the pull. Resume, retry or change boss together. Leave and form a new lobby to change participants.
+4. The leader uses **Pause raid** and **Resume raid** or the trainer's pause key (default **P**). A guest cannot undo the leader's pause. A player with an open menu or text input can still hold up a restart.
+
+#### Pinging during practice
+
+Aim at the floor and tap your WoW ping binding. Hold it and drag up for Attack, right for Warning, down for On my way or left for Assist. Release to mark the original point. Dedicated WoW ping bindings also work. Alternatively, click **Ping** and then click the floor. Escape cancels the selection.
+
+Anyone can ping during play or a leader pause. Markers show the sender's P-number. Each player has one current marker, which fades after five seconds. Up to six are shown on screen, with the leader's marker first. EncounterLab reads the bindings without rebinding them and exchanges training coordinates through the practice session.
+
+Extra players appear as lightweight numbered figures so the scene keeps its existing 3D model count. Two tank slots remain reserved for the simulation. A participant leaving or timing out ends the shared session. A player entering combat immediately stops training on that client.
 
 The leader shares the pull, clock, boss health and result. The HUD shows the lowest reported raid health. Movement is interpolated between updates. Player boss hits share the damage budget of one ranged player. Target assignments, adds and ground effects run locally. The separate Archaedas network puzzle is unchanged. Xal'atath remains a Journal preview.
 
@@ -26,7 +47,7 @@ If a join stalls, compare `/el coopstatus` on both clients. It reports the build
 
 ## Encounters
 
-- **Worldcore (Heroic):** Azhemoth, Keth'rezar, Forgewatcher Eccutus, Vixilath, Gemellus Prime, The Oracle and Echo of Archaedas full-pull rehearsals from ranged DPS perspective. Use the Worldcore category, or type `/el kethrezar` for Domain teams, orb interception and pool placement, the Echo beam puzzle, and the 30% finale. The Echoes and final phase can also be started independently. Use `/el eccutus` to rehearse matrix placement, all three weapons and Forge Order. Use `/el vixilath` for ammo, cannon controls, crystal cleanup and Omega Beam. Gemellus Prime (`/el gemellus`) includes alternate constellation orders and star-phase checkpoints. The Oracle (`/el oracle`) includes both visions and a separate Desolation drill. Xal’atath (`/el xalatath`) is a provisional Heroic rehearsal from the Dungeon Journal, marked Journal Preview (not PTR-verified) in the boss picker.
+- **Worldcore (Heroic):** Azhemoth, Keth'rezar, Forgewatcher Eccutus, Vixilath, Gemellus Prime, The Oracle and Echo of Archaedas full-pull rehearsals. Use the solo lab for melee or ranged DPS. Use the Worldcore category, or type `/el kethrezar` for Domain teams, orb interception and pool placement, the Echo beam puzzle, and the 30% finale. The Echoes and final phase can also be started independently. Use `/el eccutus` to rehearse matrix placement, all three weapons and Forge Order. Use `/el vixilath` for ammo, cannon controls, crystal cleanup and Omega Beam. Gemellus Prime (`/el gemellus`) includes alternate constellation orders and star-phase checkpoints. The Oracle (`/el oracle`) includes both visions and a separate Desolation drill. Xal’atath (`/el xalatath`) is a provisional Heroic rehearsal from the Dungeon Journal, marked Journal Preview (not PTR-verified) in the boss picker.
 
 - **Rashok:** dodge lava waves and frontal attacks across three practice loops.
 - **Sszorak:** practice Tempest tornado dodging, with different starting points and adjustable speed.

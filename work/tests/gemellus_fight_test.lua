@@ -16,7 +16,7 @@ local function quiet(s)
 end
 local function tactics(s,mode)
  local p=s.player
- if s.proliferate then
+ if s.proliferate and s.proliferate.goal then
   local q=s.proliferate
   if mode=="stars" then return move(p,.08,-.09) end
   return move(p,q.goal.x,q.goal.y)
@@ -59,6 +59,81 @@ local function pull(seed,mode,layout)
  return f,seen
 end
 local function check(n,b) assert(b,n);print("PASS "..n) end
+local function isolated(k)
+ local sim=F.New(2)
+ local s=sim.state
+ s.events=k and {{key=k,at=0}} or {}
+ s.nextDust=100
+ return sim,s
+end
+do
+ local sim,s=isolated()
+ s.time=F.proliferate[4]-9.05
+ s.events={{key="stars",at=s.time+.05,i=4}}
+ s.nextDust=s.time+2
+ s.shattered={invaders=true,swarm=true,pair=true}
+ s.shatterCount=3
+ sim:Advance(.10,{})
+ local z=assert(s.proliferate)
+ check("fourth Proliferate has no false formation or assigned star",not z.goal and not z.goals and not s.plan and not sim:SetPlan("pair"))
+ check("fourth Proliferate keeps the boss attackable until the cast ends",z.ends==F.proliferate[4] and F.MeleeTarget(s)==s.boss and sim:Damage())
+ EL.WorldcoreSoloSpecs={}
+ assert(loadfile("EncounterLab/GemellusUI.lua"))("EncounterLab",EL)
+ local coach=EL.WorldcoreSoloSpecs.gemellus.coach
+ local _,action,detail,_,badge=coach(s)
+ check("fourth Proliferate calls for damage instead of another spread",action:find("Gemellus") and detail:find("No constellation") and badge=="FINAL CAST")
+ for i=1,90 do sim:Advance(.10,{}) end
+ check("fourth Proliferate enrages without spawning another constellation",not s.proliferate and s.enraged and s.lastMistake.detail=="fourth" and #s.stars==0 and not s.constellation)
+ check("fourth Proliferate enrage explains why no marker was offered",select(3,coach(s)):find("fourth"))
+end
+do
+ local sim,s=isolated("blast")
+ sim:Advance(.10,{})
+ local a=s.blast.target
+ s.player.x,s.player.y=a.x,a.y
+ local x,y=a.x,a.y
+ for i=1,9 do sim:Advance(.10,{}) end
+ sim:Advance(.05,{})
+ check("Galactic Blast displaces the tank, not a nearby unmarked DPS",not near(a,{x=x,y=y},.1) and near(s.player,{x=x,y=y},.001) and s.health==100)
+ s.blast={target=a,ends=s.time+.01}
+ x,y=a.x,a.y
+ sim:Advance(.02,{})
+ check("repeat Blast doubles knockback while the debuff is active",a.blastStacks==2 and not near(a,{x=x,y=y},.22))
+end
+do
+ local sim,s=isolated("cinders")
+ s.shattered.invaders=true
+ for i=1,43 do sim:Advance(.10,{}) end
+ check("Wrack waits for the actual dispel",s.wrack==0 and s.dispelAt>s.time)
+ s.raidHP=60
+ for i=1,11 do sim:Advance(.10,{}) end
+ check("Wrack consumes healing on the dispeller",s.wrack>0 and s.wrackHealer and s.raid[s.wrackHealer].role=="healer" and s.dispelAt==0)
+ local hp,w=s.raidHP,s.wrack
+ sim:Advance(.20,{})
+ check("absorbed healing cannot also refill raid HP",abs(s.raidHP-hp+w-s.wrack-.76)<.002)
+end
+do
+ local sim,s=isolated("rip")
+ s.shattered.pair=true
+ sim:Advance(.1,{})
+ check("empowered Rip has split impacts at the seven-yard boundary",#s.markers>5 and s.markers[1].split and abs(s.markers[1].r*F.scale-7)<.001)
+ s.events={};s.markers={{key="rip",x=.16,y=-.40,at=.11,r=7/F.scale},{key="rip",x=-.12,y=-.40,at=.11,r=7/F.scale}}
+ sim:Advance(.1,{})
+ check("two overlapping Rips apply two stacks",s.ripStacks==2)
+ local sear,blue=isolated("sear")
+ sear:Advance(.1,{})
+ check("Sear uses six yards",abs(blue.markers[1].r*F.scale-6)<.001)
+end
+do
+ local sim,s=isolated("gravity")
+ s.shattered.swarm=true
+ local d={}
+ for i=1,20 do
+  local y=s.player.y;sim:Advance(.10,{})
+  if math.abs(s.player.y-y)>.03 then d[#d+1]=math.abs(s.player.y-y) end
+ end
+ check("empowered Gravity grows through the channel",#d==3 and d[3]>d[2] and d[2]>d[1])
+end
 check("isolated stars form Cosmic Invaders",F.Classify({{x=-.4,y=0},{x=0,y=.4},{x=.4,y=0}})=="invaders")
 local stack={{x=-.4,y=.03},{x=-.44,y=0},{x=-.4,y=-.03},{x=-.36,y=0}}
 local other={{x=.4,y=.03},{x=.44,y=0},{x=.4,y=-.03},{x=.36,y=0}}
@@ -110,10 +185,21 @@ do
  check("Split preserves the original health pool",one.hp==remaining and two.hp==remaining and one.pool==two.pool)
  check("Direct damage reaches the split pack",f:Damage())
  check("Damage to one copy lowers both bars",one.hp==remaining-12 and two.hp==one.hp)
+ local x1,y1,x2,y2=one.x,one.y,two.x,two.y
+ one.x,one.y=s.boss.x+.045,s.boss.y
+ two.x,two.y=s.boss.x-.045,s.boss.y
+ s.player.x,s.player.y=one.x,one.y
+ s.nextShot=0
+ local before=one.hp
+ check("A player cleaving the stacked copies hits the shared pool harder",
+  f:Damage() and abs(one.hp-(before-12*1.36))<.001 and two.hp==one.hp)
+ one.x,one.y,two.x,two.y=x1,y1,x2,y2
  for i=1,44 do f:Advance(.1,{}) end
  check("Raid assists early chained kicks toward eight shared-health copies",s.splits==7)
  local last=s.adds[#s.adds]
- last.ends=s.time+1;s.nextKick=0;s.player.x,s.player.y=last.x,last.y
+ last.ends=s.time+1;s.player.x,s.player.y=last.x,last.y
+ check("A follow-up cast on cooldown is not a personal kick prompt",not F.FindCast(s))
+ s.nextKick=0
  check("a third-generation pack cannot be split past eight copies",f:Kick() and s.splits==7)
  for i=1,100 do f:Advance(.1,{}) end
  for _,a in ipairs(s.adds) do check("The shared pack dies together",a.hp==0) end

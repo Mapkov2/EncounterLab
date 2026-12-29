@@ -138,6 +138,80 @@ do
  for i=1,12 do f:Advance(.1,{}) end
  assert(#s.bursts==2 and s.raidHP<hp,"overlapping bursts tick separately")
 end
+do
+ local f=F.New(4);local s=f.state
+ local y=s.boss.y
+ assert(y>.65 and y<.94 and s.boss.yaw<0,"the contained Oracle faces inward from the wall")
+ for i=1,130 do f:Advance(.10,{}) end
+ assert(s.boss.y==y and s.discharge and math.abs(s.discharge.r*F.scale-12)<.001,"anchored tank discharge uses 12 yards")
+ assert(d(s.boss,s.raid[1])<.25^2,"off-tank in melee during discharge")
+ s.rifts={}
+ for i=1,32 do f:Advance(.1,{}) end
+ assert(#s.threads>0,"closing rifts must not cancel Cosmic Threads")
+end
+do
+ local f=F.New(4,"turalyon");local s=f.state
+ s.nextWhisper=60
+ for i=1,76 do f:Advance(.10,{}) end
+ assert(s.raidHP<99 and s.health<99,"live battlemages pulse before finishing Blinding Light")
+ local mage=s.adds[1]
+ mage.assigned=true
+ for i=1,49 do f:Advance(.10,{}) end
+ assert(s.disorientedUntil and s.disorientedUntil-s.time>9.7 and F.Focus(s).key=="blind","missed mage kick disorients for ten seconds")
+ local x,y=s.player.x,s.player.y
+ f:Advance(.2,{forward=1,yaw=0})
+ assert(s.player.x==x and s.player.y==y and not f:Damage() and not f:Kick(),"Blinding Light locks movement and casts")
+end
+do
+ local f=F.New(4,"arator");local s=f.state
+ s.adds={{x=s.boss.x+.015,y=s.boss.y,born=0,id=1,role="memory",hp=1,heal=0}}
+ f:Advance(.10,{})
+ assert(s.disorientedUntil and s.disorientedUntil-s.time>19.8 and F.Focus(s).key=="memory","a missed friendly Spirit stuns for 20 seconds")
+end
+do
+ local function soak(n)
+  local f=F.New(9,"final");local s=f.state
+  s.events={{key="mind",at=0,n=1}}
+  f:Advance(.02,{})
+  local m=s.mind
+  assert(math.abs(m.r*F.scale-8)<.001,"Mind Crush must include players within eight yards")
+  m.ends=s.time+.01
+  s.player.x,s.player.y=m.target.x,m.target.y
+  for i=2,#s.raid do
+   local a=s.raid[i];a.x,a.y=i<=n and s.player.x or -.7,i<=n and s.player.y or -.4
+  end
+  f:Advance(.02,{})
+  return s.health
+ end
+ assert(soak(10)>soak(1)+20,"stacking bodies actually reduces each Mind Crush share")
+end
+do
+ local f=F.New(41);local s=f.state
+ s.events={};s.nextWhisper=60
+ local r={mass=.9999,x=.8,y=0,r=.13,active=0,own=true}
+ s.rifts={r}
+ f:Advance(.10,{})
+ assert(r.hole and s.blackHoles==1)
+ local hp=100
+ for i=1,3 do
+  for j=1,9 do f:Advance(.10,{}) end
+  s.raidHP=80
+  f:Advance(.10,{})
+  hp=hp-(80+.44-s.raidHP)
+ end
+ assert(math.abs(hp-97.4)<.001,"three independent Black Hole ticks preserve the prior three-second damage budget")
+end
+do
+ local f=F.New(4);local s=f.state
+ s.events={};s.nextWhisper=60
+ s.adds={{x=s.player.x,y=s.player.y,hp=51,born=0,target=s.player,role="shade",ends=25}}
+ f:Advance(.10,{})
+ assert(s.consumed and s.consumed.ticks==8 and f:Damage(),"Consume starts an eight-tick damage effect without a silence")
+ for i=1,70 do f:Advance(.10,{}) end
+ assert(s.consumed.ticks==1)
+ for i=1,10 do f:Advance(.10,{}) end
+ assert(not s.consumed)
+end
 local modes={{"rift",nil,"unsoaked"},{"kick",nil,"missedKick"},{"stack",nil,"stacked"},{"blind","turalyon","blind"},
  {"dps","turalyon","deadline"},{"dps","arator","deadline"},{"beam","final","beam"},{"mind","final","missedSoak"},
  {"hammer","turalyon","healBoss"},{"shade",nil,"caught"}}

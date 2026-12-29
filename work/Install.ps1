@@ -32,18 +32,25 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
-    $seen=@{};[long]$bytes=0
+    $seen=@{};[long]$textBytes=0;[long]$mediaBytes=0
     foreach ($entry in $archive.Entries) {
         $name=$entry.FullName
         if ($name -notmatch '^EncounterLab/(?:[A-Za-z0-9_-]+\.lua|EncounterLab\.toc|README\.md|LICENSE|Locales/[A-Za-z0-9_-]+\.(?:lua|md)|Media/[A-Za-z0-9_-]+\.tga)$' -or $seen[$name]) { throw "Unexpected package entry: $name" }
-        $seen[$name]=$true;$bytes+=$entry.Length
-        if ($bytes -gt 2MB) { throw 'Package exceeds the 2 MiB runtime size gate' }
+        $seen[$name]=$true
+        # package.py budgets the room textures separately from Lua and text.
+        if ($name.StartsWith('EncounterLab/Media/',[StringComparison]::Ordinal)) {
+            $mediaBytes+=$entry.Length
+            if ($mediaBytes -gt 19616374 -or $mediaBytes -gt [long]$manifest.mediaBytes) { throw 'Unexpected texture size' }
+        } else {
+            $textBytes+=$entry.Length
+            if ($textBytes -gt 2MB) { throw 'Package exceeds the 2 MiB text size gate' }
+        }
         $dest=[IO.Path]::GetFullPath((Join-Path $stage $name))
         if (-not $dest.StartsWith($stage+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Package path escaped staging' }
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$false)
     }
-    if ($seen.Count -ne $manifest.addonFiles -or -not $seen['EncounterLab/EncounterLab.toc']) { throw 'Incomplete package' }
+    if ($seen.Count -ne $manifest.addonFiles -or -not $seen['EncounterLab/EncounterLab.toc'] -or $mediaBytes -ne [long]$manifest.mediaBytes) { throw 'Incomplete package' }
 } finally { $archive.Dispose() }
 $stagedAddon = Join-Path $stage 'EncounterLab'
 $stagedFiles = @(Get-ChildItem -LiteralPath $stagedAddon -File -Recurse)

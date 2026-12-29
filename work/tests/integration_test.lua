@@ -128,7 +128,7 @@ function GetLocale() return 'enUS' end
 function GetBindingKey(action) bindingReads=bindingReads+1;return unpack(nativeBindings[action] or {}) end
 function SetBinding() error('training must never modify native bindings') end
 function SaveBindings() error('training must never save native bindings') end
-local EL={};for _,f in ipairs({'Namespace.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcoreCoopUI.lua','Bootstrap.lua'}) do assert(loadfile(base..f))('EncounterLab',EL) end
+local EL={};for _,f in ipairs({'Namespace.lua','WorldcoreMelee.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcorePings.lua','WorldcoreCoopUI.lua','WorldcoreLabUI.lua','Bootstrap.lua'}) do assert(loadfile(base..f))('EncounterLab',EL) end
 local failures,checks=0,0
 local function test(name,fn) checks=checks+1;local ok,err=pcall(fn);if ok then print('PASS '..name) else failures=failures+1;print('FAIL '..name..': '..tostring(err)) end end
 local function fire(frame,event,...) assert(frame.scripts[event],'missing '..event);return frame.scripts[event](frame,...) end
@@ -1229,6 +1229,165 @@ test("Worldcore briefings cover seven tested encounters in English and German an
  assert(ok,err)
  ui:SelectEncounter("rashok")
 end)
+test("Worldcore lab launches all eight melee fights and keeps normal practice separate",function()
+ local prior=ui.options.azhemothDrill
+ ui.options.azhemothDrill="sling"
+ SlashCmdList.ENCOUNTERLAB("lab")
+ local function labButton(index)
+  for _,button in ipairs(ui.modalWidgets) do
+   if button:GetText()=="Solo lab" then
+    index=index-1
+    if index==0 then return fire(button,"OnClick") end
+   end
+  end
+  error("missing solo lab")
+ end
+ for i,id in ipairs(EL.WorldcoreCoop.order) do
+  labButton(i)
+  assert(ui.modalBody.text:find("Whispyr") and (i==8 or ui.modalBody.text:find("Maximum")))
+   if i<8 then
+    clickText(ui,"PTR pull")
+    assert(ui.modalPage=="labReference" and ui.modalBody.text:find("Heroic") and ui.modalBody.text:find("Warcraft Logs"))
+    if i==7 then assert(ui.modalBody.text:find("Wipe") and ui.modalBody.text:find("8:02")) end
+    clickText(ui,"Back to setup")
+    assert(ui.modalPage=="labSetup")
+   else
+    for _,button in ipairs(ui.modalWidgets) do assert(button:GetText()~="PTR pull") end
+   end
+  clickText(ui,"Full pull")
+  local d=assert(ui.labRun)
+  assert(d.id==id and d.model.state.melee and d.model.state.lab and not ui.wcDuo)
+  assert(d.model.state.assisted)
+  ui:Update(.05);ui:Update(.05)
+  assert(ui.labHud:IsShown() and ui.labHud.info:GetText()~="")
+  assert(ui.reachFX and #ui.reachFX==14,id.." missing range indicator")
+  local pool=ui.reachFX
+  ui:Update(.1);assert(pool==ui.reachFX,id.." duplicated melee lines")
+  if id=="archaedas" then
+   local s=d.model.state
+   s.player.x,s.player.y=s.boss.x,s.boss.y
+   ui:TogglePause()
+   local before=s.nextCast
+   fire(ui.arBoard.shot,"OnClick");ui:UseSelectedAbility()
+   assert(s.nextCast==before,"paused Archaedas accepted an attack")
+   ui:TogglePause()
+   fire(ui.arBoard.shot,"OnClick");ui:Update(.03)
+   assert(s.nextCast>before and pool.swing,"melee swing missing")
+   SlashCmdList.ENCOUNTERLAB("archaedas")
+   assert(not ui.labRun and not ui.arFight and not ui.reachFX)
+   for _,line in ipairs(pool) do assert(not line:IsShown()) end
+  end
+  assert(ui.options.azhemothDrill=="sling")
+  ui:ShowEncounters("worldcore")
+ end
+ ui.options.azhemothDrill=prior
+ clickText(ui,"Keth'rezar - Heroic");clickText(ui,"Full pull")
+ assert(not ui.labRun and not ui.kethFight.state.melee)
+ ui:Update(.1);assert(not ui.labHud:IsShown())
+ ui:SelectEncounter("rashok")
+end)
+test("Worldcore lab rewinds the same simulation, discards future events and respects a timed drill",function()
+ ui:ShowEncounters("worldcore");ui:ShowWorldcoreLab("eccutus")
+ clickText(ui,"Ranged DPS");clickText(ui,"Continuous");clickText(ui,"65%")
+ clickText(ui,"Arrow")
+ ui:Update(.1)
+ local d=assert(ui.labRun)
+ local sim=d.model
+ local s=sim.state
+ assert(not s.melee and s.lab.continuous and s.phase==2 and ui.wcSoloCheckpoint=="arrow")
+ local t=s.time
+ ui:Update(.1);assert(s.time>t+.04 and s.time<t+.09)
+ fire(ui.labHud.mark,"OnClick")
+ local mark=assert(d.mark);local x=s.player.x
+ for i=1,16 do ui:Update(.1) end
+ s.player.x=.57
+ local token={time=s.time}
+ ui:ExplainWorldcoreFailure(sim,token,"Sweep","Clear the row.",false,8)
+ ui:ExplainWorldcoreFailure(sim,token,"Sweep","Clear the row.",false,8)
+ assert(not ui.modal:IsShown() and s.lab.mistakes==1 and #d.events==1)
+ fire(ui.labHud.review,"OnClick")
+ assert(ui.modal:IsShown() and ui.modalBody.text:find("Sweep"))
+ ui:Update(.1);assert(s.time==token.time)
+ clickText(ui,"Return to mark")
+ assert(ui.labRun.model==sim and sim.state.time==mark.at and sim.state.player.x==x)
+ assert(sim.state.lab.mistakes==0 and #d.events==0 and not ui.modal:IsShown())
+ ui:Update(.1);assert(sim.state.time>mark.at)
+ sim.state.result="won";ui:Update(.1)
+ assert(ui.modalPage=="labDebrief")
+ clickText(ui,"Repeat pull")
+ assert(ui.wcSoloCheckpoint=="arrow" and ui.labRun.model~=sim and not ui.labRun.model.state.melee)
+ ui:SelectEncounter("rashok");assert(not ui.labRun and not ui.labPlan)
+end)
+test("Worldcore lab opens all 40 starts in both languages and both roles",function()
+ local old=GetLocale
+ local ok,err=pcall(function()
+  local counts={1,5,6,5,4,5,6,8}
+  local rows={"Attacks","Your soaks","Matrices cleared","Your cannon shots","Interrupts","Rifts closed","Networks solved","Nightmares cleared"}
+  for _,locale in ipairs({"deDE","enUS"}) do
+   GetLocale=function() return locale end
+   local de=locale=="deDE"
+   for _,melee in ipairs({true,false}) do
+    local total=0
+    for i,id in ipairs(EL.WorldcoreCoop.order) do
+     for chapter=1,counts[i] do
+      ui:ShowEncounters("worldcore");ui:ShowWorldcoreLab(id)
+      assert(#ui.modalWidgets==(id=="xalatath" and 7 or 8)+counts[i],id.." wrong drill count")
+      if not melee then clickText(ui,de and "Fernkampf" or "Ranged DPS") end
+      if chapter==1 and id~="xalatath" then
+       clickText(ui,de and "PTR-Pull" or "PTR pull")
+       assert(ui.modalBody.text:find(de and "Zeiten ab Pull" or "Times from one pull",1,true))
+       clickText(ui,de and "Zurück zur Auswahl" or "Back to setup")
+      end
+      fire(ui.modalWidgets[6+chapter],"OnClick")
+      local d=assert(ui.labRun)
+      assert(d.id==id and (not not d.model.state.melee)==melee)
+       if id=="kethrezar" and chapter==5 then
+        assert(ui.kethCheckpoint=="final8" and d.model.state.phase==2)
+        for i=1,21 do ui:Update(.20) end
+        assert(d.model.state.orbCount==8)
+       elseif id=="oracle" and chapter==5 then
+        assert(d.model.state.chapter=="pairs")
+        for i=1,14 do ui:Update(.20) end
+        assert(d.model.state.devourLink.wave)
+       elseif id=="archaedas" then
+        assert(d.model.state.six==(chapter==1))
+        assert(#d.model.state.raid==(chapter==1 and 11 or 9))
+       end
+      ui:Update(.05)
+      ui:ReviewWorldcoreLab()
+      assert(ui.modalBody.text:find(de and "Rücksprünge" or "Rewinds",1,true))
+      if not de then assert(ui.modalBody.text:find(rows[i],1,true),id.." missing encounter metrics") end
+      clickText(ui,de and "Übung wechseln" or "Change drill")
+      assert(ui.modalPage=="labSetup" and ui.labRun==d)
+      total=total+1
+     end
+    end
+    assert(total==40)
+   end
+  end
+ end)
+ GetLocale=old
+ ui:SelectEncounter("rashok")
+ assert(ok,err)
+end)
+test("Azhemoth lab handles repeated wipes after revival and rewinds a recorded mistake",function()
+ ui:Show();ui:ShowEncounters("worldcore");ui:ShowWorldcoreLab("azhemoth");clickText(ui,"Full pull")
+ local d=ui.labRun
+ for i=1,2 do
+  local s=d.model.state
+  for j=1,7 do ui:Update(.12) end
+  s.failure={time=s.time,reason="Shattering Descent: no cover"};s.lastHit=s.failure.reason
+  s.status="wiped";s.player.dead=true
+  ui:Update(.1)
+  assert(ui.modalPage=="labDebrief" and ui.modal:IsShown() and #d.events==i,"wipe "..i)
+  if i==1 then ui:CloseModal();ui:Revive();assert(not s.player.dead)
+  else
+   fire(ui.modalWidgets[1],"OnClick")
+   assert(not d.model.state.player.dead and d.model.state.time<s.time and d.retries==1)
+  end
+ end
+ ui:SelectEncounter("rashok")
+end)
 test("Azhemoth loads from /el, changes drill, draws Sling and preserves replay",function()
  ui:Show();ui:ShowEncounters();clickText(ui,"Worldcore");clickText(ui,"Azhemoth - Worldcore")
  assert(ui.options.scenario=="azhemoth" and ui.encounterButton:GetText()=="Azhemoth - Worldcore")
@@ -1647,12 +1806,17 @@ test("Archaedas practice and dedicated Kick route through menu and key capture",
  assert(f.state.interruptFeedback.result=="interrupted" and f.state.interruptFeedback.redirect=="into_eclipse")
  now=now+.10;ui:Update(.10)
  assert(g.card.feedback:IsShown() and g.card.feedback:GetText():find("Tether is yours",1,true))
+ assert(g.scene.tetherCount>=1 and cast.target.tetherOwner=="player")
+ local pool=g.scene.tethers
  if ui.options.fullscreen then
     ui:HandleEscape();assert(ui.menuVisible and ui.arFight==f)
  end
  ui:ShowTrainingTools()
  clickText(ui,"Corrupted Mass: stagger landings")
  assert(ui.arFight.state.checkpoint=="mass" and ui.arFight.state.phase==3)
+ now=now+.10;ui:Update(.10)
+ assert(g.scene.tetherCount==0 and g.scene.tethers==pool)
+ for _,l in ipairs(pool) do assert(not l:IsShown()) end
  if ui.options.fullscreen then ui:HandleEscape() end
  ui:ShowTrainingTools()
  clickText(ui,"12-player pull / 6-person ring")
@@ -1851,15 +2015,19 @@ test("Archaedas telegraphs distinguish warning lanes, active effects and persona
     and not scene.lanes[1].left:IsShown() and not scene.lanes[1].sparks[1]:IsShown())
  assert(scene.impacts[1].column:IsShown() and scene.masses[1].orb:IsShown()
     and scene.masses[1].order:GetText()=="2" and scene.stars[1].orb:IsShown())
+ assert(scene.masses[1].fall[1]:IsShown(),"falling Mass has no footprint tether")
+ s.massRisk="star";s.soakStatus="avoid";mass.eta=2.5
  s.time=41.4
  assert(scene:Draw(s,cam))
+ assert(scene.masses[1].order:GetText():find("HOLD OFF",1,true))
  assert(scene.lanes[1].chargeWake.tex:IsShown() and not scene.lanes[1].sparks[1]:IsShown()
     and not scene.impacts[1].column:IsShown())
  s.cosmos=nil;s.masses={};s.marks={};s.stars={};s.lanes={}
  assert(scene:Draw(s,cam))
  assert(not scene.ownMark:IsShown() and not scene.lanes[1].chargeFloor.tex:IsShown()
     and not scene.lanes[1].chargeWake.tex:IsShown() and not scene.masses[1].order:IsShown()
-    and not scene.stars[1].orb:IsShown() and not scene.circles[2].disc.tex:IsShown())
+    and not scene.stars[1].orb:IsShown() and not scene.circles[2].disc.tex:IsShown()
+    and not scene.masses[1].fall[1]:IsShown())
  ui:SelectEncounter("rashok")
 end)
 test("Archaedas actors keep stable idle, motion and ownership through draw and pause",function()
@@ -2101,9 +2269,14 @@ test("Vixilath connects the native bridge, ground-aimed Aegis, cargo and Kick",f
  p.x,p.y=c.x,c.y
  g.actions[2]:GetScript("OnClick")(g.actions[2]);assert(c.mode=="loaded" and not p.ammo and p.sick>s.time)
  p.sick=0
- g.scene.GetGroundPoint=function() return .12*39,.24*39 end
+ -- This board is reused by later co-op pulls. Aim through its real camera.
+ local oldX,oldY=cursorX,cursorY
+ local sx,sy=g.scene:Project(.12*39,.24*39,0)
+ cursorX=(sx+g.scene.frame:GetLeft())*g.scene.scale
+ cursorY=(sy+g.scene.frame:GetBottom())*g.scene.scale
  g.actions[3]:GetScript("OnClick")(g.actions[3]);assert(ui.aiming=="vixDome")
  fire(ui.input.frame,"OnMouseDown","LeftButton")
+ cursorX,cursorY=oldX,oldY
  assert(not ui.aiming and c.mode=="spent" and s.dome and math.abs(s.dome.y-.24)<.0001)
  s.adds={{x=p.x+.05,y=p.y,kind="wing",hp=80,ends=s.time+3,aim={x=p.x,y=p.y},next=s.time+1}}
  keyboard.T=true;fire(ui.input.frame,"OnKeyDown","T")
@@ -2233,6 +2406,27 @@ test("Xal'atath guide distinguishes the Journal and draws each new practice entr
      local cfg=EL.WorldcoreSoloSpecs.xalatath
      assert(cfg.healthName(s)==(de and "Albtraum" or "Nightmare"))
      s.player.yaw=math.atan2(s.fear.y-s.player.y,s.fear.x-s.player.x)
+     local p=s.player
+     local px,py,yaw=p.x,p.y,p.yaw
+     local function aimCue(word,plate)
+      local _,action=cfg.coach(s)
+      assert(action:find(word,1,true),action)
+      assert(scene:Draw(s,{yaw=yaw,pitch=.55,distance=42},true))
+      local tag=scene.adds[1].plate
+      assert(tag:IsShown() and tag:GetText()==plate,"Nightmare plate: "..tag:GetText())
+     end
+     s.melee=true
+     aimCue(de and "Geh näher" or "Move closer",de and "NÄHER RAN" or "MOVE CLOSER")
+     assert(not f:Damage())
+     p.x,p.y=s.fear.x-.13*math.cos(yaw),s.fear.y-.13*math.sin(yaw)
+     p.yaw=yaw+math.pi
+     aimCue(de and "drehen" or "Turn",de and "UMDREHEN" or "TURN TO FACE")
+     assert(not f:Damage())
+     p.yaw=yaw
+     aimCue(de and "angreifen" or "Attack",de and "F / ANGRIFF" or "F / ATTACK")
+     assert(f:Damage() and f.state.shotTarget==s.fear)
+     p.x,p.y=px,py;s.melee=nil
+     f:Advance(.25,{});f:Advance(.25,{})
      local _,action=cfg.coach(s)
      assert(action:find("F",1,true) and f:Damage() and cfg.healthValue(s)<100)
     elseif s.orbitOwn then
@@ -2337,7 +2531,7 @@ test("Xal'atath resolves the final Plummet before opening the Eyes and announces
  local F=EL.XalatathFight
  local f=F.New(411,"pull")
  local s=f.state
- s.time=107; s.nextEvent=#s.events
+ s.time=107; s.nextEvent=#s.events; s.nextPulse=108; s.nextStrike=108
  for _=1,15 do f:Advance(.1,{}) end
  assert(s.time>108 and s.phase==1 and #s.marks==2)
  for _=1,40 do f:Advance(.1,{}) end
@@ -2423,7 +2617,11 @@ test("Worldcore co-op beta: both clients can start all bosses, move, pause and s
   keyboard,mouse={},{}
   w.Get=function() return h end
   SLASH_ENCOUNTERLAB1="/el"
+  lead:Show();lead:ShowEncounters("worldcore");lead:ShowWorldcoreLab("eccutus")
+  clickText(lead,"65%");clickText(lead,"Full pull");frames(2)
+  assert(lead.labRun and lead.labRun.slow)
   SlashCmdList.ENCOUNTERLAB("coop");clickText(lead,"Host")
+  assert(not lead.labPlan and not lead.labRun and not lead.reachFX and not lead.labHud:IsShown())
   w.Get=function() return g end
   guest:ShowWorldcoreCoop();clickText(guest,"Join")
   frames(30)
@@ -2493,7 +2691,7 @@ test("Worldcore group: three independent clients across all eight fights and a s
   end
   advance(35)
   local host=sessions[1]
-  assert(host.confirmed and #host.names==3 and clients[1].modalBody:GetText():find("3/8",1,true))
+ assert(host.confirmed and #host.names==3 and clients[1].modalBody:GetText():find("3/30",1,true))
   for _,id in ipairs(w.order) do
    ui:ShowWorldcoreCoop()
    clickText(ui,w.names[w.index[id]])
@@ -2545,6 +2743,181 @@ test("Worldcore group: three independent clients across all eight fights and a s
  end)
  w.Get=prior
  for _,client in ipairs(clients) do client:Hide() end
+ EncounterLabWindow=ui.frame
+ assert(ok,err)
+end)
+
+test("Worldcore raid: 30 sessions, all eight boards, pooled markers, pause and cleanup",function()
+ local w=EL.WorldcoreCoop
+ local original=w.Get
+ local participants,names,roster,packets={},{},{},{}
+ for i=1,30 do
+  local name="trainer"..i.."-realm"
+  names[i]=name;roster[name]=true
+ end
+ local function session(name)
+  local group={channel="RAID",name=name,leader=names[1],roster=roster}
+  return w.New({now=GetTime,blocked=InCombatLockdown,context=function() return group end,
+   send=function(msg,channel) packets[#packets+1]={msg,channel,name};return true end})
+ end
+ for i,name in ipairs(names) do participants[i]=session(name) end
+ local host=participants[1]
+ local lastClient=EL.UI.New()
+ local oldX,oldY,oldShift=cursorX,cursorY,IsShiftKeyDown
+ nativeBindings.TOGGLEPINGLISTENER={"G","BUTTON4"}
+ nativeBindings.PINGATTACK={"V"}
+ nativeBindings.PINGONMYWAY={"MOUSEWHEELUP"}
+ local function advance(n)
+  for _=1,n do
+   now=now+.10
+   ui:Update(.1)
+   for i=2,29 do
+    local guest=participants[i]
+    if guest.phase=="running" and not guest.localState then
+     local p=ui.wcDuoRun.model.state.player
+     guest.localState={x=p.x+.09*math.cos(i),y=p.y+.09*math.sin(i),z=0,yaw=2,area=guest.boss=="kethrezar" and 1 or 0,
+      moving=true,hp=100,mechanic=1,damage=0,raid=99,paused=false}
+    end
+    guest:Tick()
+   end
+   lastClient:Update(.1)
+   local batch=packets;packets={}
+   for _,packet in ipairs(batch) do for _,c in ipairs(participants) do c:Receive(unpack(packet)) end end
+  end
+ end
+ local function scene(id)
+  if id=="azhemoth" then return ui.renderer.azhemothRenderer
+  elseif id=="archaedas" then return ui.arBoard.scene
+  elseif id=="kethrezar" then return ui.kethBoard.scene
+  else return ui.wcSoloBoard.scene end
+ end
+ local ok,err=pcall(function()
+  keyboard,mouse={},{}
+  w.Get=function() return host end
+  ui:Show();ui:ShowWorldcoreCoop()
+  clickText(ui,"Host")
+  for i=2,29 do assert(participants[i]:Join()) end
+  w.Get=function() return participants[30] end
+  lastClient:Show();lastClient:ShowWorldcoreCoop();clickText(lastClient,"Join")
+  advance(35)
+  assert(host.confirmed and #host.names==30 and ui.modalBody:GetText():find("30/30",1,true))
+  assert(participants[30].slot==30 and lastClient.modalBody:GetText():find("P30",1,true))
+  assert(ui.modal:GetHeight()<=570 and ui.wcRosterLabels[30]:GetText():find("P30  trainer30",1,true))
+  local first
+  for _,id in ipairs(w.order) do
+   ui:ShowWorldcoreCoop();clickText(ui,w.names[w.index[id]])
+   advance(36)
+   local run=assert(ui.wcDuoRun)
+   local s=run.model.state
+   assert(s.coopLast==31 and s.time>.4 and not run.blocked,id.." did not advance")
+   local peer=assert(lastClient.wcDuoRun)
+   local remote=peer.model.state
+   assert(peer.id==id and peer.epoch==run.epoch and math.abs(remote.time-s.time)<.45,id.." P30 time")
+   assert(remote.coopActors[3].label=="P1" and remote.coopActors[31].label=="P29",id.." P30 view")
+   assert(w.Actor(s,s.raid[1],1)==s.raid[1] and w.Actor(s,s.raid[2],2)==s.raid[2])
+   for i=2,30 do
+    assert(participants[i].epoch==host.epoch and participants[i].boss==id,id.." epoch")
+    assert(s.coopActors[i+1] and s.coopActors[i+1].label=="P"..i,id.." missing P"..i)
+   end
+   local board=scene(id)
+   local pool=assert(board.coopMarkers,id.." has no marker pool")
+   local last=assert(pool[31],id.." missing P30 marker")
+   assert(last:IsShown() and last.text:GetText():find("P30",1,true),id.." P30 visibility")
+   local count=0
+   for _,f in pairs(pool) do if f:IsShown() then count=count+1 end end
+   assert(count==31-#s.raid,id.." incorrect overflow count "..count)
+   assert(ui.wcDuoHud.hold:IsShown() and not lastClient.wcDuoHud.hold:IsShown())
+   assert(ui.wcDuoHud.hold:GetText()=="Pause raid" and not next(host.pings),id.." stale pause/ping")
+   local function tap(client,key)
+    local f=client.input.frame
+    keyboard[key]=true;fire(f,"OnKeyDown",key)
+    keyboard[key]=nil;fire(f,"OnKeyUp",key)
+   end
+   local function aim(client)
+    local r=assert(client.pingScene)
+    local x,y=r:Project(1.25,-2.5,0)
+    assert(x and y and x>0 and y>0 and x<r.width and y<r.height,id.." outside camera")
+    cursorX,cursorY=(x+r.frame:GetLeft())*r.scale,(y+r.frame:GetBottom())*r.scale
+   end
+   if id=="azhemoth" then tap(ui,"P") else fire(ui.wcDuoHud.hold,"OnClick") end
+   advance(13)
+   local ht,gt=s.time,remote.time
+   assert(run.blocked and peer.blocked and ui.wcDuoHud.hold:GetText()=="Resume raid",id.." host pause")
+   for i=2,30 do assert(participants[i].remote.leadPaused and participants[i].remote.paused,id.." missing leader pause") end
+   tap(lastClient,"P")
+   assert(not peer.pause,"guest cannot latch or clear the leader's pause")
+   lastClient.camera.yaw=lastClient.camera.yaw+.4
+   advance(2)
+   aim(ui)
+   tap(ui,"G")
+   advance(14)
+   for i=1,30 do
+    local ping=assert(participants[i].pings[1],id.." missing host ping")
+    assert(ping.kind==1 and ping.x==1.25 and ping.y==-2.5,id.." wrong floor coordinates")
+   end
+   local mark=assert(lastClient.pingScene.pingMarkers[1])
+   assert(mark:IsShown() and mark.banner.text:GetText()=="P1  Here",id.." missing P1 marker")
+   local px,py=lastClient.pingScene:Project(1.25,-2.5,.05)
+   assert(math.abs(mark.points.CENTER[3]-px)<.01 and math.abs(mark.points.CENTER[4]-py)<.01,id.." marker not projected locally")
+   aim(lastClient)
+   fire(lastClient.input.frame,"OnMouseDown","Button4")
+   fire(lastClient.input.frame,"OnMouseUp","Button4")
+   advance(14)
+   for i=1,30 do assert(participants[i].pings[30].kind==1,id.." missing guest ping") end
+   if id=="eccutus" then
+    local f=lastClient.input.frame
+    aim(lastClient)
+    keyboard.G=true;fire(f,"OnKeyDown","G");advance(3)
+    assert(lastClient.input.pingWheel:IsShown())
+    cursorX=cursorX+64
+    keyboard.G=nil;fire(f,"OnKeyUp","G");advance(14)
+    assert(not lastClient.input.pingWheel:IsShown() and host.pings[30].kind==3,"drag warning")
+    aim(lastClient)
+    local distance=lastClient.camera.distance
+    fire(f,"OnMouseWheel",1);advance(14)
+    assert(lastClient.camera.distance==distance and host.pings[30].kind==4,"wheel shortcut changed camera")
+    nativeBindings.PINGASSIST={"SHIFT-BUTTON3"}
+    fire(f,"OnEvent","UPDATE_BINDINGS")
+    IsShiftKeyDown=function() return true end
+    fire(f,"OnMouseDown","MiddleButton");fire(f,"OnMouseUp","MiddleButton")
+    IsShiftKeyDown=nil;advance(14)
+    assert(host.pings[30].kind==5,"modifier mouse binding")
+    tap(lastClient,"V");advance(14)
+    assert(host.pings[30].kind==2,"attack binding")
+    fire(lastClient.wcDuoHud.ping,"OnClick")
+    fire(f,"OnMouseDown","LeftButton")
+    assert(not lastClient.input.buttons.LeftButton and not lastClient.input.pingArmed)
+    advance(14)
+    assert(host.pings[30].kind==1,"HUD fallback")
+    advance(53)
+    for _,marker in ipairs(ui.pingScene.pingMarkers) do assert(not marker:IsShown(),"ping did not expire while paused") end
+   end
+   assert(ht==s.time and gt==remote.time and peer.blocked and run.blocked,id.." pause drifted")
+   if id=="azhemoth" then fire(ui.wcDuoHud.hold,"OnClick") else tap(ui,"P") end
+   advance(15)
+   assert(not run.blocked and not peer.blocked and s.time>ht and remote.time>gt,id.." leader resume")
+   for i=2,30 do assert(not participants[i].remote.paused,id.." missing resume") end
+   if id=="azhemoth" then first=last end
+   if id=="eccutus" then
+    lastClient:TogglePause();advance(15)
+    assert(run.blocked and run.waiting==30,"P30 pause")
+    lastClient:TogglePause();advance(16)
+    assert(not run.blocked,"P30 resume")
+   end
+   advance(2)
+   assert(pool[31]==last,id.." allocated a new marker")
+   w.DrawRaid(board,nil,1,0)
+   assert(not last:IsShown(),id.." left a stale marker")
+  end
+  ui:ShowWorldcoreCoop();clickText(ui,w.names[1]);advance(35)
+  assert(first==scene("azhemoth").coopMarkers[31] and first:IsShown(),"repeat did not reuse markers")
+  ui:ShowWorldcoreCoop();clickText(ui,"Leave co-op")
+  assert(not ui.wcDuoRun and not ui.wcRosterLabels[30]:IsShown())
+ end)
+ w.Get=original
+ cursorX,cursorY,IsShiftKeyDown=oldX,oldY,oldShift
+ nativeBindings.TOGGLEPINGLISTENER,nativeBindings.PINGATTACK,nativeBindings.PINGONMYWAY,nativeBindings.PINGASSIST=nil,nil,nil,nil
+ lastClient:Hide();ui:Hide()
  EncounterLabWindow=ui.frame
  assert(ok,err)
 end)

@@ -104,7 +104,7 @@ local function make(self)
             self.modalBody:SetText(g.card.action:GetText().."\n\n"..g.card.situation:GetText().."\n\n"..g.card.next:GetText())
             self:ModalButton(tr("Back to fight","Zurück zum Kampf"),22,216,240,function() self:CloseModal() end)
         end,
-        defend=function() if self.arFight then self.arFight:Defensive() end end,
+        defend=function() if self.arFight and not self.arPaused then self.arFight:Defensive() end end,
         retry=function() self:Start(true) end})
     g.playerReadout=font(h,15);place(g.playerReadout,"TOP",h,0,-18)
     local cast=CreateFrame("Frame",nil,h)
@@ -151,7 +151,7 @@ local function make(self)
     g.leave=button(dock,tr("Leave","Verlassen"),398,9,90,function()
         if self.arGroup then self.arGroup:Leave();self.arGroup=nil end
     end)
-    g.shot=button(dock,tr("Shoot / F","Schuss / F"),16,9,88,function() if self.arFight then self.arFight:Damage() end end)
+    g.shot=button(dock,tr("Shoot / F","Schuss / F"),16,9,88,function() self:UseSelectedAbility() end)
     g.use=button(dock,"Kick [T]",108,9,112,function() self:ArchaedasKick() end)
     g.retry=button(dock,tr("Retry","Wiederholen"),224,9,86,function() self:Start(true) end)
     g.mainframe=button(dock,"Mainframe",-106,9,85,function() self:Start(false,"mainframe") end,"BOTTOMRIGHT")
@@ -250,6 +250,7 @@ function UI:UpdateControls()
     self.abilityButton:SetText(tr("Shoot / F","Schuss / F"))
 end
 function UI:ShowArchaedasPractice()
+    if self.labRun then return self:LabSetup() end
     if not selected(self) or InCombatLockdown() then return end
     self:Modal(tr("Echo of Archaedas: Practice","Echo of Archaedas: Übung wählen"))
     self.modal:SetHeight(432);self.modalBody:SetHeight(72)
@@ -333,14 +334,18 @@ end
 local revive=UI.Revive
 function UI:Revive() if selected(self) then self:Start(true) else revive(self) end end
 local ability=UI.UseSelectedAbility
-function UI:UseSelectedAbility() if selected(self) then if self.arFight then self.arFight:Damage() end else ability(self) end end
+function UI:UseSelectedAbility()
+    if not selected(self) then return ability(self) end
+    if self.arFight and not self.arPaused and not (self.modal and self.modal:IsShown()) then self.arFight:Damage() end
+end
 local help=UI.ShowHelp
 function UI:ShowHelp()
     if not selected(self) then return help(self) end
+    if self.labRun then return self:LabSetup() end
     self:Modal("Echo of Archaedas / Heroic")
     self.modalBody:SetText(tr(
-        "Move, turn, jump, orbit and zoom just like in the Azhemoth arena. Spread the blue Lockdown rings first. Then look at your tethers: four beams means middle; three means an outside corner. Make a square with the four corner players, no beams crossing. The colored beams update live.\n\nGroup puzzle: open the same drill on all clients. Group leader hosts; everyone else clicks Join. Empty slots are NPCs. After the fifth human the drill splits into two five-player networks to accommodate up to ten humans. This is a training variant, not a confirmed ten-player PTR puzzle.\n\nFull pull is a solo Heroic rehearsal from ranged DPS perspective. F shoots. Interrupt is for the apparatus. Run over Mainframe components.",
-        "Lauf, dreh dich, spring und beweg die Kamera wie bei Azhemoth. Erst die blauen Lockdown-Kreise verteilen. Danach zählen: Vier Linien bedeuten Mitte, drei bedeuten Außenecke. Die vier Eckspieler formen ein Quadrat, ohne dass sich Linien kreuzen. Die Farben aktualisieren sich live.\n\nGruppen-Puzzle: Alle öffnen denselben Drill. Die Gruppenleitung hostet, alle anderen klicken Beitreten. Freie Plätze füllen NPCs. Ab sechs Personen übt ihr in zwei Fünfer-Netzen, mit maximal zehn Menschen. Das ist eine Trainingsvariante, kein bestätigtes Zehner-Puzzle vom PTR.\n\nGanzer Pull ist ein Heroic-Solotraining aus Range-DD-Sicht. F schießt. Unterbrechen ist für die Apparate. Lauf über die Mainframe-Komponenten."))
+        "Move, turn, jump, orbit and zoom as in Azhemoth. Spread the blue Lockdown circles. In a group of five, four links mean center and three mean corner. Form a square without crossings. In the 12-player solo drill, six marked players form a six-player ring with two links each.\n\nGroup puzzle. Open the same drill. The leader hosts and the others click Join. NPCs fill gaps. With 6–10 players you get two groups of five. These training layouts are provisional.\n\nFull pull. Attack with F in range. Interrupt the Apparatus. Run over Mainframe components.",
+        "Bewegung und Kamera wie bei Azhemoth. Verteilt die blauen Lockdown-Kreise. Im Fünfernetz bedeuten vier Linien Mitte und drei Linien Ecke. Bildet ein Quadrat ohne Kreuzungen. Im 12er-Solotraining bilden sechs Markierte mit je zwei Linien einen Sechserring.\n\nGruppen-Puzzle. Öffnet denselben Drill. Die Gruppenleitung hostet, alle anderen klicken Beitreten. NPCs füllen Lücken. Mit 6–10 Spielern übt ihr in zwei Fünfernetzen. Diese Übungsvarianten sind vorläufig.\n\nGanzer Pull. Greif in Reichweite mit F an. Unterbrich den Apparat. Lauf über Mainframe-Komponenten."))
 end
 local function draw(self,g,p,s,slot,view)
     local W,H=g.board:GetWidth(),g.board:GetHeight()
@@ -357,7 +362,7 @@ local function draw(self,g,p,s,slot,view)
         native={player=avatar or {x=0,y=-.20,z=0,yaw=math.pi/2},puzzle=p,eclipse=-1,time=GetTime()}
     end
     local kickCast=s and self.arFight:InterruptCast()
-    g.inScene=g.scene:Draw(native,self.camera,slot,self.arPaused or self.modal and self.modal:IsShown()
+    g.inScene=g.scene:Draw(native,self.camera,slot,self.arPaused or native.coopFrozen or self.modal and self.modal:IsShown()
         or self.options.fullscreen and self.menuVisible or s and s.result or p and p.result,kickCast)
     if not g.inScene then g.scene:Hide() end
     local showFlow=self.arMode==3 and s~=nil
@@ -482,8 +487,8 @@ local function draw(self,g,p,s,slot,view)
             if kickCast and kickCast.shield and (kickCast.assigned or kickCast.onPlayer)
                 and s.mechanic~="Extermination Beam" and s.mechanic~="Forging Strike / Replication Circuit" then
                 title=kickCast.onPlayer and tr("Containment / tether on you","Containment / Tether auf dir") or "Containment Apparatus"
-                action=s.protected and tr("Kick from the dark side to take the tether.",
-                    "Kick von der dunklen Seite, um den Tether zu übernehmen.") or
+                action=s.protected and tr("Get in range and kick from the dark side to pull the orb.",
+                    "Geh in Reichweite und kick von der dunklen Seite, um den Orb zu ziehen.") or
                     tr("Stay on your side. A player with Access should kick from inside.",
                     "Bleib auf deiner Seite. Ein Spieler mit Access kickt von drinnen.")
                 detail=tr("The orb follows the kicker. Crossing into the Eclipse removes its shield.",
@@ -631,6 +636,10 @@ local function draw(self,g,p,s,slot,view)
     g.leave:SetShown(group and view and view.phase~="idle")
     local full=self.arMode==3
     g.shot:SetShown(full);g.use:SetShown(full);g.retry:SetShown(full)
+    if full and g.melee~=(s and s.melee) then
+        g.melee=s and s.melee
+        g.shot:SetText(g.melee and tr("Strike","Angriff") or tr("Shoot / F","Schuss / F"))
+    end
     g.mainframe:SetShown(full);g.totality:SetShown(full)
     g.music:SetShown(full)
     g.music:Selected(self.options.archaedasMusic)

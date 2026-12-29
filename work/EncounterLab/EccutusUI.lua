@@ -9,11 +9,11 @@ local reasons={
  ricochet={"A matrix on your arrow route survived. Adjust your position to line up the incoming and outgoing gold segments, then hold.","Eine Matrix auf deiner Pfeilroute blieb stehen. Richte beide goldenen Abschnitte aus und halte die Position."},
  cross={"Someone else's weapon hit you. Stay out of the other marked lines.","Die Waffe eines Mitspielers hat dich getroffen. Bleib aus den anderen markierten Linien."},
  decoy={"After the dispel the blade charges your old position. Sidestep as soon as the decoy appears.","Nach dem Dispel trifft die Klinge deine alte Position. Geh zur Seite, sobald der Decoy erscheint."},
- inside={"You were inside the Cynosure Staff area at impact. Spread around the matrices so the circle covers them without covering you. Getting hit leaves a 10-second damage-over-time effect.","Du standest beim Einschlag im Staff-Kreis. Verteilt euch um die Matrizen, damit der Kreis sie abdeckt, aber euch nicht trifft. Ein Treffer schadet weitere 10 Sekunden."},
+ inside={"You were inside the surge. Spread around the matrices so the circle covers them without covering you.","Du standest beim Einschlag im Staff-Kreis. Verteilt euch so um die Matrizen, dass der Kreis sie abdeckt und euch ausspart."},
  cone={"The tank frontal hit you. Let the tank point it at matrices and stay behind the boss.","Der Tankfrontal hat dich getroffen. Der Tank richtet ihn auf Matrizen; du bleibst hinter dem Boss."},
  wall={"A moving panel hit you. Step through a gap to avoid the slow during an assignment.","Ein Wandsegment hat dich erwischt. Geh durch eine Lücke, damit der Slow deine nächste Zuweisung nicht erschwert."},
- lens={"The golden sweep hit you. It has no gaps and detonates any surviving matrices. Clear them with your current weapon before the sweep arrives.","Die goldene Wand hat dich getroffen. Sie hat keine Lücken und sprengt alle verbliebenen Matrizen. Räum sie mit der aktuellen Waffe ab, bevor die Wand ankommt."},
- dodge={"You touched an outward shard after a break. Move between the sparks and let them pass.","Du hast nach dem Brechen einen Splitter berührt. Weich in die Lücke aus und lass ihn vorbeiziehen."},
+ lens={"Lens Flare has no gaps. Clear matrices first, then cross at least 8 yd from others to avoid splashing them.","Lens Flare hat keine Lücken. Räum die Matrizen ab und geh mit mindestens 8 m Abstand zu anderen durch die Wand."},
+
  stacks={"You stayed in the forge beam too long. Step out after about eight stacks so the next soaker can take it.","Du standest zu lange im Schmiedestrahl. Geh bei etwa acht Stapeln raus und lass den nächsten Soaker übernehmen."},
  missed={"Your assigned beam was not intercepted during your turn. Enter the amber lane early, then swap out with the next soaker.","Dein Schmiedestrahl wurde in deinem Fenster nicht geblockt. Geh früh in die goldene Bahn und wechsle dann mit dem nächsten Soaker."},
  forge={"Unblocked beams charged the forge, overwhelming the raid. Intercept your assigned beam at the start of each forge window.","Zu viele ungebremste Strahlen haben die Schmiede geladen. Blocke die zugewiesene Bahn zu Beginn des Schmiedefensters."},
@@ -44,12 +44,12 @@ local function coach(s)
   action=s.result=="won" and tr("Forgewatcher Eccutus defeated.","Forgewatcher Eccutus besiegt.") or why(s.failKey)
   detail=tr("%d matrices disarmed / %d detonated / %d beam ticks soaked","%d Matrizen entschärft / %d detoniert / %d Strahlticks geblockt"):format(s.cleared,s.detonated,s.playerBeam)
  elseif f then
-  name=f.enabled and F.names.forge or F.names.finish
+  name=f.enabled and F.names.forge.."  +20%" or F.names.finish
   local stacks=F.BeamStacks(p,s.time)
   if not f.enabled then
    action=tr("Burn the boss before the final weapon is forged.","Boss umhauen, bevor die letzte Waffe fertig ist.")
   elseif s.time<f.swapAt and stacks<F.beamSwapStacks then
-   action=tr("YOUR TURN: block the amber beam. Keep shooting.","DEIN FENSTER: Blocke den goldenen Strahl. Schieß weiter.")
+   action=tr("YOUR TURN: block the amber beam. Attack only in range.","DEIN FENSTER: Blocke den goldenen Strahl. Greif nur in Reichweite an.")
    badge=tr("YOUR BEAM","DEIN STRAHL")
   else
    action=tr("Step out. Your backup takes the beam now.","Geh aus dem Strahl. Dein Ersatz übernimmt jetzt.")
@@ -89,7 +89,11 @@ local function coach(s)
     or tr("Don't cross the weapon lines. Let assigned allies aim.","Kreuz die Waffenlinien nicht. Lass die eingeteilten Mitspieler zielen.")
    detail=tr("Each surviving matrix reduces boss damage taken.","Jede aktive Matrix reduziert den Schaden am Boss.")
   end
-  if s.wall then badge=tr("WALL OVERLAP","WAND-ÜBERSCHNEIDUNG") end
+  if s.wall then
+   badge=tr("WALL OVERLAP","WAND-ÜBERSCHNEIDUNG")
+   detail=q.own and not q.decoy and tr("Use the blue panel gaps. Keep the matrices cyan as you move.","Nimm die Lücken zwischen den blauen Wänden. Halte die Matrizen dabei türkis.")
+    or tr("Move through a blue panel gap without crossing the lines.","Geh durch eine Lücke, ohne die Linien zu kreuzen.")
+  end
  elseif m then
   name=F.names.matrix
   action=s.phase==3 and tr("Drop your matrix by the amber cluster marker.","Leg deine Matrix an der goldenen Pulk-Markierung ab.")
@@ -104,14 +108,15 @@ local function coach(s)
  elseif s.lens then
   name=F.names.lens
   action=tr("Clear matrices before the golden sweep reaches them.","Räum die Matrizen ab, bevor die goldene Wand sie erreicht.")
-  detail=tr("The sweep has no gaps. Every leftover matrix deals raidwide damage and adds a stacking DoT.","Die Wand hat keine Lücken. Jede übrige Matrix verursacht Raidschaden und erhöht den stapelnden DoT.")
+  detail=tr("The sweep has no gaps. Spread 8 yd apart. Leftover matrices deal stacking damage for 30s.","Die Wand hat keine Lücken. Haltet 8 m Abstand. Übrige Matrizen verursachen 30 Sek. lang stapelbaren Schaden.")
  elseif s.wall then
   name=F.names.wall
   action=tr("Step through a gap between the blue panels.","Lauf durch eine Lücke zwischen den blauen Segmenten.")
-  detail=tr("The panels are staggered. Hitting one slows your next assignment.","Die Segmente sind versetzt. Ein Treffer verlangsamt dich bei der nächsten Aufgabe.")
+  detail=tr("Staggered panels slow you by 90% for 15s on contact.","Die versetzten Segmente verlangsamen dich bei Kontakt 15 Sek. lang um 90%.")
  else
   name=F.names.static
-  action=tr("Keep shooting. Get ready for the next matrix or weapon.","Schieß weiter. Mach dich für die nächste Matrix oder Waffe bereit.")
+  action=s.melee and not EL.InMelee(s,F.MeleeTarget(s)) and tr("Move into melee range.","Geh in Nahkampfreichweite.")
+   or tr("Keep attacking. Watch for matrices and weapons.","Greif an. Achte auf Matrizen und Waffen.")
   detail=tr("%d active matrices. Save a Personal for an overlap or beam stacks.",
    "%d aktive Matrizen. Heb Personal für eine Überschneidung oder hohe Strahlstapel auf."):format(s.matrixCount)
  end
@@ -127,11 +132,12 @@ EL.WorldcoreSoloSpecs.eccutus={
   if s.matrixCount>0 then return tr("%d matrices","%d Matrizen"):format(s.matrixCount) end
  end,
  lookback=function(e) return e.key=="forge" and 14 or 8 end,
- help=both("Heroic / Ranged DPS. Keep matrices in rows for Blade and Arrow, in clusters for Staff. Block your assigned Forge beam, then swap out. F shoots the boss.",
-  "Heroisch / Range-DD. Leg Matrizen für Blade und Arrow in Reihen und für Staff im Pulk ab. Block deinen Schmiedestrahl und wechsle dann raus. F schießt auf den Boss."),
+ help=both("Heroic / DPS. Keep matrices in rows for Blade and Arrow, in clusters for Staff. Block your assigned Forge beam, then swap out. F attacks the boss.",
+  "Heroisch / DD. Leg Matrizen für Blade und Arrow in Reihen und für Staff im Pulk ab. Block deinen Schmiedestrahl und wechsle dann raus. Mit F greifst du an."),
  checkpoints={{"pull",both("Full pull","Ganzer Pull"),both("Pull","Pull")},
   {"forge",both("Forge Order: beam swap","Forge Order: Strahlwechsel"),both("Forge","Schmiede")},
   {"arrow",both("Constellating Arrow","Constellating Arrow"),both("Arrow","Arrow")},
   {"staff",both("Cynosure Staff","Cynosure Staff"),both("Staff","Staff")},
-  {"lastForge",both("Final Forge Order: beam swap","Letzte Forge Order: Strahlwechsel"),both("Final Forge","Letzte Schmiede")}}
+  {"lastForge",both("Final Forge Order: beam swap","Letzte Forge Order: Strahlwechsel"),both("Final Forge","Letzte Schmiede")},
+  {"staff4",both("Cynosure Staff: four tethers","Cynosure Staff: vier Verbindungen"),both("Staff / 4 tethers","Staff / 4 Verbindungen")}}
 }

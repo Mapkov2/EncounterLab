@@ -113,7 +113,7 @@ end
 function F:SetPlan(k)
  local s=self.state
  if s.result or s.shattered[k] or not (k=="pair" or k=="swarm" or k=="invaders") then return false,"used" end
- if s.proliferate and s.proliferate.ends-s.time<2.8 then return false,"locked" end
+ if s.proliferate and (s.proliferate.final or s.proliferate.ends-s.time<2.8) then return false,"locked" end
  s.plan=k
  if s.proliferate then goals(s,k) end
  return true
@@ -124,6 +124,12 @@ end
 local function beginProliferate(s,n)
  s.wave=n
  s.proliferate={wave=n,start=s.time,ends=F.proliferate[n]}
+ if n>#F.layouts then
+  s.proliferate.final=true
+  s.plan=nil
+  s.stars={};s.starUntil=0
+  return
+ end
  s.plan=s.plan and not s.shattered[s.plan] and s.plan or suggest(s)
  goals(s,s.plan)
 end
@@ -142,6 +148,13 @@ local function poolDamage(s,pool,amount)
   end
  end
 end
+local function cleaveFactor(s,pool)
+ local stacked=0
+ for _,m in ipairs(pool.members) do
+  if m.hp>0 and hit(m,s.boss,.22) then stacked=stacked+1 end
+ end
+ return 1+.36*max(0,stacked-1)
+end
 local function splitMercurial(s,a)
  local pool=a.pool
  -- All visible copies track one effective pool; splitting must not refill it.
@@ -155,11 +168,15 @@ local function splitMercurial(s,a)
 end
 local function finishProliferate(s)
  local p=s.proliferate
- local k,groups=F.Classify(nodes(s))
- s.stars=groups;s.starUntil=s.time+6;s.proliferate=nil
- if not k or s.shattered[k] or s.wave>=4 then
+ s.proliferate=nil
+ local k,groups
+ if not p.final then
+  k,groups=F.Classify(nodes(s))
+  s.stars=groups;s.starUntil=s.time+6
+ end
+ if not k or s.shattered[k] then
   s.enraged=s.time;s.nextRage=s.time+.65
-  mistake(s,"stars",s.wave>=4 and "fourth" or k and "repeated" or "invalid")
+  mistake(s,"stars",p.final and "fourth" or k and "repeated" or "invalid")
   return
  end
  local large={}
@@ -179,7 +196,7 @@ local function finishProliferate(s)
  hurtRaid(s,12,"stars")
 end
 local function incoming(s,a,k,at,detail)
- local o={key=k,x=a.x,y=a.y,r=k=="rip" and .115 or .113,at=at,detail=detail,from=a}
+ local o={key=k,x=a.x,y=a.y,r=(k=="rip" and 7 or 6)/F.scale,at=at,detail=detail,from=a}
  s.markers[#s.markers+1]=o
  return o
 end
@@ -198,10 +215,29 @@ local function target(s,which,count,own)
  return chosen
 end
 local function sear(s,from)
- local own=(s.eventSeq+s.seed)%3~=0
- for i,a in ipairs(target(s,"sear",from and 2 or 4,own)) do
+ local list
+ if from then
+  -- Minoris casts can complete on the same step. Spread new circles across
+  -- the remaining targets before assigning a second one to the same body.
+  local marked={}
+  for _,m in ipairs(s.markers) do
+   if m.key=="sear" and m.from and m.ends>s.time then marked[m.from]=(marked[m.from] or 0)+1 end
+  end
+  list={}
+  local offset=round(s,9)
+  for i=1,2 do
+   local best
+   for j=0,8 do
+    local k=(j+offset)%9
+    local a=k==0 and s.player or s.raid[k+2]
+    if a~=list[1] and (not best or (marked[a] or 0)<(marked[best] or 0)) then best=a end
+   end
+   list[i]=best
+  end
+ else list=target(s,"sear",4,(s.eventSeq+s.seed)%3~=0) end
+ for i,a in ipairs(list) do
   local m=incoming(s,a,"sear",s.time+1.02,"sear")
-  m.r=.114;m.ends=m.at+6;m.next=m.at
+  m.ends=m.at+6;m.next=m.at
  end
 end
 local function rip(s,from)
@@ -211,29 +247,26 @@ local function rip(s,from)
   local m=incoming(s,a,"rip",s.time+2.02,"ripSpot")
   local ang=math.atan2(a.y,a.x)
   if a==s.player then ang=s.player.y<0 and -pi/2+((s.eventSeq%3)-1)*.43 or pi+((s.eventSeq%3)-1)*.37 end
-  m.drop=point(ang,.735);m.radius=.108
+  m.drop=point(ang,.735);m.split=amp
  end
 end
 local function gravity(s,from)
  local b=from or s.boss
  s.pulses[#s.pulses+1]={x=b.x,y=b.y,start=s.time,ends=s.time+2.0,next=s.time+.5,
-  empowered=not from and s.shattered.swarm,from=from}
+  empowered=not from and s.shattered.swarm,from=from,tick=s.time+1,push=0}
 end
 local function blast(s)
  local a=s.raid[s.tank]
- s.blast={target=a,x=a.x,y=a.y,ends=s.time+1.01}
+ s.blast={target=a,ends=s.time+1.01}
  s.tank=3-s.tank
 end
 local function cinders(s,from)
  local own=(s.eventSeq+s.seed)%4<2
- for _,a in ipairs(target(s,"cinders",from and 1 or 2,own)) do
-  if a==s.player then
-   s.cindersUntil=s.time+40;s.dispelAt=s.time+4.0+(s.seed%3)*.65
-  end
- end
- if s.shattered.invaders then
-  s.wrackPending=(s.wrackPending or 0)+14;s.wrackAt=s.time+4
- end
+ -- One NPC healer handles the wave. The absorb starts only on removal.
+ s.cinderTargets=target(s,"cinders",from and 1 or 2,own)
+ if own then s.cindersUntil=s.time+40 end
+ s.dispelAt=s.time+4.0+(s.seed%3)*.65
+ s.dispeller=3+s.eventSeq%2
 end
 local function process(s,e)
  s.eventSeq=s.eventSeq+1
@@ -271,6 +304,7 @@ local function events(s)
  end
 end
 local function findCast(s)
+ if s.result or s.nextKick>s.time then return end
  local best
  for _,a in ipairs(s.adds) do
   if a.hp>0 and a.ends and not a.uninterruptible and hit(a,s.player,.57) and (not best or a.ends<best.ends) then best=a end
@@ -294,17 +328,31 @@ function F:Defensive()
  local s=self.state
  if not s.result and s.defensiveReady<=s.time then s.personal,s.defensiveReady=s.time+6,s.time+45;return true end
 end
+-- Reach includes the target's footprint. Keep the same split-pool owner.
+local addReach,bossReach=6/F.scale,8/F.scale
+local function attackTarget(s,melee)
+ if s.result or s.bossHP<=0 then return end
+ local nearest,best
+ for _,a in ipairs(s.adds) do
+  if a.hp>0 then
+   local r=d(a,s.player)
+   if (not best or r<best) and (melee and r<=addReach^2 or not melee and r<.86^2) then nearest,best=a,r end
+  end
+ end
+ if nearest then return nearest,addReach end
+ return s.boss,bossReach
+end
+function F.MeleeTarget(s) return attackTarget(s,true) end
 function F:Damage()
  local s=self.state
  if s.result or s.nextShot>s.time or s.silenced>s.time then return false end
+ local nearest,reach=attackTarget(s,s.melee)
+ if not nearest or s.melee and not EL.InMelee(s,nearest,reach) then return false end
  s.nextShot=s.time+.47;s.shots=s.shots+1;s.shotAt=s.time
- local nearest,best
- for _,a in ipairs(s.adds) do
-  local r=d(a,s.player)
-  if a.hp>0 and r<.86^2 and (not best or r<best) then nearest,best=a,r end
- end
- if nearest then
-  if nearest.pool then poolDamage(s,nearest.pool,12)
+ if nearest~=s.boss then
+  if nearest.pool then
+   local factor=hit(nearest,s.boss,.22) and cleaveFactor(s,nearest.pool) or 1
+   poolDamage(s,nearest.pool,12*factor)
   else
    nearest.hp=max(0,nearest.hp-12)
    if nearest.hp==0 then nearest.deadAt=s.time end
@@ -312,7 +360,8 @@ function F:Damage()
   s.shotTarget=nearest
  else
   local shield=s.constellation and not s.constellation.shieldDown and .01 or 1
-  s.bossHP=max(0,s.bossHP-.070*(1+.20*s.shatterCount)*shield)
+  -- Rip drops and assigned stars take melee away from the boss.
+  s.bossHP=max(0,s.bossHP-(s.melee and .080 or .070)*(1+.20*s.shatterCount)*shield)
   s.shotTarget=s.boss
  end
  return true
@@ -343,13 +392,30 @@ function F.New(seed,chapter)
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
 end
 local function npc(s)
+ local goals=s.proliferate and s.proliferate.goals
+ local own
+ for _,m in ipairs(s.markers) do
+  if m.key=="sear" and m.from==s.player then own=m end
+ end
  for i,a in ipairs(s.raid) do
-  local goal
-  if s.proliferate then goal=s.proliferate.goals[i+1] end
+  local goal=goals and goals[i+1]
   if not goal then
-   for _,m in ipairs(s.markers) do if m.from==a then goal=m.drop end end
+   local angle=i*2*pi/10
+   local radius=i<=2 and .22 or .41
+   if #s.pulses>0 then radius=.16 end
+   for _,m in ipairs(s.markers) do
+    if m.from==a then
+     if m.drop then goal=m.drop;break end
+     radius=.56
+    end
+   end
+   if not goal then
+    goal=point(angle,radius)
+    if own and hit(s.player,goal,own.r+.035) then
+     goal=point(angle+(a.x*s.player.y>a.y*s.player.x and -.48 or .48),.64)
+    end
+   end
   end
-  goal=goal or point(i*2*pi/10,i<=2 and .22 or .41)
   go(a,goal,.34)
  end
 end
@@ -365,12 +431,7 @@ local function addTick(s)
     end
     if pool.lastTick~=s.time then
      pool.lastTick=s.time
-     local stacked=0
-     for _,m in ipairs(pool.members) do
-      if m.hp>0 and hit(m,s.boss,.22) then stacked=stacked+1 end
-     end
-     -- Split copies only contribute extra cleave once pulled onto the boss.
-     poolDamage(s,pool,rate*(1+.36*max(0,stacked-1))*fixed)
+     poolDamage(s,pool,rate*cleaveFactor(s,pool)*fixed)
     end
    else a.hp=max(0,a.hp-rate*fixed) end
    if a.hp==0 then a.deadAt=s.time;a.ends=nil
@@ -387,7 +448,8 @@ local function addTick(s)
      if a.nextKind=="rip" then rip(s,a);a.nextKind="gravity" else gravity(s,a);a.nextKind="rip" end
      a.next=s.time+5.0;a.uninterruptible=true
     else
-     a.ends=s.time+(a.role=="mercurial" and 3.2 or 4)
+     a.duration=a.role=="mercurial" and 3.2 or 4
+     a.ends=s.time+a.duration
      if a.pool then a.assistAt=s.time+.26+(a.id%3)*.10 end
     end
    end
@@ -408,7 +470,7 @@ local function run(self,control)
   local b=s.blast
   b.target.blastStacks=(b.target.blastUntil or 0)>t and (b.target.blastStacks or 0)+1 or 1
   b.target.blastUntil=t+30
-  if hit(p,b.target,.10) then damage(s,29,"blast","tank");knock(p,s.boss,.12) end
+  knock(b.target,s.boss,.12*b.target.blastStacks)
   s.blast=nil
  end
  for i=#s.markers,1,-1 do
@@ -418,16 +480,22 @@ local function run(self,control)
    if t>=m.ends then table.remove(s.markers,i)
    elseif t>=(m.next or m.at) then
     m.next=(m.next or m.at)+1
-    if m.from==p then damage(s,2.4)
+    if m.from==p then
+     damage(s,2.4)
+     local n=0
+     for _,a in ipairs(s.raid) do if hit(a,p,m.r) then n=n+1 end end
+     if n>0 then mistake(s,"sear","splash");hurtRaid(s,6*n/#s.raid,"sear") end
     elseif hit(p,m,m.r) then damage(s,6,"sear","blue") end
    end
   elseif t>=m.at then
    if m.key=="rip" then
-    s.zones[#s.zones+1]={x=m.x,y=m.y,r=.095,at=t,ends=t+120}
-    if m.from==p then
-     if len(p.x,p.y)<.51 then mistake(s,"rip","ripSpot") end
-     s.ripUntil=t+22
-    elseif hit(p,m,m.r) then damage(s,14,"rip","clipped");s.ripUntil=t+22 end
+    s.zones[#s.zones+1]={x=m.x,y=m.y,r=.095,at=t,ends=t+120,split=m.split}
+    if m.from==p or hit(p,m,m.r) then
+     if m.from~=p then damage(s,14,"rip","clipped")
+     elseif len(p.x,p.y)<.51 then mistake(s,"rip","ripSpot") end
+     if not s.ripNext then s.ripNext=t+1 end
+     s.ripStacks=(s.ripStacks or 0)+1;s.ripUntil=t+22
+    end
    elseif hit(p,m,m.r) then
     damage(s,14,"sear","blue")
    end
@@ -436,36 +504,48 @@ local function run(self,control)
  end
  for _,z in ipairs(s.zones) do
   if z.ends>t and ((z.at+.80)<t) and hit(p,z,z.r) and (p.zoneReady or 0)<t then
-   p.zoneReady=t+2.1;p.slow=t+.95
+   p.zoneReady=t+1.5;p.slow=t+.95
    damage(s,12,"zone","zone")
   end
  end
  for i=#s.pulses,1,-1 do
   local g=s.pulses[i]
-  if t>=g.ends then table.remove(s.pulses,i)
-  elseif t>=g.next then
+  if t>=g.next and g.push<3 then
    g.next=t+.68
-   knock(p,g,g.empowered and .121 or .061)
+   g.push=g.push+1
+   local amount=g.empowered and .10+.04*g.push or .061
+   knock(p,g,amount)
+   for _,a in ipairs(s.raid) do knock(a,g,amount) end
    if len(p.x,p.y)>.96 then
     mistake(s,"gravity",g.empowered and "empower" or "fall");outside(s)
    end
-   damage(s,g.empowered and 10 or 6)
-   hurtRaid(s,g.empowered and 6 or 3,"gravity")
   end
+  if t+1e-8>=g.tick then
+   g.tick=g.tick+1
+   damage(s,g.empowered and 15 or 9)
+   hurtRaid(s,g.empowered and 9 or 4.5,"gravity")
+  end
+  if t+1e-8>=g.ends then table.remove(s.pulses,i) end
  end
  addTick(s);seal(s)
- if s.dispelAt>0 and t>=s.dispelAt then s.cindersUntil=0;s.dispelAt=0 end
+ if s.dispelAt>0 and t>=s.dispelAt then
+  s.cindersUntil=0;s.dispelAt=0;s.cinderTargets=nil
+  if s.shattered.invaders then s.wrack=s.wrack+14;s.wrackHealer=s.dispeller end
+ end
+ if s.ripNext and t+1e-8>=s.ripNext then
+  damage(s,2.5*s.ripStacks)
+  s.ripNext=s.ripNext+1
+  if s.ripNext>s.ripUntil+1e-8 then s.ripNext,s.ripStacks=nil,nil end
+ end
  if t>=s.nextDust then
   s.nextDust=t+2
-  local dot=(s.cindersUntil>t and 8 or 0)+((s.ripUntil or 0)>t and 5 or 0)
+  local dot=s.cindersUntil>t and 8 or 0
   damage(s,4.0*(1+(3-s.shatterCount)*.05+s.shatterCount*.10)+dot)
-  hurtRaid(s,4.9+s.shatterCount*.43+s.wrack*.08,"dust")
+  hurtRaid(s,4.9+s.shatterCount*.43,"dust")
  end
- if s.wrackPending and t>=(s.wrackAt or 0) then
-  s.wrack=s.wrack+s.wrackPending;s.wrackPending=nil
- end
- if s.wrack>0 then s.wrack=max(0,s.wrack-3.1*fixed) end
- s.health=min(100,s.health+6.6*fixed);s.raidHP=min(100,s.raidHP+(3.8-s.wrack*.024)*fixed)
+ local absorbed=min(s.wrack,1.9*fixed)
+ s.wrack=s.wrack-absorbed
+ s.health=min(100,s.health+6.6*fixed);s.raidHP=min(100,s.raidHP+3.8*fixed-absorbed)
  local shield=s.constellation and not s.constellation.shieldDown and .01 or 1
  s.bossHP=max(0,s.bossHP-.099*fixed*(1+.20*s.shatterCount)*shield)
  if s.bossHP<=0 and not s.result then s.result="won" end

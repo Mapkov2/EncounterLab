@@ -13,11 +13,12 @@ parser.add_argument('output', nargs='?', type=Path, default=root.parent / 'outpu
 output = parser.parse_args().output
 output.mkdir(parents=True, exist_ok=True)
 toc = (addon / 'EncounterLab.toc').read_text(encoding='utf-8-sig')
-assert '## Interface: 120100' in toc
+interfaces = [int(value) for value in re.search(r'^## Interface: (.+)$',toc,re.MULTILINE).group(1).split(',')]
+assert interfaces == [120100, 120200], f'Unexpected client list: {interfaces}'
 version = re.search(r'^## Version:\s*([0-9A-Za-z.-]+)\s*$', toc, re.MULTILINE).group(1)
 assert f'EL.VERSION = "{version}"' in (addon / 'Namespace.lua').read_text(encoding='utf-8-sig')
 loaded = [line.strip().replace('\\','/') for line in toc.splitlines() if line.strip() and not line.startswith('#')]
-core = ['Namespace.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcoreCoopUI.lua','Bootstrap.lua']
+core = ['Namespace.lua','WorldcoreMelee.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcorePings.lua','WorldcoreCoopUI.lua','WorldcoreLabUI.lua','Bootstrap.lua']
 assert [name for name in loaded if not name.startswith('Locales/')] == core
 assert len(set(loaded)) == len(loaded)
 for index, name in enumerate(loaded):
@@ -63,18 +64,31 @@ assert actual == allowed, f'Runtime manifest mismatch: extra {actual-allowed}; m
 media_bytes = sum(p.stat().st_size for p, _ in addon_files if p.suffix == '.tga')
 text_bytes = sum(len(p.read_bytes().replace(b'\r\n', b'\n')) for p, _ in addon_files if p.suffix != '.tga')
 assert media_bytes <= 19616374, f'Unexpected media size: {media_bytes} bytes'
-assert text_bytes <= 992 * 1024, f'Unexpected runtime text size: {text_bytes} bytes'
+lab_bytes = sum(len((addon / name).read_bytes().replace(b'\r\n', b'\n'))
+                for name in ('WorldcoreMelee.lua', 'WorldcoreLabUI.lua'))
+bosses = ('Azhemoth','Kethrezar','Eccutus','Vixilath','Gemellus','Oracle','Archaedas','Xalatath')
+boss_bytes = sum(len(p.read_bytes().replace(b'\r\n', b'\n')) for p, _ in addon_files
+                 if p.suffix == '.lua' and p.stem.startswith(bosses))
+shared_bytes = text_bytes - boss_bytes - lab_bytes
+assert shared_bytes <= 384 * 1024, f'Unexpected shared text size: {shared_bytes} bytes'
+# 0.26 adds bounded per-encounter movement, damage and overlap handling.
+assert boss_bytes <= 674 * 1024, f'Unexpected Worldcore boss size: {boss_bytes} bytes'
+assert lab_bytes <= 24 * 1024, f'Unexpected Worldcore lab size: {lab_bytes} bytes'
 assert all(not any(part in ('.git', 'work', 'outputs', '__pycache__') for part in p.relative_to(addon).parts) for p, _ in addon_files)
 release = output / f'EncounterLab-{version}.zip'
 release_report = pack(release,addon_files)
 devfiles = [(root.parent / name, name) for name in ['LICENSE', 'README.md', 'CHANGELOG.md', '.gitignore', '.gitattributes', 'docs/encounterlab-icon.png', 'docs/twin-fangs.md', 'docs/azhemoth.md', 'docs/archaedas.md','docs/kethrezar.md','docs/eccutus.md','docs/vixilath.md','docs/gemellus.md','docs/oracle.md','docs/xalatath.md','docs/worldcore-visuals.md', 'docs/worldcore-heroic-audit.md','docs/worldcore-maximum-audit.md', 'docs/worldcore-heroic-rehearsal.md', 'tools/make_icon.py']]
+devfiles += [(root.parent / 'docs' / name, 'docs/'+name) for name in (
+    'fidelity-azhemoth-kethrezar.md', 'fidelity-eccutus-vixilath.md',
+    'fidelity-gemellus-oracle.md', 'fidelity-archaedas-xalatath.md')]
 devfiles += [(p, 'work/'+name) for p, name in addon_files]
 devfiles += [(root / name,'work/'+name) for name in ['make_media.py','make_azhemoth_media.py','make_archaedas_media.py','make_archaedas_fx.py','make_archaedas_charge.py','make_kethrezar_floor.py','make_eccutus_floor.py','make_vixilath_bridge.py','make_gemellus_floor.py','make_oracle_floor.py','make_xalatath_floor.py','make_sentinels_floor.py','sentinels_floor.lua','Build.ps1','Install.ps1','package.py','renderer-tests.lua','STATUS.md']]
 devfiles += [(p,'work/tests/'+p.name) for p in sorted((root/'tests').glob('*.lua'))]
 source_report = pack(output / f'EncounterLab-{version}-source.zip',devfiles)
 (output/'README-EncounterLab.md').write_text((addon/'README.md').read_text(encoding='utf-8-sig'),encoding='utf-8')
 (output/'STATUS-EncounterLab.md').write_text((root/'STATUS.md').read_text(encoding='utf-8-sig'),encoding='utf-8')
-report = {'version':version,'targetInterfaces':[120100,120200],'luaFiles':len(loaded),'addonFiles':len(addon_files),'packages':[release_report,source_report], 'liveClientVerified':False}
-report.update(mediaBytes=media_bytes, normalizedTextBytes=text_bytes)
+report = {'version':version,'targetInterfaces':interfaces,'luaFiles':len(loaded),'addonFiles':len(addon_files),'packages':[release_report,source_report], 'liveClientVerified':False}
+report.update(mediaBytes=media_bytes, normalizedTextBytes=text_bytes, labTextBytes=lab_bytes,
+              worldcoreBossBytes=boss_bytes, sharedTextBytes=shared_bytes)
 (output/'build-manifest.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 print(json.dumps(report,indent=2))

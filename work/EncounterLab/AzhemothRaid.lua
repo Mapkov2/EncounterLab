@@ -237,7 +237,7 @@ local function goal(s,b,i,shot,spike)
         return cos(b.angle)*12,sin(b.angle)*12,"clear spikes"
     end
     if s.aerial then
-        local cover=#s.cover>=2 and s.cover[1+i%2]
+        local cover=#s.cover>=2 and s.cover[1+i%2] or s.descentPath and s.cover[1]
         if cover then
             local dx,dy=norm(cover.cx-cover.x,cover.cy-cover.y)
             local jitter=(i%3-1)*1.5
@@ -279,9 +279,20 @@ local function goal(s,b,i,shot,spike)
     end
     if s.burnStart and t-s.burnStart<10 and #s.crust>0 then
         local best,dist
+        local melee=b.role=="melee"
+        local goal=s.bossPath or s.boss
         for _,h in ipairs(s.crust) do
             local v=d2(b.x,b.y,h.x,h.y)
-            if not dist or v<dist then best,dist=h,v end
+            if (not dist or v<dist) and (not melee or
+                d2(goal.x,goal.y,h.x,h.y)<=(s.boss.radius+5+EL.Azhemoth.PoolRadius(s,h)*.6)^2) then
+                best,dist=h,v
+            end
+        end
+        if not best then return groundFormation(s,b,i) end
+        if melee then
+            local dx,dy=norm(goal.x-best.x,goal.y-best.y)
+            local r=EL.Azhemoth.PoolRadius(s,best)*.60
+            return best.x+dx*r,best.y+dy*r,"take burn buff"
         end
         local inset=math.min(.95,EL.Azhemoth.PoolRadius(s,best)*.60)
         return best.x+cos(b.angle)*inset,best.y+sin(b.angle)*inset,"take burn buff"

@@ -40,6 +40,9 @@ local function cloneRun(value,seen)
     for k,v in pairs(value) do copy[cloneRun(k,seen)]=cloneRun(v,seen) end
     return setmetatable(copy,getmetatable(value))
 end
+function UI:WorldcorePoint(sim)
+    return {at=sim.state.time,model=cloneRun(sim),yaw=self.camera.yaw}
+end
 function UI:KeepWorldcoreCheckpoint(sim)
     if EL.WorldcoreCoop and EL.WorldcoreCoop.controls[sim.state] then return end
     local history=self.worldcoreHistory
@@ -49,8 +52,28 @@ function UI:KeepWorldcoreCheckpoint(sim)
     local t=sim.state.time
     local latest=history[#history]
     if latest and t-latest.at<.5 then return end
-    history[#history+1]={at=t,model=cloneRun(sim),yaw=self.camera.yaw}
+    history[#history+1]=self:WorldcorePoint(sim)
     while #history>1 and t-history[1].at>36 do table.remove(history,1) end
+end
+function UI:RestoreWorldcorePoint(sim,point)
+    local history=self.worldcoreHistory
+    if not history or history.owner~=sim or InCombatLockdown() then return end
+    self:CloseModal()
+    local fresh=cloneRun(point.model)
+    for k in pairs(sim) do if fresh[k]==nil then sim[k]=nil end end
+    for k,v in pairs(fresh) do sim[k]=v end
+    sim.rewound=true;sim.state.assisted=true
+    history.seen=sim.state.failure or sim.state.coachError or sim.state.lastMistake
+    history.lastName,history.lastTime=nil,nil
+    while #history>0 and history[#history].at>=point.at do history[#history]=nil end
+    history[#history+1]=point
+    self.recorded=false
+    self.arDismiss=nil
+    self.camera.yaw=point.yaw or sim.state.player.yaw
+    self.renderer:ResetMotion()
+    self.input:Clear()
+    self.input:Acquire()
+    if sim.state.lab then self:LabRewound(sim) end
 end
 function UI:ExplainWorldcoreFailure(sim,token,name,detail,wipe,lookback)
     local history=self.worldcoreHistory
@@ -67,6 +90,7 @@ function UI:ExplainWorldcoreFailure(sim,token,name,detail,wipe,lookback)
         if point.at<t-.001 and (not retry or point.at<=t-lookback) then retry=i end
     end
     local point=retry and history[retry]
+    if sim.state.lab and self:RecordLabMistake(sim,t,name,detail,wipe,point) then return end
     self:Modal(german() and "Lernstopp: "..name or "Learning stop: "..name)
     self.modalPage="worldcoreReview"
     self.modal:SetHeight(300);self.modalBody:SetHeight(130)
@@ -78,20 +102,7 @@ function UI:ExplainWorldcoreFailure(sim,token,name,detail,wipe,lookback)
     if point then
         self:ModalButton(german() and "Ab hier wiederholen" or "Retry from here",22,212,286,function()
             if self.worldcoreHistory~=history then return end
-            self:CloseModal()
-            local fresh=cloneRun(point.model)
-            for k in pairs(sim) do if fresh[k]==nil then sim[k]=nil end end
-            for k,v in pairs(fresh) do sim[k]=v end
-            sim.rewound=true;sim.state.assisted=true
-            history.seen=sim.state.failure or sim.state.coachError or sim.state.lastMistake
-            history.lastName,history.lastTime=nil,nil
-            for i=#history,retry+1,-1 do history[i]=nil end
-            self.recorded=false
-            self.arDismiss=nil
-            self.camera.yaw=point.yaw or sim.state.player.yaw
-            self.renderer:ResetMotion()
-            self.input:Clear()
-            self.input:Acquire()
+            self:RestoreWorldcorePoint(sim,point)
         end)
     end
     if not wipe then
@@ -125,6 +136,7 @@ function UI:SelectDrill(index)
 end
 local help,training=UI.ShowHelp,UI.ShowTrainingTools
 function UI:ShowAzhemothHelp()
+    if self.labRun then return self:LabSetup() end
     self:Modal(L["Azhemoth - Worldcore"])
     self.modalBody:SetText(german()
         and "Kompletter Pull aus Range-DD-Sicht: Wurf, Spikes und Rückruf, dann Adds, Fixate, Kugeln, Schutz und Burn. Zwei Flugphasen, danach die Sechs-Kristall-Phase. Die Ansagen folgen deiner Markierung. Neue Pulls würfeln; derselbe Seed wiederholt die Zuteilungen. Die beiden NPC-Tanks übernehmen den Boss. Drück die Fähigkeitstaste für einen Schuss.\n\nBeim Sling: Zielring auf freie Wand, nie auf einen alten Kristall. Bei Spikes: getrennt am Rand ablegen, nie alte Pfützen vergrößern. Der Sling-Button übt nur den Wurf.\n\nDas Training basiert auf einem Heroic-PTR-Video und Cast-Log; die Raid-KI und das Ende sind nachgestellt."
@@ -136,7 +148,7 @@ function UI:ShowTrainingTools() if selected(self) then self:ShowAzhemothHelp() e
 function UI:ShowAzhemothMechanic()
     if not selected(self) or self.selectingEncounter then return end
     local s=self.sim and self.sim.state
-    local title,step,detail,badge=Guide.Text(Guide.Resolve(s))
+    local title,step,detail,badge=Guide.Text((Guide.Resolve(s)))
     local feedback=Guide.Feedback(s)
     local critical=Guide.Critical(s)
     if s and s.player.dead then
@@ -228,6 +240,7 @@ local function refreshGuide(self,s)
     end
     local time=deadline and key~="done" and key~="reset" and not dead and ("  /  %.1f s"):format(math.max(0,deadline-s.time)) or ""
     local segment=s and s.cycle>0 and (s.aerial and (german() and "Flug " or "Air ") or (german() and "Boden " or "Ground "))..s.cycle.."  /  " or ""
+    if s and s.landings then segment=segment..(german() and "Boss-Schaden +" or "Boss damage +")..(s.landings*10).."%  /  " end
     local critical,window=Guide.Critical(s)
     g.timer:SetText(critical and (critical.." / "..badge) or (segment..badge..time))
     if critical then
@@ -239,7 +252,7 @@ local function refreshGuide(self,s)
     g.next:SetText(window or defensive or Guide.Next(s))
     if critical then g.next:SetTextColor(1,.66,.42)
     elseif defensive then g.next:SetTextColor(1,.73,.39) else g.next:SetTextColor(.65,.82,1) end
-    g.personal:SetShown(not not (s and s.ranged and not dead and not s.defeated))
+    g.personal:SetShown(not not (s and s.ranged and not dead and not s.defeated and key~="collision"))
     if s then
         local cd=math.max(0,(s.defensiveReady or 0)-s.time)
         g.personal:SetText(cd>0 and ("Personal / %ds"):format(math.ceil(cd)) or "Personal")
@@ -283,7 +296,7 @@ function UI:Update(elapsed)
         local miss=failure or error
         if miss then
             local why=Guide.Feedback(s) or miss.reason
-            self:ExplainWorldcoreFailure(self.sim,miss,miss.reason,why,not not failure,8)
+            self:ExplainWorldcoreFailure(self.sim,miss,miss.reason,why,not not failure,s.collision and 16 or 8)
         end
     end
     if s and s.ranged and s.status=="running" and not s.player.dead and s.descentPath and self.frame:IsShown() then
@@ -300,7 +313,8 @@ function UI:Update(elapsed)
         local bind=self.input:BindingLabel("ability"):match("^%s*(.-)%s*$")
         local keyPrefix=bind~="" and bind~=L["Unbound"] and bind..": " or ""
         local cooldown=math.max(0,(s.shotReady or 0)-s.time)
-        self.abilityButton:SetText(("%s%s%s"):format(keyPrefix,german() and "Schuss" or "Shot",
+        local attack=s.melee and (german() and "Angriff" or "Strike") or (german() and "Schuss" or "Shot")
+        self.abilityButton:SetText(("%s%s%s"):format(keyPrefix,attack,
             cooldown>0 and (" / %.1f s"):format(cooldown) or ""))
         local h,kind=EL.Azhemoth.Target(s)
         local target=kind=="boss" and "Azhemoth" or kind=="add" and "Unbound Azerite" or kind=="shardling" and "Azerite Shardling"
@@ -308,7 +322,7 @@ function UI:Update(elapsed)
             self.footerText:SetText(("%s%s  /  %s %d%%%s"):format(keyPrefix,german() and "Halten oder tippen" or "Hold or tap",
                 target,math.ceil((kind=="boss" and s.bossHealth or h.health)*100),
                 s.burnActive and (german() and "  /  2x Schaden / Heilung / Feuerschaden" or "  /  2x damage / healing / fire ticks") or ""))
-        end
+        elseif s.melee then self.footerText:SetText("") end
     end
     self.counterText:SetText(("%02d:%02d / %02d:%02d"):format(math.floor(s.time/60),math.floor(s.time%60),
         math.floor(self.sim.duration/60),math.floor(self.sim.duration%60)))

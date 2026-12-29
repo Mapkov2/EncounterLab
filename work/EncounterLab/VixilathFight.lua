@@ -4,6 +4,11 @@ local abs,min,max,sqrt,sin,cos,pi=math.abs,math.min,math.max,math.sqrt,math.sin,
 local step,titanshellAmp=1/60,1.50
 local noMovement={}
 F.scale=39
+F.eruptionRadius=5/F.scale
+F.omegaHalf=.105
+function F.InFrontal(s,a)
+ return s.beam and abs(a.x-s.beam.x)<F.omegaHalf and a.y<s.boss.y
+end
 -- Five completed Heroic casts in 68RWBjHrAbczP3VY/33 took 8.18–8.20 s.
 F.spitDuration=8.19
 F.bridge={half=.53,rear=-1.08,front=.95}
@@ -99,14 +104,14 @@ local function volatile(s,caster,user,kind)
  if caster.ammo then
   caster.ammo=nil;s.volatilized=s.volatilized+1
   s.volatileEnd=s.time+8
-  raid(s,10,"volatile")
+  s.volatileTick=s.volatileTick or s.time+1
   if user then hp(s,25,"volatile",kind) end
  end
 end
 local function spawnCrystal(s,x,y,owner)
- local crystal={x=x,y=y,r=.070,at=s.time}
+ local crystal={x=x,y=y,r=.070,at=s.time,nextPulse=s.time+3}
  s.crystals[#s.crystals+1]=crystal
- if near(s.player,crystal,.11) and owner~=s.player then hp(s,13,"crystal","nearCrystal") end
+ if near(s.player,crystal,F.eruptionRadius) and owner~=s.player then hp(s,13,"crystal","nearCrystal") end
 end
 local function settleCrystal(s,m)
  local a=m.target
@@ -122,11 +127,10 @@ local function settleCrystal(s,m)
  spawnCrystal(s,x,y,a)
 end
 local function extinguish(s,c)
- if not c.dead then c.dead=true;c.shatter=s.time;s.shatters=s.shatters+1;raid(s,1.5,"spire") end
+ if not c.dead then c.dead=true;c.shatter=s.time;s.shatters=s.shatters+1 end
 end
 local function fire(s,c,kind,own)
- if c.mode~="loaded" or kind==c.previous or not F.names[kind] then return false end
- if kind~="amp" and kind~="clear" and kind~="dome" then return false end
+ if c.mode~="loaded" or kind==c.previous or not kind or kind~=c.plan then return false end
  c.previous,c.mode,c.flash=kind,"spent",s.time
  c.loadedBy=nil;s.cannonShots=s.cannonShots+1
  s.shotTypes[kind]=(s.shotTypes[kind] or 0)+1
@@ -139,9 +143,9 @@ local function fire(s,c,kind,own)
   if near(s.boss,s.dome,s.dome.r) and own then mismatch(s,"dome","onBoss") end
  elseif kind=="amp" then
   s.ampFrom,s.ampUntil=s.time,s.time+20
-  s.bossHP=max(0,s.bossHP-2.25)
+  s.bossHP=max(0,s.bossHP-2.25*F.AegisMultiplier(s,s.boss))
  else
-  s.clearAt=s.time;s.player.destabilize=s.time+12
+  s.clearAt=s.time;s.player.destabilize=s.time+12;s.nextClearTick=s.time+2
   hp(s,12);raid(s,8,"clear")
   for _,a in ipairs(s.raid) do a.destabilize=s.time+12 end
  end
@@ -151,23 +155,37 @@ local function prime(s,i)
  s.cycle=i;s.primes=s.primes+1
  local p=F.Timeline.prime[i]
  local upcoming=i%2==1
+ -- Plan both guns together. Missing a shot does not erase the previous
+ -- shell, so the usual left/right rotation may have to be reversed.
+ local special,backup=upcoming and "dome" or "clear",upcoming and "clear" or "dome"
+ local left,right=upcoming and special or "amp",upcoming and "amp" or special
+ local a,b=s.cannons[1].previous,s.cannons[2].previous
+ if left==a or right==b then
+  if right~=a and left~=b then left,right=right,left
+  else left,right=a=="amp" and special or "amp",backup end
+ end
  for j,c in ipairs(s.cannons) do
   if c.mode=="primed" or c.mode=="loaded" then raid(s,8,"heat") end
-  c.plan=(upcoming and (j==1 and "dome" or "amp")) or (j==1 and "amp" or "clear")
+  c.plan=j==1 and left or right
+  c.nextVent=s.time+2
   c.mode,c.open,c.deadline="primed",p,p+(i==3 and 35 or 24)
   c.ownRunner=(i+s.assignment)%2==0 and j==(s.assignment%2+1)
   c.ownGunner=(i+s.assignment)%2==1 and j==(s.assignment%2+1)
+  if s.operator and i==3 then c.ownRunner,c.ownGunner=j==1,j==1 end
   c.aimAt=upcoming and max(p+11,(i==1 and 46.415 or 215.477)-4.8) or p+22
   c.cache=true;c.loadedBy=nil
  end
  setDomeAim(s,.10,.26)
 end
-local function pickup(s,c,a)
+local function pickup(s,c,a,kind)
  if not c.cache or c.mode~="primed" or a.ammo or a.sick>s.time then return false end
- c.cache=false;a.ammo={cannon=c.id,expires=s.time+15};return true
+ kind=kind or c.plan
+ if kind==c.previous then return false,"repeat" end
+ c.cache=false;a.ammo={cannon=c.id,kind=kind,expires=s.time+15};return true
 end
 local function deposit(s,c,a)
  if not a.ammo or a.ammo.cannon~=c.id or c.mode~="primed" then return false end
+ c.plan=a.ammo.kind
  a.ammo=nil;a.sick=s.time+20
  c.mode,c.loadedAt,c.loadedBy="loaded",s.time,a
  return true
@@ -178,15 +196,16 @@ function F:Interact(k,x,y)
  if (p.stunnedUntil or 0)>s.time then return false,"stunned" end
  if k=="aim" and tonumber(x) and tonumber(y) then setDomeAim(s,x,y);return true end
  local c
+ local shell=k=="dome" or k=="amp" or k=="clear"
  for _,o in ipairs(s.cannons) do
-  if k=="load" and near(p,o,.125) or k=="get" and near(p,o.crate,.125) then c=o;break end
-  if (k=="dome" or k=="amp" or k=="clear") and near(p,o,.135) and o.mode=="loaded" then c=o;break end
+  if (k=="get" or shell) and near(p,o.crate,.125) then return pickup(s,o,p,shell and k) end
+  if k=="load" and near(p,o,.125) or shell and near(p,o,.135) and o.mode=="loaded" then c=o;break end
  end
  if not c then return false,"range" end
- if k=="get" then return pickup(s,c,p) end
  if k=="load" then return deposit(s,c,p) end
  if p.sick>s.time then return false,"exhausted" end
  if c.previous==k then return false,"repeat" end
+ if k~=c.plan then return false,"payload" end
  if k=="dome" and x and y then setDomeAim(s,x,y) end
  if fire(s,c,k,true) then p.sick=s.time+20;return true end
  return false,"notReady"
@@ -197,7 +216,7 @@ function F:Kick()
  if s.result or s.nextKick>s.time then return false,"cooldown" end
  local target
  for _,a in ipairs(s.adds) do
-  if a.hp>0 and a.kind=="wing" and a.ends and near(s.player,a,.47) then
+  if a.hp>0 and a.kind=="wing" and a.ends and a.cast~="force" and near(s.player,a,.47) then
    if a.cast=="spit" and a.selfKick then target=a;break end
    target=target or a
   end
@@ -225,19 +244,38 @@ function F:Defensive()
  local s=self.state
  if not s.result and (s.player.stunnedUntil or 0)<=s.time and s.time>=s.defensiveReady then s.defending,s.defensiveReady=s.time+6,s.time+45;return true end
 end
+function F.MeleeTarget(s)
+ if s.result or (s.player.stunnedUntil or 0)>s.time then return end
+ local nearby
+ for _,a in ipairs(s.adds) do
+  if a.hp>0 and EL.InMelee(s,a,.16) then
+   if (a.cast=="spit" and a.selfKick) or (a.cast=="leap" and a.selfControl) then return a,.16 end
+   if not nearby or a.kind=="wing" then nearby=a end
+  end
+ end
+ if nearby then return nearby,.16 end
+ return s.boss,.34
+end
 function F:Damage()
  local s=self.state
  if s.result or s.time<s.nextShot or (s.player.stunnedUntil or 0)>s.time then return false end
- s.nextShot=s.time+.49;s.shotAt=s.time;s.playerShots=s.playerShots+1
- for _,a in ipairs(s.adds) do
-  if a.hp>0 and a.kind=="wing" and near(s.player,a,.46) then
-   a.hp=max(0,a.hp-13);s.shotTarget=a;return true
+ local target
+ if s.melee then
+  local reach
+  target,reach=F.MeleeTarget(s)
+  if not EL.InMelee(s,target,reach) then return false end
+ else
+  for _,a in ipairs(s.adds) do
+   if a.hp>0 and a.kind=="wing" and near(s.player,a,.46) then target=a;break end
   end
  end
- s.shotTarget=s.boss
+ s.nextShot=s.time+.49;s.shotAt=s.time;s.playerShots=s.playerShots+1
+ s.shotTarget=target or s.boss
+ if target and target~=s.boss then target.hp=max(0,target.hp-13*F.AegisMultiplier(s,target));return true end
  local amp=s.ampUntil>s.time and titanshellAmp or 1
  local shield=F.AegisMultiplier(s,s.boss)
- s.bossHP=max(0,s.bossHP-.074*amp*shield)
+ -- The rear cache, cannon and Aegis assignments pull melee off the boss.
+ s.bossHP=max(0,s.bossHP-(s.melee and .135 or .074)*amp*shield)
  return true
 end
 local function makeAdds(s)
@@ -267,8 +305,10 @@ local function wave(s,key,i)
   spawnCrystal(s,cap(a.x,-.19,.19),max(.35,a.y),a)
  elseif key=="soak" then
   local own=(i+s.assignment)%3==1 and spareRunner(s)
-  local a=own and p or s.raid[7]
-  s.soak={target=a,ends=s.time+8,r=.186,own=own,x=a.x,y=a.y}
+  -- The carrier of the circle must not chase its own moving stack offset.
+  local a=own and p or s.raid[3]
+  s.soak={target=a,ends=s.time+8,r=10/F.scale,own=own,x=a.x,y=a.y,
+   spot=at(i%2==1 and -.16 or .16,.07-.16*(math.floor((i-1)/2)%3))}
  elseif key=="add" then makeAdds(s)
  elseif key=="wing" then
   s.adds[#s.adds+1]={kind="wing",x=i%2==1 and -.472 or .472,y=i%3==0 and -.30 or -.47,
@@ -281,7 +321,7 @@ function F.New(seed,checkpoint)
   boss=person(0,.67,"boss"),player=person(.08,.25,"ranged"),raid={},events={},
   health=100,raidHP=100,bossHP=100,cannons={},crystals={},marks={},pools={},adds={},darkForce={},darkForceHits=0,
   starts=F.Timeline,cycle=0,primes=0,ampFrom=0,ampUntil=0,volatileEnd=0,defending=0,defensiveReady=0,
-  invulnerable=0,mistakes=0,recoveries=0,shatters=0,playerCrystals=0,nextShot=0,playerShots=0,playerKicks=0,nextKick=0,playerStuns=0,nextStun=0,
+  invulnerable=0,mistakes=0,recoveries=0,shatters=0,playerCrystals=0,nextShot=0,playerShots=0,playerKicks=0,npcKicks=0,nextKick=0,playerStuns=0,nextStun=0,
   omegaCount=0,soaksDone=0,cannonShots=0,playerShotsByCannon=0,volatilized=0,shotTypes={},addWaves=0,nextPulse=2}
  for i=1,10 do
   local angle=pi/4+i*2*pi/10
@@ -300,9 +340,14 @@ function F.New(seed,checkpoint)
  for i,t in ipairs({58,93,136,178,226,262,309,354}) do event(s,"add",t,i) end
  event(s,"finish",440)
  if checkpoint=="omega" then s.time=17.5;s.bossHP=91
- elseif checkpoint=="cargo" then s.time=92;s.bossHP=70
+ elseif checkpoint=="operator" then
+  -- The third priming has time for one operator to load, wait and fire.
+  s.time,s.bossHP,s.operator=F.Timeline.prime[3]-.5,52,true
+  s.cannons[1].previous,s.cannons[2].previous="amp","clear"
+  s.player.x,s.player.y=s.cannons[1].crate.x,-.77
+ elseif checkpoint=="cargo" then s.time=92;s.bossHP=70;s.assignment=0
  elseif checkpoint=="clear" then
-  s.time=92;s.bossHP=70
+  s.time=92;s.bossHP=70;s.assignment=1
   for i=1,4 do spawnCrystal(s,(i-2.5)*.10,.20+(i%2)*.12,nil) end
  end
  if s.time>0 then
@@ -315,13 +360,18 @@ local function npc(s)
  local p=s.player
  for i,a in ipairs(s.raid) do
   local angle=pi/4+i*2*pi/10
-  local go=at(.27*cos(angle),.28+.16*sin(angle))
+  local go=i<=2 and at(i==1 and -.16 or .16,.60) or at(.27*cos(angle),.28+.16*sin(angle))
   if s.soak and i>=3 and i<9 then
-   go=at(s.soak.x+cos(angle)*.10,s.soak.y+sin(angle)*.10)
+   go=a==s.soak.target and s.soak.spot or at(s.soak.x+cos(angle)*.10,s.soak.y+sin(angle)*.10)
   end
   for _,m in ipairs(s.marks) do if m.target==a then go=m.spot end end
   if s.dome and s.time>s.dome.at and (s.beam or s.dome.stackAt and s.time>=s.dome.stackAt) then
-   go=at(s.dome.x+cos(angle)*.10,s.dome.y+sin(angle)*.10)
+   -- Stack on the protected side. The centre of a well-placed dome can
+   -- still lie in Omega's frontal strip.
+   local d=s.dome
+   local x=(s.beam and s.beam.x) or s.boss.x
+   local side=d.x<x and -1 or 1
+   go=at(x+side*max(F.omegaHalf+.06,abs(d.x-x))+cos(angle)*.05,d.y+sin(angle)*.075)
   end
   for j,c in ipairs(s.cannons) do
    if c.mode=="primed" and i==j+8 and not c.ownRunner then
@@ -339,8 +389,15 @@ local function npc(s)
    end
   end
   -- The whole raid gets the debuff; the four designated NPC clearers move first.
-  if i<=4 and a.destabilize>s.time and not s.beam then
-   for _,c in ipairs(s.crystals) do if not c.dead then go=c;break end end
+  if i<=4 and a.destabilize>s.time and not s.beam and (not s.soak or i<3) then
+   local pick,best
+   for _,c in ipairs(s.crystals) do
+    if not c.dead and c.claimed~=s.time then
+     local d=dist(a,c)
+     if not best or d<best then pick,best=c,d end
+    end
+   end
+   if pick then pick.claimed=s.time;go=pick end
   end
   local dx,dy=cap(go.x,-.49,.49),cap(go.y,-1.03,.88)
   move(a,at(dx,dy),.246)
@@ -371,7 +428,8 @@ local function stepDarkForce(s)
    s.darkForceHits=s.darkForceHits+1
    local carrying=hit.ammo~=nil
    volatile(s,hit,hit==s.player,"bat")
-   if hit==s.player then hp(s,17,not carrying and hit==o.target and "add" or nil,"cast") end
+   if hit==s.player then hp(s,17,not carrying and hit==o.target and "add" or nil,"cast")
+   else raid(s,17*F.AegisMultiplier(s,hit)/(1+#s.raid),"add") end
    table.remove(s.darkForce,i)
   elseif s.time>=o.ends then table.remove(s.darkForce,i)
   else o.x,o.y=o.x+o.dx*distance,o.y+o.dy*distance end
@@ -385,7 +443,7 @@ local function stepAdds(s)
  for _,a in ipairs(s.adds) do
   if a.hp>0 then
    local clearRate=a.kind=="wing" and 3.7 or (a.waitForCargo or a.cast=="leap") and 2.2 or 10
-   a.hp=max(0,a.hp-clearRate*step)
+   a.hp=max(0,a.hp-clearRate*step*F.AegisMultiplier(s,a))
    if a.hp>0 and s.time>=(a.stunned or 0) then
     if a.ends then
      if s.time>=a.ends then
@@ -403,10 +461,13 @@ local function stepAdds(s)
          p.spitUntil,p.spitTick=s.time+20,s.time+1
          if p==s.player then hp(s,10,"spit","spit") end
         end
-       elseif a.selfKick and a.aim then launchDarkForce(s,a) end
+       elseif a.cast=="force" and a.aim then launchDarkForce(s,a) end
       end
       a.target,a.aim,a.ends,a.cast=nil,nil,nil,nil
       a.next=a.kind=="bug" and math.huge or s.time+5
+     elseif a.cast=="spit" and not a.selfKick and a.ends-s.time<=1 then
+      a.target,a.aim,a.ends,a.cast=nil,nil,nil,nil
+      a.next=s.time+6;s.npcKicks=s.npcKicks+1
      elseif a.cast=="leap" and not a.selfControl and a.ends-s.time<=3.35 then
       -- NPC backup demonstrates controlling a Leap that targets an NPC carrier.
       a.target,a.aim,a.ends,a.cast=nil,nil,nil,nil
@@ -460,6 +521,7 @@ local function simulate(self,c)
   local m=s.marks[i]
   if m.ends<=t then settleCrystal(s,m);table.remove(s.marks,i) end
  end
+ local crystals=0
  for _,o in ipairs(s.crystals) do
   if not o.dead then
    if near(p,o,o.r) then
@@ -467,13 +529,22 @@ local function simulate(self,c)
     elseif p.ammo then volatile(s,p,true,"crystal") end
    end
    for _,a in ipairs(s.raid) do
+    if o.dead then break end
     if near(a,o,o.r) then
      if a.destabilize>t and not a.ammo then extinguish(s,o)
      elseif a.ammo then volatile(s,a,false,"crystal") end
     end
    end
+   if not o.dead then
+    crystals=crystals+1
+    if t+1e-8>=o.nextPulse then
+     o.nextPulse=o.nextPulse+3
+     hp(s,1);raid(s,.70,"spire")
+    end
+   end
   end
  end
+ s.crystalCount=crystals
  if p.ammo and t>=p.ammo.expires then volatile(s,p,true,"expiry") end
  for _,a in ipairs(s.raid) do if a.ammo and t>=a.ammo.expires then volatile(s,a,false,"expiry") end end
  if s.soak then
@@ -491,8 +562,15 @@ local function simulate(self,c)
  end
  for _,v in ipairs(s.pools) do
   v.r=min(v.cap,.055+(t-v.at)*.011)
-  if near(p,v,v.r) and t-v.at>.9 and t>(p.poolReady or 0) then
-   p.poolReady=t+2.5;hp(s,11,"miasma","pool");volatile(s,p,true,"miasma")
+  if near(p,v,v.r) then
+   volatile(s,p,true,"miasma")
+   if t-v.at>=1 and t+1e-8>=(p.poolReady or 0) then
+    p.poolReady=t+1;hp(s,5,"miasma","pool")
+   end
+  end
+  for i=9,10 do
+   local a=s.raid[i]
+   if a.ammo and near(a,v,v.r) then volatile(s,a,false,"miasma") end
   end
  end
  if s.dome and s.dome.ends<=t then s.dome=nil end
@@ -501,34 +579,47 @@ local function simulate(self,c)
   if t>=b.next then
    b.next=t+.5
    local safe=F.AegisMultiplier(s,p)<1
-   local front=abs(p.x-b.x)<.105 and p.y<s.boss.y
-   hp(s,front and 30 or 16,not safe and not b.warned and "beam" or nil,"cover")
-   if not safe then b.warned=true end
-   local exposure=F.AegisMultiplier(s,p)
-   for _,a in ipairs(s.raid) do exposure=exposure+F.AegisMultiplier(s,a) end
+   local front=F.InFrontal(s,p)
+   local mistake=not safe and "cover" or front and "frontal"
+   hp(s,front and 30 or 16,mistake and b.warned~=mistake and "beam" or nil,mistake)
+   b.warned=mistake
+   local exposure=F.AegisMultiplier(s,p)*(front and 30/16 or 1)
+   for _,a in ipairs(s.raid) do
+    exposure=exposure+F.AegisMultiplier(s,a)*(F.InFrontal(s,a) and 30/16 or 1)
+   end
    raid(s,9.4*exposure/(1+#s.raid),"beam")
   end
   if t>=b.ends then s.beam=nil end
  end
  for _,c in ipairs(s.cannons) do
+  if c.mode=="primed" and t+1e-8>=c.nextVent then
+   c.nextVent=c.nextVent+2
+   hp(s,1.5);raid(s,1,"heat")
+  end
   if (c.mode=="primed" or c.mode=="loaded") and t>=c.deadline then
    if c.ownRunner or c.ownGunner then mismatch(s,"prime","timeout") end
    c.mode,c.cache="expired",false;raid(s,8,"heat")
   end
  end
  stepAdds(s);stepDarkForce(s)
+ if s.nextClearTick and t+1e-8>=s.nextClearTick then
+  hp(s,1.5);raid(s,1,"clear")
+  s.nextClearTick=s.nextClearTick+2
+  if s.nextClearTick>p.destabilize+1e-8 then s.nextClearTick=nil end
+ end
+ if s.volatileTick and t+1e-8>=s.volatileTick then
+  hp(s,2);raid(s,2,"volatile")
+  s.volatileTick=s.volatileTick+1
+  if s.volatileTick>s.volatileEnd+1e-8 then s.volatileTick=nil end
+ end
  if t>=s.nextPulse then
-  s.nextPulse=t+2
-  local n=0
-  for _,o in ipairs(s.crystals) do if not o.dead then n=n+1 end end
-  s.crystalCount=n
-  local pulse=2.6+n*.66+(s.volatileEnd>t and 4 or 0)
-  hp(s,pulse);raid(s,pulse*.70,"spire")
+  s.nextPulse=s.nextPulse+2
+  hp(s,2.6);raid(s,1.82,"spire")
  end
  s.health=min(100,s.health+5.8*step);s.raidHP=min(100,s.raidHP+4.2*step)
  local amp=s.ampUntil>t and titanshellAmp or 1
  local shield=F.AegisMultiplier(s,s.boss)
- s.bossHP=max(0,s.bossHP-.106*amp*shield*step)
+ s.bossHP=max(0,s.bossHP-.094*amp*shield*step)
  if s.bossHP<=0 and not s.result then s.result="won" end
 end
 function F:Advance(elapsed,c)

@@ -5,6 +5,7 @@ local F,G=EL.GemellusFight,EL.WorldcoreProjection
 local scale=F.scale
 local sin,cos,pi,sqrt,min,max=math.sin,math.cos,math.pi,math.sqrt,math.min,math.max
 local serial=0
+local largeSlots=8
 local C={gold={1,.72,.35,.97},blue={.37,.72,1,.97},cyan={.47,.91,1,.98},violet={.62,.29,1,.96},
  warn={1,.37,.62,.97},green={.57,1,.82,.92},tank={1,.65,.38},healer={.60,.91,.72},ranged={.78,.83,.97}}
 local function ring(self,x,y,r,c,width)
@@ -82,7 +83,7 @@ function S.New(board)
  for i=1,10 do self.raid[i]=G.actor(self,"Raid"..i,nil,true) end
  for i=1,20 do
   self.adds[i]={o=G.actor(self,"Minoris"..i,{130542,3.8})}
-  if i<=6 then self.adds[i].large=G.actor(self,"Gemellus"..i,{130546,7.3}) end
+  if i<=largeSlots then self.adds[i].large=G.actor(self,"Gemellus"..i,{130546,7.3}) end
  end
  return self
 end
@@ -90,7 +91,7 @@ function S:Hide()
  self.frame:Hide();self.floorLayer:Hide();self.ground:Hide();self.overlay:Hide();self.active=false
 end
 local function floor(self,s)
- local star=s.proliferate or s.constellation
+ local star=s.proliferate and s.proliferate.goals or s.constellation
  local c=star and {1,.79,1,1} or {.98,.93,1,1}
  for _,o in ipairs(self.tiles) do
   for _,p in ipairs({o.tex,o.split[1],o.split[2]}) do p:SetVertexColor(c[1],c[2],c[3],c[4]) end
@@ -118,7 +119,7 @@ end
 local function constellation(self,s)
  local p=s.player
  local z=s.proliferate
- if z then
+ if z and z.goal then
   local points={p}
   for _,a in ipairs(s.raid) do points[#points+1]=a end
   local k,groups=F.Classify(points)
@@ -128,19 +129,17 @@ local function constellation(self,s)
    ring(self,g.x,g.y,g.size>=4 and .105 or .054,c,2.4)
    sparkle(self,g.x,g.y,g.size>=4 and 4 or 3,g.size>=4 and 6.0 or 3.8,c)
   end
-  if z.goal then
-   ring(self,z.goal.x,z.goal.y,.084,color,3.5)
-   disc(self,z.goal.x,z.goal.y,.085,{color[1],color[2],color[3],.65})
-   beam(self,p,z.goal,color,2.3)
-   words(self,1,z.goal.x,z.goal.y,.47,"YOU / STAR",color)
-  end
+  ring(self,z.goal.x,z.goal.y,.084,color,3.5)
+  disc(self,z.goal.x,z.goal.y,.085,{color[1],color[2],color[3],.65})
+  beam(self,p,z.goal,color,2.3)
+  words(self,1,z.goal.x,z.goal.y,.47,"YOU / STAR",color)
  elseif s.stars and s.starUntil>s.time then
   local alpha=(s.starUntil-s.time)/6
   for i,g in ipairs(s.stars) do
    local size=g.size>=4 and 8.6 or 4.1
    sparkle(self,g.x,g.y,4.0,size*1.35,{.14,.47,1,alpha*.67},"AzhemothBloom.tga")
    sparkle(self,g.x,g.y,4.0,size,{.72,.92,1,alpha},"KethrezarVoidOrb.tga")
-   if #s.stars>1 then
+   if #s.stars>2 or #s.stars==2 and i==1 then
     local next=s.stars[i%#s.stars+1]
     beam(self,g,next,{.43,.74,1,alpha*.88},3.5,4.0,4.0)
    end
@@ -173,15 +172,28 @@ function S:Draw(s,camera,paused)
   local c=m.key=="rip" and (m.from==p and C.warn or C.violet) or C.blue
   ring(self,m.x,m.y,m.r,c,m.from==p and 3.9 or 2.4)
   disc(self,m.x,m.y,m.r,{c[1],c[2],c[3],.63})
-  if m.key=="sear" then searBeam(self,m,m.from==p) end
+  if m.key=="sear" then
+   searBeam(self,m,m.from==p)
+   if m.from==p then
+    for _,a in ipairs(s.raid) do
+     if (a.x-p.x)^2+(a.y-p.y)^2<m.r*m.r then ring(self,a.x,a.y,.042,C.warn,3) end
+    end
+   end
+  end
   if m.key=="rip" and m.from==p and m.drop then ring(self,m.drop.x,m.drop.y,.054,C.green,2.6) end
  end
  for _,g in ipairs(s.pulses) do
-  local pr=(s.time-g.start)/2
+  local pr=1-max(0,g.next-s.time)/(g.push==0 and .5 or .68)
   local c=g.empowered and C.violet or C.blue
-  ring(self,g.x,g.y,.09+pr*.69,{c[1],c[2],c[3],1-pr},g.empowered and 5 or 3)
+  if g.push<3 then
+   ring(self,g.x,g.y,.09+pr*.69,{c[1],c[2],c[3],1-pr*.7},g.empowered and 5 or 3)
+  end
  end
- if s.blast then ring(self,s.blast.target.x,s.blast.target.y,.102,C.warn,3.3) end
+ if s.blast then
+  local a=s.blast.target
+  ring(self,a.x,a.y,.063,C.warn,3.3)
+  beam(self,s.boss,a,C.warn,3,4,1.8)
+ end
  local b=s.boss
  if s.constellation and not s.constellation.shieldDown then
   ring(self,b.x,b.y,.17,C.cyan,5.1)
@@ -189,14 +201,17 @@ function S:Draw(s,camera,paused)
  end
  G.figure(self,self.boss,b.x*scale,b.y*scale,0,-pi/2,false,C.warn,nil,"boss")
  ring(self,b.x,b.y,.127,C.warn,2.4)
+ if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then EL.WorldcoreCoop.DrawRaid(self,s,scale,#s.raid) end
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
   G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and a.label or i<=2 and ("TANK %d"):format(i) or nil,i) end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,C.gold,"YOU","player")
  ring(self,p.x,p.y,.052,C.gold,2.4)
- if s.cindersUntil>s.time then sparkle(self,p.x,p.y,2.78,4.0,C.violet) end
- if s.wrack>1 then
-  for i=3,4 do local a=s.raid[i];sparkle(self,a.x,a.y,2.8,5.1,C.violet) end
+ if s.cinderTargets then
+  for _,a in ipairs(s.cinderTargets) do sparkle(self,a.x,a.y,2.78,4.0,C.violet) end
+ end
+ if s.wrack>0 and s.wrackHealer then
+  local a=s.raid[s.wrackHealer];sparkle(self,a.x,a.y,2.8,5.1,C.violet)
  end
  self.drawTag=(self.drawTag or 0)+1
  local n,large=0,0
@@ -206,7 +221,7 @@ function S:Draw(s,camera,paused)
    local o=self.adds[n].o
    if a.role~="minor" then
     large=large+1
-    if large<=6 then o=self.adds[large].large end
+    if large<=largeSlots then o=self.adds[large].large end
    end
    o.tag=self.drawTag
    local c=a.role=="mercurial" and C.violet or a.role=="major" and C.blue or C.cyan
@@ -215,11 +230,22 @@ function S:Draw(s,camera,paused)
    if a.ends then sparkle(self,a.x,a.y,5.2,3.95,C.warn) end
   elseif a.deadAt and s.time-a.deadAt<.45 then sparkle(self,a.x,a.y,1.3,5.6,{.52,.38,1,.89},"AzhemothBurst.tga") end
  end
+ -- Reuse idle Gemellus actors for the fleeting empowered Rip copies.
+ for i=#s.zones,1,-1 do
+  local z=s.zones[i]
+  if large>=largeSlots or s.time-z.at>.85 then break end
+  if z.split then
+   large=large+1
+   local o=self.adds[large].large
+   o.tag=self.drawTag
+   G.figure(self,o,z.x*scale,z.y*scale,0,-pi/2,false,C.violet,nil,"rip"..i)
+  end
+ end
  for _,o in ipairs(self.adds) do
   if o.o.tag~=self.drawTag then G.hideActor(o.o) end
   if o.large and o.large.tag~=self.drawTag then G.hideActor(o.large) end
  end
- if s.shotAt and s.time-s.shotAt<.18 then beam(self,p,s.shotTarget or b,C.cyan,4.3,1.8,4.7) end
+ if not s.melee and s.shotAt and s.time-s.shotAt<.18 then beam(self,p,s.shotTarget or b,C.cyan,4.3,1.8,4.7) end
  for i=self.ringN+1,#self.rings do G.hideRing(self.rings[i]) end
  for i=self.discN+1,#self.discs do G.hideSurface(self.discs[i]) end
  for i=self.sparkN+1,#self.sparks do self.sparks[i]:Hide() end

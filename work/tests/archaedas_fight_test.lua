@@ -11,6 +11,62 @@ end
 local function untilTime(f,t)
     while f.state.time+1e-6<t and not f.state.result do f:Advance(.10) end
 end
+check("Containment initially tethers the nearest body independently of the kick assignment",function()
+    local function spawn(nearPlayer)
+        local f=F.New(13,"apparatus");local s=f.state
+        local p=s.player
+        local x,y=-1+35/210+.295,-.555
+        if nearPlayer then p.x,p.y=x,y else p.x,p.y=.95,.92 end
+        p.tx,p.ty=p.x,p.y
+        for i,a in ipairs(s.raid) do a.x,a.y=i==6 and x+.05 or .8,.8 end
+        s.raid[6].y=y
+        s.time=F.Timeline.constructs[1]-.01
+        f:Advance(.015)
+        local a=s.adds[2]
+        assert(a.slot==1 and a.tetherOwner==(nearPlayer and "player" or 6))
+        return f,s,a
+    end
+    local other,raid,orb=spawn(false)
+    raid.adds={orb}
+    local holder=raid.raid[6]
+    holder.x,holder.y=raid.eclipse+.60,orb.y
+    untilTime(other,orb.castStart+.25)
+    assert(holder.task=="tether" and holder.x>raid.eclipse and orb.x-raid.eclipse<.42,
+        "light-side holder must bring its tether into reach of the dark-side interrupt")
+    local f,s,a=spawn(true)
+    s.adds={a};s.events={};s.nextEclipseTick=99
+    s.player.x=.90;s.player.tx=.90
+    f:Advance(.1)
+    assert(s.containment==a,"distance alone must not clear a tether")
+    untilTime(f,a.born+1.1)
+    assert(s.lastDamage and s.lastDamage.name=="Containment")
+end)
+check("Extermination and Whirlwind tick once per second only while standing in a lane",function()
+    for _,kind in ipairs({"extermination","whirlwind"}) do
+        local f=F.New(41);local s=f.state
+        s.events={};s.nextEclipseTick=99
+        local p=s.player
+        s.lanes={{kind=kind,start=.1,ends=2.1,x=-1,y=p.y,x2=1,y2=p.y,width=.025}}
+        untilTime(f,1.2)
+        assert(#s.damageRecap==2,kind.." needs a second pulse")
+        local hits=s.damageRecap
+        assert(math.abs(hits[2].time-hits[1].time-1)<.001)
+        untilTime(f,2.2);assert(#hits==2)
+    end
+end)
+check("Barrage and Null Fracture include the last tick, without drifting",function()
+    for _,key in ipairs({"barrage","nullFracture"}) do
+        local f=F.New(41);local s=f.state
+        s.events={};s.nextEclipseTick=99
+        local duration=key=="barrage" and 20 or 40
+        s[key]={ends=duration,next=1,stacks=1}
+        for i=1,duration do
+            untilTime(f,i+.1)
+            assert(s.lastDamage and math.abs(s.lastDamage.time-i)<.001,key.." tick "..i)
+        end
+        assert(not s[key])
+    end
+end)
 local function solve(f)
     local s=f.state
     if not s.liveNetwork then return end
@@ -105,20 +161,23 @@ check("Access group staggers crossings and each crossing is raid damage",functio
     f:SetTarget(edge+.11,p.y);f:Advance(.24)
     assert(s.crossCount==c+2 and s.crossOverlap.burst>=2 and not s.result and s.raidHealth<95)
 end)
-check("fresh Access gives eight seconds before Purging, without extending Access",function()
+check("fresh Access starts one-second Purging stacks without extending Access",function()
     local f=F.New(4)
     opening(f);solve(f)
     local s=f.state
     local clear=s.networkClearedAt
-    assert(math.abs(s.accessCrossBy-clear-8)<.001 and math.abs(s.access-clear-78)<.001)
+    assert(math.abs(s.accessCrossBy-clear-1)<.001 and math.abs(s.access-clear-78)<.001)
     assert(s.crossAdvice and s.crossAdvice.dark and s.action:find("Eclipse",1,true))
     s.player.x,s.player.y=.91,-.91
     f:SetTarget(.91,-.91)
-    untilTime(f,clear+7.6)
+    untilTime(f,clear+.8)
     assert(s.purging==0 and (not s.lastMistake or s.lastMistake.name~="Purging Protocol"))
-    untilTime(f,clear+9.2)
-    assert(s.purging>0 and s.lastDamage.name=="Purging Protocol")
-    untilTime(f,clear+13)
+    untilTime(f,clear+1.15)
+    assert(s.purging==1 and s.lastDamage.name=="Purging Protocol")
+    local amount=s.lastDamage.amount
+    untilTime(f,clear+2.15)
+    assert(s.purging==2 and s.lastDamage.amount>amount)
+    untilTime(f,clear+4.15)
     assert(s.lastMistake and s.lastMistake.name=="Purging Protocol" and s.lastMistake.mechanical)
 end)
 check("the first crossing uses up the grace; stepping back out does not renew it",function()
@@ -595,6 +654,38 @@ check("A redirected Extermination Beam follows the new tether, not its original 
     local beam=s.lanes[#s.lanes]
     assert(beam and beam.kind=="extermination" and beam.y2>beam.y,"the beam should point toward the interrupter")
 end)
+check("Neutralization escalates every five seconds per shield and resets at the next threshold",function()
+    local f=F.New(13,"apparatus");local s=f.state
+    untilTime(f,F.Timeline.constructs[1]+.10)
+    local w
+    for _,a in ipairs(s.adds) do if a.kind=="warder" then w=a;break end end
+    s.adds={w};w.hp=65;f:Advance(.10)
+    w.absorb=100
+    local function pulse()
+        untilTime(f,w.nextShield-.12);s.corruption=0
+        f:Advance(.2)
+        return s.corruption
+    end
+    local first=pulse()
+    assert(first>0 and pulse()>first+1,"a single shield must ramp up")
+    w.hp=32;w.absorb=0;f:Advance(.1);w.absorb=100
+    assert(math.abs(pulse()-first)<.5,"the second shield starts a fresh ramp")
+end)
+check("Warder tanks react to Resonance and keep the chosen side through midrange",function()
+    local f=F.New(13,"apparatus");local s=f.state
+    untilTime(f,F.Timeline.constructs[1]+.10)
+    local w
+    for _,a in ipairs(s.adds) do if a.kind=="warder" then w=a;break end end
+    s.adds={w}
+    local function direction(energy,sign)
+        w.x,w.y,w.energy=s.eclipse,.49,energy
+        local x=w.x
+        f:Advance(.10)
+        assert((w.x-x)*sign>0,"tank moving to wrong side for "..energy)
+    end
+    direction(85,-1);direction(50,-1)
+    direction(15,1);direction(50,1)
+end)
 check("Warder starts at 50, ticks up in light and down in dark, and has two distinct shields",function()
     local f=F.New(13,"apparatus");local s=f.state
     untilTime(f,F.Timeline.constructs[1]+.10)
@@ -633,7 +724,7 @@ check("F prioritizes the vulnerable redirected orb, visibly kills it and ends it
     orb.x,orb.y=s.eclipse+.22,.15
     local p=s.player
     p.x,p.y=s.eclipse-.055,.25;p.tx,p.ty=p.x,p.y
-    assert(not f:Damage(orb) and orb.hp==100,"the shield should block F")
+    assert(f:Damage(orb) and math.abs(orb.hp-99.71)<.001,"Defense Matrix absorbs 99% of an explicit hit")
     orb.castStart=s.time-.1;orb.cast=s.time+1;orb.interruptibleAt=0
     assert(f:Use() and orb.tetherOwner=="player")
     untilTime(f,s.time+1.38)

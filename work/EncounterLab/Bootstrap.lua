@@ -11,6 +11,7 @@ local function show(command)
     if not EL.instance then EL.instance=EL.UI.New() end
     local ui=EL.instance
     if command == "coop" then ui:Show();ui:ShowWorldcoreCoop()
+    elseif command == "lab" then ui:Show();ui:ShowEncounters("worldcore")
     elseif command == "archaedas" then ui:Show();ui:SelectEncounter("archaedas")
     elseif command == "kethrezar" then ui:Show();ui:SelectEncounter("kethrezar");ui:ShowKethrezarPractice()
     elseif command == "eccutus" then ui:Show();ui:SelectEncounter("eccutus");ui:ShowWorldcoreSoloPractice()

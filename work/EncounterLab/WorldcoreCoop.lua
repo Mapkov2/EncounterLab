@@ -25,7 +25,7 @@ end
 local function fields(msg)
  if type(msg)~="string" or #msg>240 or msg:find("[%z\1-\31\127]") then return end
  local a={}
- for word in (msg.."|"):gmatch("(.-)|") do a[#a+1]=word;if #a>20 then return end end
+ for word in (msg.."|"):gmatch("(.-)|") do a[#a+1]=word;if #a>21 then return end end
  return a
 end
 local function decode(a,i)
@@ -35,46 +35,78 @@ local function decode(a,i)
  if not (x and y and z and yaw and moving~=nil and hp and area) then return end
  return {x=x/100,y=y/100,z=z/100,yaw=yaw/1000,moving=moving,hp=hp/100,area=area}
 end
-local function encode(p)
+local function encode(p,ping)
  return quant(p.x,100,-90,90),quant(p.y,100,-90,90),quant(p.z,100,0,16),
-  quant((p.yaw or 0)%(2*math.pi),1000,0,6.284),flag(p.moving),quant(p.hp,100,0,100),p.area or 0
+  quant((p.yaw or 0)%(2*math.pi),1000,0,6.284),flag(p.moving),quant(p.hp,100,0,100),p.area or 0,ping
 end
 local function same(self,c)
  return c and self.channel==c.channel and self.leader==c.leader and c.roster[c.name]
 end
--- The host broadcasts one compact, ordered roster. A slot identifies a
--- trainer participant, never a WoW unit. Cross-realm names stay local.
--- The short key is only a lookup index. We still verify the actual sender,
--- current roster, session, member token, pull epoch and packet counter.
-Coop.limit=8
+-- A lobby contains a sorted WoW roster checksum and six characters per
+-- guest (one roster index and a 30-bit join token). Only a confirmed
+-- revision travels in pull updates. No character names travel on the wire.
+Coop.limit=30
 local build=EL.VERSION or "dev"
-local function key(name)
- local n=17
- for i=1,#name do n=(n*131+name:byte(i))%16777216 end
- return ("%06x"):format(n)
+local alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+local values={}
+for i=1,64 do values[alphabet:byte(i)]=i-1 end
+local function pack(n,digits)
+ local s=""
+ for i=1,digits do
+  local index=n%64+1
+  s=alphabet:sub(index,index)..s
+  n=floor(n/64)
+ end
+ return s
 end
-local function rosterString(c)
- local out={}
+local function hash(s)
+ local n=17
+ for i=1,#s do n=(n*131+s:byte(i))%4294967296 end
+ return n
+end
+local function key(s) return ("%08x"):format(hash(s)) end
+-- Sort by bytes so clients with different locales agree.
+local function before(a,b)
+ for i=1,min(#a,#b) do
+  local x,y=a:byte(i),b:byte(i)
+  if x~=y then return x<y end
+ end
+ return #a<#b
+end
+local function ordered(group)
+ local list,idx={},{}
+ for name in pairs(group.roster) do list[#list+1]=name end
+ table.sort(list,before)
+ for i,name in ipairs(list) do idx[name]=i end
+ return list,idx,key(table.concat(list,"|"))
+end
+local function rosterString(c,group)
+ local _,idx,checksum=ordered(group)
+ local out={checksum}
  for i=2,#c.names do
   local name=c.names[i]
-  out[#out+1]=key(name)..("%08x"):format(c.members[name].token)
+  if not idx[name] or idx[name]>40 then return end
+  out[i]=pack(idx[name],1)..pack(c.members[name].token,5)
  end
  return table.concat(out)
 end
 local function rosterRead(c,vector,group)
- if not vector or #vector<14 or #vector%14~=0 or #vector>14*(Coop.limit-1) or vector:find("[^0-9a-f]") then return end
- local lookup={}
- for name in pairs(group.roster) do
-  local id=key(name)
-  if lookup[id]~=nil then lookup[id]=false else lookup[id]=name end
- end
+ if not vector or #vector<14 or (#vector-8)%6~=0 or #vector>8+6*(Coop.limit-1) then return end
+ local lookup,_,checksum=ordered(group)
+ if vector:sub(1,8)~=checksum then return end
  local list,members,slot={group.leader},{}
- for i=1,#vector,14 do
-  local name=lookup[vector:sub(i,i+5)]
-  local token=tonumber(vector:sub(i+6,i+13),16)
-  if not name or name==group.leader or members[name] or token<1 or token>LIMIT then return end
+ for i=9,#vector,6 do
+  local name=lookup[values[vector:byte(i)]]
+  if not name or name==group.leader or members[name] then return end
+  local token=0
+  for j=i+1,i+5 do
+   local digit=values[vector:byte(j)]
+   if not digit then return end
+   token=token*64+digit
+  end
+  if token==0 then return end
   list[#list+1]=name
-  members[name]={token=token,received=0}
+  members[name]={token=token,received=0,slot=#list}
   if name==group.name and token==c.token then slot=#list end
  end
  if slot then return list,members,slot end
@@ -83,8 +115,16 @@ local function refresh(self)
  self.confirmed=#self.names>=2
  self.peer=self.names[2]
  for i=2,#self.names do
-  if not self.members[self.names[i]].ready then self.confirmed=false end
+  local m=self.members[self.names[i]]
+  m.slot=i
+  if m.ready~=self.revision then self.confirmed=false end
  end
+end
+local function revise(self,vector)
+ self.revision=self.revision+1
+ self.vector=vector
+ self.nextSend=0
+ refresh(self)
 end
 function Coop.New(env)
  local self=setmetatable({env=env,credit=8,refill=env.now()},Session)
@@ -114,7 +154,39 @@ end
 function Session:Send(...)
  return self:Route(self.direct and self.peer or nil,...)
 end
+-- Only the newest ping per participant is retained. It rides on the
+-- sender's normal updates, including paused heartbeats. Sequence numbers
+-- prevent duplicates and delayed retries from extending the marker's life.
+Coop.pingLifetime=5
+local function resetPings(self)
+ self.pings,self.pingSent={},nil
+end
+local function receivePing(self,slot,wire,now)
+ if not slot or not wire or #wire>28 then return end
+ local serial,kind,x,y=wire:match("^(%d+),([1-5]),(%-?%d+),(%-?%d+)$")
+ serial,x,y=number(serial,1,LIMIT),number(x,-12000,12000),number(y,-12000,12000)
+ local old=self.pings[slot]
+ if not (serial and x and y) or old and serial<=old.serial then return end
+ self.pings[slot]={serial=serial,kind=tonumber(kind),x=x/100,y=y/100,at=now,slot=slot}
+end
+function Session:Ping(kind,x,y)
+ if self.phase~="running" or self.env.blocked() or not self.slot or
+    not self.localState or (self.localState.outcome or "p")~="p" then return false end
+ if type(kind)~="number" or kind<1 or kind>5 or kind~=floor(kind)
+  or type(x)~="number" or type(y)~="number" or not (math.abs(x)<=120 and math.abs(y)<=120) then return false end
+ local group=self.env.context()
+ if not same(self,group) then return false end
+ local now=self.env.now()
+ local old=self.pings[self.slot]
+ if old and now-old.at<.75 then return false end
+ local serial=old and old.serial+1 or 1
+ local wire=table.concat({serial,kind,quant(x,100,-120,120),quant(y,100,-120,120)},",")
+ receivePing(self,self.slot,wire,now)
+ self.pings[self.slot].wire=wire
+ return true
+end
 function Session:Reset(reason)
+ resetPings(self)
  self.role,self.phase,self.reason="idle","idle",reason
  self.channel,self.leader,self.sid,self.token,self.peer=nil,nil,nil,nil,nil
  self.boss,self.seed,self.epoch,self.remote,self.localState=nil,nil,nil,nil,nil
@@ -148,7 +220,7 @@ function Session:Join()
  if not c or c.name==c.leader then return false,"group" end
  self:Leave()
  self.role,self.phase,self.channel,self.leader="guest","waiting",c.channel,c.leader
- self.token=nonce(self.env.now());self.lastSeen=self.env.now();self.joinBy=self.lastSeen+18
+ self.token=nonce(self.env.now())%1073741823+1;self.lastSeen=self.env.now();self.joinBy=self.lastSeen+18
  self:Tick()
  return self.role=="guest",self.reason
 end
@@ -156,11 +228,13 @@ function Session:Start(id,seed)
  if self.role~="host" or not self.confirmed or not Coop.index[id] or self.epoch>=LIMIT or self.env.blocked() then return false end
  local c=self.env.context()
  if not same(self,c) then return false end
+ if self.phase=="lobby" and (not self.vector or rosterString(self,c)~=self.vector) then return false end
  local now=self.env.now()
  for name,m in pairs(self.members) do
-  if not c.roster[name] or not m.ready or now-m.seen>WAIT then return false end
+  if not c.roster[name] or m.ready~=self.revision or now-m.seen>WAIT then return false end
  end
  self.epoch=self.epoch+1
+ resetPings(self)
  self.boss,self.seed,self.phase=id,seed or nonce(now),"running"
  self.sent,self.received,self.nextSend=0,0,0
  self.remote,self.localState,self.lastFlags=nil,nil,nil
@@ -177,10 +251,8 @@ end
 function Session:Remove(index)
  local name=table.remove(self.names,index)
  self.members[name]=nil
- self.revision=self.revision+1
- self.vector=rosterString(self)
+ revise(self,nil)
  if #self.names==1 then self.direct=false end
- refresh(self)
 end
 function Session:Tick()
  if self.role=="idle" then return end
@@ -205,32 +277,44 @@ function Session:Tick()
  end
  local s=self.localState
  if now<(self.backoff or 0) then return end
- local flags=s and ((s.outcome or "p")..flag(s.paused))
- if now<self.nextSend and (not flags or flags==self.lastFlags and s.mechanic==self.lastPhase) then return end
+ local pause=s and (self.role=="host" and s.leadPaused and 2 or flag(s.paused))
+ local flags=s and ((s.outcome or "p")..pause)
+ local ping=s and self.pings[self.slot]
+ local wire=ping and now-ping.at<=2.6 and ping.wire or nil
+ -- Prioritize pause transitions over pings when send credit runs low.
+ local prompt=wire and wire~=self.pingSent and self.credit+now-self.refill>=2
+ if now<self.nextSend and not prompt and (not flags or flags==self.lastFlags and s.mechanic==self.lastPhase) then return end
  self.nextSend=now+INTERVAL
  if self.role=="host" and self.phase=="lobby" then
-  if self.peer then self:Send("A",self.sid,build,self.revision,self.vector,flag(self.confirmed))
+  if self.peer then
+   local vector=rosterString(self,c)
+   if not vector then return end
+   if self.vector and self.vector~=vector then revise(self,vector);self.nextSend=now+INTERVAL end
+   self.vector=vector
+   self:Send("A",self.sid,build,self.revision,vector,flag(self.confirmed))
   else self:Send("O",self.sid,build) end
  elseif self.role=="guest" and not self.peer then
   local to=(self.direct or (self.tryDirect and (not self.sid or self.joinTries>=2))) and self.leader or nil
   self.tryDirect=not self.tryDirect
   if self.sid then self.joinTries=self.joinTries+1;self:Route(to,"J",self.sid,self.token,build) else self:Route(to,"Q") end
- elseif self.phase=="lobby" then self:Send("K",self.sid,self.token)
+ elseif self.phase=="lobby" then self:Send("K",self.sid,self.token,self.revision)
  elseif s then
   self.sent=self.sent+1
   local sent
   if self.role=="host" then
-   sent=self:Send("S",self.sid,self.vector,self.epoch,self.sent,Coop.index[self.boss],self.seed,
-    quant(s.time,100,0,1800),s.mechanic,quant(s.boss,100,0,100),quant(s.raid,100,0,100),s.outcome or "p",flag(s.paused),encode(s))
+   sent=self:Send("S",self.sid,self.revision,self.epoch,self.sent,Coop.index[self.boss],self.seed,
+    quant(s.time,100,0,1800),s.mechanic,quant(s.boss,100,0,100),quant(s.raid,100,0,100),s.outcome or "p",pause,encode(s,wire))
   else
+   -- Spread periodic updates after the first ready signal in large raids.
+   if self.sent==1 and #self.names>8 then self.nextSend=self.nextSend+(self.slot-2)*.025 end
    sent=self:Send("P",self.sid,self.token,self.epoch,self.sent,s.mechanic,quant(s.damage,1000,0,400),
-    quant(s.raid,100,0,100),s.outcome=="f" and "f" or "p",flag(s.paused),encode(s))
+    quant(s.raid,100,0,100),s.outcome=="f" and "f" or "p",pause,encode(s,wire))
   end
-  if sent then self.lastFlags,self.lastPhase=flags,s.mechanic end
+  if sent then self.lastFlags,self.lastPhase,self.pingSent=flags,s.mechanic,wire end
  end
 end
 local function participant(self,a,m,now)
- if #a~=17 or self.phase~="running" or number(a[4],1,LIMIT)~=self.epoch then return end
+ if (#a~=17 and #a~=18) or self.phase~="running" or number(a[4],1,LIMIT)~=self.epoch then return end
  local seq=number(a[5],1,LIMIT)
  local phase,damage,raid=number(a[6],1,32),number(a[7],0,400000),number(a[8],0,10000)
  local r=decode(a,11)
@@ -245,6 +329,7 @@ local function participant(self,a,m,now)
  m.allowance=allowance-delta
  r.mechanic,r.damage,r.raid,r.outcome,r.paused,r.at=phase,damage/1000,raid/100,a[9],paused,now
  m.remote,m.received,m.seen=r,seq,now
+ receivePing(self,m.slot,a[18],now)
  return true
 end
 function Session:Receive(msg,channel,sender,direct)
@@ -265,19 +350,20 @@ function Session:Receive(msg,channel,sender,direct)
   if op=="A" then
    local rev=number(a[4],1,LIMIT)
    if not rev or rev<self.revision then return end
-   local names,members,slot=rosterRead(self,a[5],c)
-   if not slot then return end
-   if not self.peer then self.nextSend=0 end
-   if self.revision~=rev then self.joinBy=now+18 end
-   self.confirmed=bool(a[6])
-   self.revision,self.vector,self.names,self.members,self.slot=rev,a[5],names,members,slot
+   if self.revision~=rev then
+    local names,members,slot=rosterRead(self,a[5],c)
+    if not slot then return end
+    self.nextSend,self.joinBy,self.confirmed=0,now+18,false
+    self.revision,self.vector,self.names,self.members,self.slot=rev,a[5],names,members,slot
+   elseif self.vector~=a[5] then return end
+   if bool(a[6]) then self.confirmed=true end
    self.peer,self.phase,self.direct=sender,"lobby",not not direct
   end
   if op=="A" or not self.peer then self.lastSeen=now end
   return true
  end
  if sid~=self.sid or not sid then return end
- if self.role=="host" and op=="J" and #a==4 and token and a[4]==build and self.phase=="lobby" then
+ if self.role=="host" and op=="J" and #a==4 and token and token<1073741824 and a[4]==build and self.phase=="lobby" then
   local m=self.members[sender]
   if not m then
    if #self.names>=Coop.limit or self.peer and (self.direct or direct) then
@@ -288,8 +374,7 @@ function Session:Receive(msg,channel,sender,direct)
   end
   if not m or token~=m.token then
    self.members[sender]={token=token,seen=now,received=0}
-   self.revision=self.revision+1;self.vector=rosterString(self);refresh(self)
-   self.nextSend=0
+   revise(self,nil)
   else
    m.seen=now
    if direct and not m.ready and #self.names==2 then self.direct=true end
@@ -303,7 +388,16 @@ function Session:Receive(msg,channel,sender,direct)
    return true
   end
   if self.role=="host" then
-   if op=="K" and #a==3 and self.phase=="lobby" then m.seen=now;m.ready=true;refresh(self);return true end
+   if op=="K" and #a==4 and self.phase=="lobby" then
+    local rev=number(a[4],1,self.revision)
+    if not rev then return end
+    -- A new arrival can invalidate an ACK already in flight. Its sender
+    -- is still here, but may only become ready on the latest revision.
+    m.seen=now
+    if not self.vector or rev~=self.revision then return end
+    if m.ready~=self.revision then m.ready=self.revision;refresh(self) end
+    return true
+   end
    if op=="X" and #a==3 then
     if self.phase=="running" then self:Send("X",sid,0);self:Reset("left")
     else for i=2,#self.names do if self.names[i]==sender then self:Remove(i);break end end end
@@ -314,22 +408,23 @@ function Session:Receive(msg,channel,sender,direct)
  if self.role~="guest" or sender~=self.leader then return end
  if op=="B" and #a==4 and token==self.token and a[4]==key(c.name) and not self.peer then self:Reset("full");return true end
  if op=="X" and #a==3 and a[3]=="0" then self:Reset("left");return true end
- if op~="S" or #a~=20 or not self.peer then return end
+ if op~="S" or (#a~=20 and #a~=21) or not self.peer or token~=self.revision then return end
  local epoch,seq,boss,seed=number(a[4],1,LIMIT),number(a[5],1,LIMIT),number(a[6],1,#Coop.order),number(a[7],1,LIMIT)
  local t,phase,bossHP,raid=number(a[8],0,180000),number(a[9],1,32),number(a[10],0,10000),number(a[11],0,10000)
- local paused,outcome,r=bool(a[13]),a[12],decode(a,14)
+ local paused,outcome,r=a[13]=="2" or bool(a[13]),a[12],decode(a,14)
  if not (epoch and seq and boss and seed and t and phase and bossHP and raid and paused~=nil and r
   and (outcome=="p" or outcome=="w" or outcome=="f")) then return end
  if self.epoch and (epoch<self.epoch or epoch==self.epoch and
-  (seq<=self.received or Coop.order[boss]~=self.boss or seed~=self.seed or a[3]~=self.vector)) then return end
+  (seq<=self.received or Coop.order[boss]~=self.boss or seed~=self.seed)) then return end
  if self.epoch~=epoch then
-  local names,members,slot=rosterRead(self,a[3],c)
-  if not slot then return end
-  self.names,self.members,self.slot,self.vector=names,members,slot,a[3]
+  resetPings(self)
+  for _,m in pairs(self.members) do m.remote=nil;m.received=0;m.allowance=nil end
   self.sent,self.localState,self.nextSend,self.lastFlags=0,nil,0,nil
   self.confirmed,self.started=true,now
  end
  r.time,r.mechanic,r.boss,r.raid,r.outcome,r.paused,r.at=t/100,phase,bossHP/100,raid/100,outcome,paused,now
+ r.leadPaused=a[13]=="2"
+ receivePing(self,1,a[21],now)
  self.peer,self.phase,self.epoch,self.boss,self.seed=sender,"running",epoch,Coop.order[boss],seed
  self.remote,self.received,self.lastSeen=r,seq,now
  return true

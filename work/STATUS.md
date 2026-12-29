@@ -1,14 +1,29 @@
 # Validation
 
+The solo lab adds one moving melee example per encounter, target and reach checks
+and a UI matrix covering 40 starting points in English and German for both roles.
+The contacts are simulation samples. A successful scripted pull may include mistakes
+and recovery. It demonstrates that the encounter can be finished under the tested
+conditions. It does not certify every assignment, seed or player strategy.
+
+On the PTR, check the reach arc against a moving boss and an add, the swing at the
+edge of range, mark and rewind during movement, the 65% camera feel and a fresh
+co-op session after a solo pull. Confirm that combat closes the trainer.
+
 Run `Build.ps1` for Lua syntax, regression, simulation, renderer, co-op and packaging checks.
 The nine 50-pull suites cover seven Heroic bosses, the extra Archaedas variant and the
 Xal'atath Journal preview. Each suite includes intentional mechanic or damage failures.
 
-The group transport test uses independent Lua environments for up to eight participants.
+The group transport test uses independent Lua environments for up to 30 participants.
 It covers party, instance, raid, silent and asymmetric group delivery, throttle, version
-mismatch, delayed messages, combat and lockdown. The UI test exercises two and three
-participants across all eight starts. The timing test compares 30 events or scheduled
-times with the seven reference pulls. See [the pull notes](../docs/worldcore-heroic-rehearsal.md).
+mismatch, staggered joins, 30 participants in a 40-member raid, roster changes,
+delayed messages, combat and lockdown. The maximum lobby vector is 182 bytes.
+Pull updates refer to a roster revision confirmed by every guest. The UI tests cover
+two and three full UI instances and a 30-player session with UI instances for
+the leader and P30 alongside 28 simulated peers. They check
+the roster, marker reuse, group pause and all eight starts. The timing test runs 58 checks across
+seven bosses. It compares casts, scheduled events, durations and phase-relative timings, including
+three different Mainframe completions. See [the pull notes](../docs/worldcore-heroic-rehearsal.md).
 
 The transport follows [12.2.0 PTR2 build 71371](https://github.com/Gethe/wow-ui-source/tree/d5933a2b90802685e49fa74054132dffa60c145b/Interface/AddOns).
 See Blizzard_APIDocumentationGenerated.toc and its ChatInfoDocumentation.lua,
@@ -18,13 +33,23 @@ Mainline/EventImplementation.lua, where the per-realm restriction controls the
 tournament broadcaster. EncounterLab checks current chat lockdown and handles
 the result of each ordinary C_ChatInfo.SendAddonMessage call.
 
+For the same PTR2 revision, Blizzard_PingUI.toc loads Bindings.xml. EncounterLab
+reads TOGGLEPINGLISTENER, PINGATTACK, PINGWARNING, PINGONMYWAY and PINGASSIST.
+Blizzard_Game.toc loads Mainline/EventImplementation.lua and Blizzard_SharedXML.toc
+loads BindingUtil.lua. The client also has its own global mouse-button listener.
+Test keyboard and mouse shortcuts, drag selection, the fallback button, focus changes
+and reassignments on live clients. Check for native UI interaction when using mouse bindings.
+The trainer uses its own ground projection and sends no native world-ping commands.
+
 For live acceptance, use the same build on two clients outside combat. Verify both
 views list the same slots, move on both, pause and resume from the guest, retry
-a pull, and check that combat closes training. Repeat with three or more players.
+a pull, and check that combat closes training. Repeat with a full 30-player rehearsal.
+Check frame times and marker readability while moving and turning the camera.
 Compare /el coopstatus before and after each join. No live pass is recorded.
 
 The package checks the TOC, version, runtime allowlist, texture dimensions and separate
-budgets of 992 KiB for normalized text and 19,616,374 bytes for 35 textures.
+budgets of 384 KiB for shared text, 674 KiB for the eight Worldcore bosses, 24 KiB for the two solo lab modules
+and 19,616,374 bytes for 35 textures.
 The runtime archive is self-contained. Five textures were restored from the 0.20.9 runtime
 archive. The original source tools predate those changes, so rebuilding the ZIP uses
 the included TGA files directly. Regenerating artwork can change those assets.

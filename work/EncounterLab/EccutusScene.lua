@@ -91,7 +91,7 @@ function S.New(board)
  self.player=G.actor(self,"Player",nil,true)
  self.playerBeamStack=stackLabel(self.overlay)
  self.npcBeamStacks={}
- for i=1,10 do
+ for i=1,F.raidSize do
   self.raid[i]=G.actor(self,"Raid"..i,nil,true)
   self.npcBeamStacks[i]=stackLabel(self.overlay)
  end
@@ -173,7 +173,10 @@ function S:Draw(s,camera,paused)
    line(self,q.a.x,q.a.y,2.7,b.x,b.y,1.2,{.85,.98,1,.96},3.8)
    line(self,q.a.x,q.a.y,.12,b.x,b.y,.12,i==f.own and color.gold or {.44,.80,1,.58},i==f.own and 3.2 or 2.2)
    spark(self,q.a.x,q.a.y,2.55,3.5,c)
-   if q.soaker then spark(self,b.x,b.y,1.95,3.6,c) end
+   if q.soaker then
+    spark(self,b.x,b.y,1.95,3.6,c)
+    if F.BeamStacks(b,s.time)>=F.beamSwapStacks then ring(self,b.x,b.y,.062,color.warn,3) end
+   end
   end
  else self.forgeName:Hide() end
  for _,m in ipairs(s.matrices) do
@@ -183,16 +186,16 @@ function S:Draw(s,camera,paused)
    spark(self,m.x,m.y,1.3,6+3*(1-a),{.66,.47,1,a},"AzhemothBurst.tga")
   end
  end
- for _,p in ipairs(s.shards) do spark(self,p.x,p.y,.58,1.28,color.gold,"KethrezarOrb.tga") end
+
  local marks=s.matrixCast
  if marks then
   for i,arr in ipairs(marks.cells) do
    for j=1,3 do
-    local x,y=F.MatrixPosition(marks,i,j)
-    ring(self,x,y,.079,j==3 and color.cyan or color.blue,2.9)
+    local x,y,carrier=F.MatrixPosition(marks,i,j)
+    ring(self,x,y,.095,carrier and color.cyan or color.blue,2.9)
     facets(self,x,y,.076,.065,{.28,.65,.95,.50},"ArchaedasVoid.tga")
     spark(self,x,y,.72+sin(s.time*6+j)*.10,2.5,{.40,.82,1,.85},"AzhemothBloom.tga")
-    if j==3 then
+    if carrier then
      local progress=math.max(0,(marks.ends-s.time)/(marks.ends-marks.start))
      ring(self,x,y,.079*progress,color.cyan,1.5)
     end
@@ -212,10 +215,10 @@ function S:Draw(s,camera,paused)
  end
  if q and q.kind=="staff" and q.center then
   local a=q.center
-  local c=q.locked and color.warn or color.blue
+  local c=q.locked and color.warn or {.98,.12,.76,.95}
   ring(self,a.x,a.y,q.r,c,4.6)
   facets(self,a.x,a.y,q.r,.08,{c[1],c[2],c[3],.76})
-  for _,p in ipairs(q.people) do line(self,p.x,p.y,1.8,a.x,a.y,.32,color.cyan,2.5) end
+  for _,p in ipairs(q.people) do line(self,p.x,p.y,1.8,a.x,a.y,.32,c,2.5) end
  elseif q then
   if q.decoy then
    ring(self,q.decoy.x,q.decoy.y,.052,color.cyan,2)
@@ -223,11 +226,16 @@ function S:Draw(s,camera,paused)
   end
   for i,l in ipairs(q.lines) do
    local assigned=q.own==i or q.kind=="arrow" and q.own==i-1
-   local c=assigned and color.gold or color.purple
+   local c=assigned and color.gold or color.beam
    line(self,l.a.x,l.a.y,1.14,l.b.x,l.b.y,.95,c,assigned and 4 or 2.5)
   end
  elseif s.flash and s.time<s.flash.ends then
   for _,l in ipairs(s.flash.lines) do line(self,l.a.x,l.a.y,1.20,l.b.x,l.b.y,1.10,color.gold,7) end
+ elseif s.impact and s.time<s.impact.ends then
+  local o=s.impact
+  local fade=(o.ends-s.time)/(o.ends-o.at)
+  ring(self,o.x,o.y,o.r,{1,.31,.89,fade},5)
+  spark(self,o.x,o.y,.65,9,{.84,.50,1,fade},"AzhemothBurst.tga")
  end
  if q and q.own and q.goal and not q.locked then
   ring(self,q.goal.x,q.goal.y,.051,color.gold,2.8)
@@ -241,6 +249,7 @@ function S:Draw(s,camera,paused)
    line(self,b.x,b.y,.11,b.x+cos(a)*.64,b.y+sin(a)*.64,.11,color.warn,j%4==0 and 4 or 2)
   end
  end
+ if s.lens then ring(self,s.player.x,s.player.y,F.lensRadius,color.gold,2) end
  for _,k in ipairs({"wall","lens"}) do
   local sweep=s[k]
   local panels=self.walls[k]
@@ -288,7 +297,8 @@ function S:Draw(s,camera,paused)
  local b=s.boss
  G.figure(self,self.boss,b.x*scale,b.y*scale,0,s.hammer and s.hammer.yaw or -pi/2,b.moving,color.gold,nil,"boss")
  ring(self,b.x,b.y,.104,color.warn,2.7)
- if s.shotAt and s.time-s.shotAt<.20 then line(self,p.x,p.y,1.8,b.x,b.y,5,color.cyan,4) end
+ if not s.melee and s.shotAt and s.time-s.shotAt<.20 then line(self,p.x,p.y,1.8,b.x,b.y,5,color.cyan,4) end
+ if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then EL.WorldcoreCoop.DrawRaid(self,s,scale,#s.raid) end
  for i,u in ipairs(s.raid) do
   u=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,u,i) or u
   local c=color[u.role]

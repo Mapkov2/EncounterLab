@@ -1,5 +1,6 @@
 io.stdout:setvbuf("no")
 local EL={}
+assert(loadfile("EncounterLab/WorldcoreMelee.lua"))("EncounterLab",EL)
 assert(loadfile("EncounterLab/Simulation.lua"))("EncounterLab",EL)
 assert(loadfile("EncounterLab/EccutusFight.lua"))("EncounterLab",EL)
 EL.WorldcoreSoloSpecs={}
@@ -21,6 +22,7 @@ end
 local function tactics(s,mode)
  local p=s.player
  local x,y=.12,-.38
+ if s.melee then x,y=s.boss.x+.12,s.boss.y-.18 end
  if s.matrixCast then
   local m=s.matrixCast
   local goal=m.cells[m.own][3]
@@ -39,12 +41,14 @@ local function tactics(s,mode)
   elseif q.own and not q.decoy then x,y=q.goal.x,q.goal.y end
  elseif s.hammer then
   local a=s.hammer.yaw+pi/2
-  x,y=s.boss.x+cos(a)*.37,s.boss.y+sin(a)*.37
+  local r=s.melee and .25 or .37
+  x,y=s.boss.x+cos(a)*r,s.boss.y+sin(a)*r
  elseif s.forge and s.forge.enabled then
   local f=s.forge
   local l=f.cover
   local t=.27
   if mode~="forge" and (s.time<f.swapAt or mode=="stacks") then x,y=l.a.x+(l.b.x-l.a.x)*t,l.a.y+(l.b.y-l.a.y)*t
+  elseif s.melee then x,y=.02,.50
   else x,y=l.a.x+(l.b.x-l.a.x)*t+(f.own==1 and .18 or -.18),l.a.y+(l.b.y-l.a.y)*t end
  elseif s.wall then
   x,y=.12,s.wall.dir*.74
@@ -52,9 +56,10 @@ local function tactics(s,mode)
  local d=len(p.x-x,p.y-y)
  return {yaw=math.atan2(y-p.y,x-p.x),forward=d>.013 and math.min(1,d/.023) or 0}
 end
-local function pull(seed,mode,limit)
- local f=F.New(seed)
+local function pull(seed,mode,limit,checkpoint)
+ local f=F.New(seed,checkpoint)
  local s=f.state
+ if mode=="melee" then s.melee=true end
  local seen,previous={}
  while s.time<(limit or 464) and not s.result do
   f:Advance(.10,tactics(s,mode))
@@ -68,6 +73,12 @@ local function pull(seed,mode,limit)
  end
  return f,seen
 end
+for _,mode in ipairs({"ranged","melee"}) do
+ local sim=pull(13,mode,463,"staff4")
+ local s=sim.state
+ check("Four tethers into the final Forge with "..mode,
+    s.fourTethers and s.result=="won" and (s.weaponHits.staff or 0)>0)
+end
 local f=F.New(2)
 untilTime(f,11)
 check("Titanic Matrices warn for eight seconds",f.state.matrixCast and abs(f.state.matrixCast.ends-f.state.matrixCast.start-8)<.001)
@@ -77,6 +88,25 @@ local a=F.New(1,"arrow");local b=F.New(2,"staff");local c=F.New(3,"forge")
 check("third phase, second phase and forge startpoints resume the timed pull",a.state.phase==2 and b.state.phase==3 and c.state.time>114)
 untilTime(c,117.1)
 check("forge startpoint produces four physical interception segments",c.state.forge and #c.state.forge.lanes==4 and c.state.forge.enabled)
+do
+ local f=F.New(41)
+ local s=f.state
+ s.events={}
+ local hp=s.bossHP
+ assert(f:Damage())
+ local hit=hp-s.bossHP
+ hp=s.bossHP
+ f:Advance(1/60,{})
+ local npc=hp-s.bossHP
+ s.forge=c.state.forge
+ s.time=c.state.time
+ hp=s.bossHP
+ assert(f:Damage())
+ check("Forge Order increases player damage by 20 percent",abs(hp-s.bossHP-hit*1.20)<1e-8)
+ hp=s.bossHP
+ f:Advance(1/60,{})
+ check("Forge Order also increases raid damage by 20 percent",abs(hp-s.bossHP-npc*1.20)<1e-8)
+end
 local field=F.New(41)
 untilTime(field,56.5)
 local fs=field.state
@@ -96,12 +126,27 @@ check("contact with a visible panel applies Containment slow",fs.player.slowUnti
 check("the Containment stop teaches the gap and slow",fs.lastMistake.detail=="wall"
  and spec.why(fs.lastMistake.detail):find("gap",1,true)
  and spec.why(fs.lastMistake.detail):find("slow",1,true))
+do
+ local move,speed=EL.Simulation.MoveAvatar
+ EL.Simulation.MoveAvatar=function(...) speed=select(7,...);return move(...) end
+ field:Advance(1/60,{})
+ EL.Simulation.MoveAvatar=move
+ check("Containment slows movement by 90 percent for 15 seconds",
+  speed==.10 and abs(fs.player.slowUntil-fs.time-15)<.02)
+ fs.nextPulse,fs.static,fs.health=math.huge,nil,48
+ for i=1,60 do
+  fs.player.x,fs.player.y=0,F.WallPosition(w,fs.time+1/60,2)
+  field:Advance(1/60,{})
+ end
+ check("staying in a Containment panel deals damage again after one second",fs.health<48)
+end
 local lens=F.New(41)
 untilTime(lens,106.75)
 local ls=lens.state
 local lensA,lensB,lensY=F.WallSpan(ls,ls.lens,1)
 check("Lens Flare is still a continuous separate sweep",not ls.lens.segments and lensA<-.50 and lensB>.50)
 ls.player.x,ls.player.y=.33,lensY
+ls.raid[1].x,ls.raid[1].y=ls.player.x+.26,lensY+.06
 local lensSlow=ls.player.slowUntil
 local hudName,hudAction,hudDetail=spec.coach(ls)
 lens:Advance(1/60,{})
@@ -116,6 +161,23 @@ GetLocale=function() return "deDE" end
 check("the German Lens stop teaches the same rules",spec.why("lens"):find("keine L",1,true)
  and spec.why("lens"):find("Matrizen",1,true))
 GetLocale=nil
+do
+ local f=F.New(41)
+ untilTime(f,106.75)
+ local s=f.state
+ s.events,s.nextPulse,s.matrices,s.lastMistake={},math.huge,{},nil
+ local p=s.player
+ p.x,p.y=0,F.WallPosition(s.lens,s.time+1/60,1)
+ for _,a in ipairs(s.raid) do a.x,a.y=.35,p.y+.10 end
+ local hp=s.health
+ f:Advance(1/60,{})
+ check("crossing alone costs health but avoids the eight-yard splash mistake",s.health<hp and not s.lastMistake)
+ s.raid[1].lens=nil
+ s.raid[1].x,s.raid[1].y=p.x+7/F.scale,F.WallPosition(s.lens,s.time+1/60,1)
+ hp=s.health
+ f:Advance(1/60,{})
+ check("a nearby teammate crossing Lens Flare splashes the player",s.health<hp-10 and s.lastMistake.key=="lens")
+end
 
 do
  local f=F.New(2)
@@ -146,6 +208,8 @@ check("a dispel locks aim but does not immunize the stationary target",dispelTri
 local arrow=F.New(41,"arrow")
 untilTime(arrow,F.phaseAt[2]+26.1)
 local aq=assert(arrow.state.weapon)
+check("Arrow marks last 10 seconds without changing the logged impact",
+ abs(aq.ends-aq.start-10)<.001 and abs(aq.ends-F.phaseAt[2]-30.5)<.03)
 check("Arrow uses a single ordered ricochet through the marks",
  aq.kind=="arrow" and aq.lines[1].a==aq.origin and
  aq.lines[2].a==aq.lines[1].owner and aq.lines[3].a==aq.lines[2].owner)
@@ -159,33 +223,41 @@ check("Staff teaches a balanced spread outside the surge before lock",
 local rot=F.New(41)
 untilTime(rot,106.75)
 local rs=rot.state
-rs.events,rs.static,rs.nextPulse,rs.shards={},nil,math.huge,{}
+rs.events,rs.static,rs.nextPulse={},nil,math.huge
 rs.matrices={{x=0,y=F.WallPosition(rs.lens,rs.time+1/60,1),alive=true}}
 rs.player.y=.75
 rot:Advance(1/60,{})
-check("A surviving Matrix detonates and starts a distinct 5.2-second raidwide DoT",
- rs.detonated>0 and rs.nextObliteration and abs(rs.nextObliteration-rs.time-5.2)<.04)
+check("A surviving Matrix detonates and starts a distinct 2-second raidwide DoT",
+ rs.detonated>0 and rs.nextObliteration and abs(rs.nextObliteration-rs.time-2)<.04)
 untilTime(rot,rs.nextObliteration-.12)
 local beforeRot=rs.raidHP
 untilTime(rot,rs.nextObliteration+.03)
-check("Matrix Obliteration keeps hurting the raid after the sweep moves on",rs.raidHP<beforeRot)
+check("Matrix Detonation keeps hurting the raid after the sweep moves on",rs.raidHP<beforeRot)
 
-local staff=F.New(41,"staff")
-local st=staff.state
-st.time,st.nextPulse,st.events=330,math.huge,{}
-st.health=40
-st.player.x,st.player.y=0,.13
-st.weapon={kind="staff",center={x=0,y=.13},r=.15,locked=true,ends=330,people={st.player}}
-staff:Advance(1/60,{})
-check("Cynosure Staff marks a player struck by its surge for ten seconds",
- st.player.staffUntil and abs(st.player.staffUntil-st.time-10)<.001)
-st.player.x,st.player.y=.65,-.18
-st.health=50
-untilTime(staff,st.player.staffTick-.018)
-local before=st.health
-staff:Advance(.05,{})
-check("Cynosure Staff keeps ticking after the hit even after leaving the circle", st.health<before)
-
+do
+ local s=staffFormation.state
+ s.nextPulse,s.static,s.health=math.huge,nil,63
+ untilTime(staffFormation,formation.start+.94)
+ local before=s.health
+ staffFormation:Advance(.12,{})
+ check("Cynosure Staff hurts its tethered target during setup",s.health<before)
+ s.player.x,s.player.y=0,.13
+ formation.center,formation.locked,formation.ends={x=0,y=.13},true,s.time
+ before=s.health
+ staffFormation:Advance(1/60,{})
+ check("Staff impact hits inside but leaves no Mythic DoT on Heroic",
+  s.health<before-30 and not s.player.staffUntil and not s.player.staffTick)
+ check("Heroic disarms do not spawn Mythic Stellar Shrapnel",s.cleared>0 and (not s.shards or #s.shards==0))
+end
+for _,mode in ipairs({"standard","melee"}) do
+ local final=pull(18302,mode,nil,"lastForge").state
+ check("Final Forge checkpoint can be killed as "..mode,final.result=="won" and final.playerBeam>=6)
+end
+do
+ local s=pull(18302,"melee").state
+ check("melee returns after beam duty and clears all three weapons before Final Forge",
+  s.result=="won" and s.phase==3 and s.hammers==6 and s.playerBeam>=16 and s.detonated==0)
+end
 local fails,clears,total=0,0,0
 local earliest,latest=math.huge,0
 local counts={}

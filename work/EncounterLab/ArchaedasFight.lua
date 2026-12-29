@@ -97,10 +97,16 @@ local function impact(s,x,y,r,kind)
     fx[#fx+1]={x=x,y=y,radius=r,kind=kind,time=s.time}
 end
 local CROSS_GAP=.90 -- training pacing, not a Blizzard cooldown
-local ACCESS_CROSS_GRACE,ACCESS_RETURN_GRACE=8,3 -- training allowances, not PTR timers
+local CROSS_DAMAGE=6
+local function waitForHealing(s)
+    -- Reserve a second pulse for players coming back as Access expires.
+    return s.raidHealth<=2*CROSS_DAMAGE
+end
+local ACCESS_RETURN_GRACE=3 -- training allowance when Access expires
 local function grantAccess(s,duration)
     s.access=s.time+duration
-    s.accessCrossBy=s.player.x>=s.eclipse and s.time+ACCESS_CROSS_GRACE or nil
+    s.accessCrossBy=s.player.x>=s.eclipse and s.time+1 or nil
+    if s.accessCrossBy then s.nextEclipseTick=s.accessCrossBy end
     s.purging,s.purgeStopIssued,s.accessReturnBy=0,nil,nil
 end
 local function crossing(s,y,who)
@@ -112,7 +118,7 @@ local function crossing(s,y,who)
     if who=="raid" then s.npcCrossCount=(s.npcCrossCount or 0)+1 end
     if burst>1 then s.crossOverlap=s.lastCross end
     impact(s,s.eclipse,y,.11,"crossing")
-    hit(s,6,"Void Convulsions","Every crossing hits the raid. Wait for the last pulse, then cross once.")
+    hit(s,CROSS_DAMAGE,"Void Convulsions","Every crossing hits the raid. Wait for the last pulse, then cross once.")
 end
 local function mark(s,x,y,r,delay,kind)
     local m={x=x,y=y,radius=r,ends=s.time+delay,kind=kind}
@@ -199,7 +205,8 @@ local function breakCast(s,a,side,byPlayer)
     local redirect=a.shield
     if redirect then
         a.pullSide=side
-        a.tetherOwner=byPlayer and "player" or a.fixate or 5
+        a.tetherOwner=byPlayer and "player" or a.fixate
+        a.nextContainment=s.time+1
     end
     setCast(a,s.time+8)
     return spell,redirect
@@ -222,7 +229,14 @@ local function adds(s)
         local own=i==s.assignments.apparatus[wave]
         local a={x=e+.21+.085*i,y=(i-2.5)*.37,kind="apparatus",hp=100,health=100,
             shield=true,born=s.time,wave=wave,own=own,side=1,
-            fixate=not own and 3+i or nil,slot=i}
+            fixate=3+i,slot=i,nextContainment=s.time+1}
+        -- The assigned kicker may be different from the first tether target.
+        local closest=dist(a.x,a.y,s.player.x,s.player.y)
+        a.tetherOwner="player"
+        for index,actor in ipairs(s.raid) do
+            local d=dist(a.x,a.y,actor.x,actor.y)
+            if d<closest then a.tetherOwner,closest=index,d end
+        end
         setCast(a,s.time+(own and 6.85 or 4.75+i*.65))
         s.adds[#s.adds+1]=a
     end
@@ -406,6 +420,8 @@ local function discharge(s)
     s.reforming=s.time+2.52;s.events={};s.marks={};s.lanes={}
     cue(s,"discharge",2.52)
 end
+-- The floor spans two scene units. Match the 7/.43 movement scale.
+local bossReach,addReach=7.5*.43/7,6*.43/7
 local function finale(s)
     local lingering=s.adds
     s.phase=3;s.phaseAt=s.time
@@ -419,7 +435,7 @@ local function finale(s)
     -- then let the tank physically lead us to the new light-side boundary.
     s.boss.x,s.boss.y=s.console.x,s.console.y
     s.boss.tx,s.boss.ty=s.boss.x,s.boss.y;s.boss.moving=false
-    s.bossInRange=near(s.player,s.boss,s.bossRange)
+    s.bossInRange=near(s.player,s.boss,s.melee and bossReach or s.bossRange)
     s.activeTank=tankIndex(s)
     s.reforming=nil
     cue(s,"totality",8)
@@ -576,7 +592,10 @@ local function execEvent(self,e)
         s.cosmos={ends=s.time+6,own=own,mirror=mirror}
         for i=1,own and 2 or 3 do
             local y=mirror*(-.65+(i-1)*.58)
-            local point={x=limit(s.eclipse+.19+(i%2)*.11,.44,.91),y=y,
+            local bearer=s.raid[6+i]
+            -- Personal circles follow their owners. Keep the intended drop
+            -- along the light-side margin, separate from the Mass route.
+            local point={x=bearer.x,y=bearer.y,tx=min(.94,s.eclipse+.125),ty=y,
                 radius=.12,ends=s.time+6,kind="otherStar",assigned=6+i}
             s.marks[#s.marks+1]=point
         end
@@ -608,7 +627,7 @@ local function resolveCircles(s)
                 elseif m.kind=="tankVerdict" then
                     local stacks=s.nullFracture and s.time<s.nullFracture.ends and (s.nullFracture.stacks or 1) or 0
                     if hit(s,40*(1+2*stacks),"Eclipsed Verdict","Stay outside the tank's impact. Null Fracture makes the next hit much worse.") then
-                        s.nullFracture={ends=s.time+40,next=s.time+1,stacks=stacks+1}
+                        s.nullFracture={ends=s.time+40,next=stacks>0 and s.nullFracture.next or s.time+1,stacks=stacks+1}
                     end
                 elseif m.kind=="forging" then hit(s,43,"Forging Strike","Stay away from the NPC handling the tank strike.")
                 else hit(s,37,m.kind=="lure" and "Replication Circuit" or m.kind=="upload" and "Malevolent Upload" or m.kind=="lightning" and "Dark Lightning" or "Darkened Cosmos",
@@ -626,12 +645,13 @@ end
 local function resolveLanes(s)
     for i=#s.lanes,1,-1 do
         local l=s.lanes[i]
-        if s.time>=l.ends then table.remove(s.lanes,i)
-        elseif l.kind=="star" then
-            if s.time>=l.start and s.time+1e-8>=(l.nextTick or l.start)
-                and distanceToLane(s.player,l)<=l.width*l.width then
+        if s.time+1e-8>=l.ends then table.remove(s.lanes,i)
+        elseif l.kind=="star" or l.kind=="extermination" or l.kind=="whirlwind" then
+            if s.time+1e-8>=(l.nextTick or l.start) and distanceToLane(s.player,l)<=l.width*l.width then
                 l.nextTick=s.time+1
-                hit(s,29,"Umbral Constellation","The beam slows and deals damage while you stay in it. Take the route around the stars.")
+                if l.kind=="star" then hit(s,29,"Umbral Constellation","The beam slows and deals damage while you stay in it. Take the route around the stars.")
+                elseif l.kind=="extermination" then hit(s,32,"Extermination Beam","Sidestep the beam; kick from the dark side to strip the shield.")
+                else hit(s,27,"Directive: Whirlwind","Step sideways out of the guardian's path.") end
             end
         elseif not l.hit and s.time>=l.start and distanceToLane(s.player,l)<=l.width*l.width then
             l.hit=true
@@ -649,8 +669,7 @@ local function resolveLanes(s)
                     s.stunnedUntil=s.time+2
                     local p=s.player;p.y=limit(p.y+(p.y>=l.y and .15 or -.15),-.97,.97)
                 end
-            elseif l.kind=="extermination" then hit(s,32,"Extermination Beam","Sidestep the beam; kick from the dark side to strip the shield.")
-            else hit(s,27,"Directive: Whirlwind","Step sideways out of the guardian's path.") end
+            end
         end
     end
 end
@@ -663,9 +682,31 @@ end
 local function readyMass(s)
     for _,m in ipairs(s.masses) do if not m.landed then return m end end
 end
+-- Prefer the centre, then a free part of the footprint on either side
+-- of a beam. Do not send the helpers into an imminent lightning sweep.
+local function laneRisk(s,p)
+    for _,l in ipairs(s.lanes) do
+        if (l.kind=="star" or l.kind=="eradicate") and l.ends>s.time and l.start<=s.time+.85
+            and distanceToLane(p,l)<=(l.width+.018)^2 then return l.kind end
+    end
+end
+local offsets={0,0, 0,1, 0,-1, 1,0, -1,0, .7,.7, .7,-.7, -.7,.7, -.7,-.7}
+local function approach(s,m)
+    local q=m.slot or {}
+    m.slot=q
+    for i=1,#offsets,2 do
+        q.x,q.y=m.x+offsets[i]*m.radius*.72,m.y+offsets[i+1]*m.radius*.72
+        if q.x>s.eclipse+.015 and q.x<=.97 and q.x>=-.97 and abs(q.y)<=.97 and not laneRisk(s,q) then
+            return q
+        end
+    end
+end
 local function otherRaid(s,dt)
     local e=s.eclipse
     local main=tankIndex(s)
+    local m=s.phase==3 and readyMass(s)
+    local assist=m and not waitingForMassHeal(s) and s.time>=m.expected-4.75
+    local slot=assist and approach(s,m)
     s.activeTank=(s.phase==1 or s.phase==3) and main or nil
     s.warderTank=nil
     for i,a in ipairs(s.raid) do
@@ -710,13 +751,22 @@ local function otherRaid(s,dt)
                     local enter=s.time<a.lockAccess
                     if dark~=enter then
                         local last=s.lastCross
-                        local slotOpen=(not last or s.time-last.time>=CROSS_GAP)
+                        local slotOpen=not waitForHealing(s) and (not last or s.time-last.time>=CROSS_GAP)
                             and (not enter or s.time>=(a.lockEnter or 0))
                         x,y=e+(slotOpen and (enter and -.18 or .18) or (dark and -.035 or .035)),a.y
                         a.task=slotOpen and "protected" or "waiting-cross"
                     elseif enter then
                         x,y=e-.18,.75*sin(a1);a.task="protected"
                     else a.lockAccess=nil end
+                end
+                -- A free tether holder on the lit side brings the orb within
+                -- kick range of the opposite group without crossing early.
+                if not a.task and a.x>=e then
+                    for _,orb in ipairs(s.adds) do
+                        if orb.shield and orb.tetherOwner==i then
+                            x,y=e+.14,orb.y;a.task="tether";break
+                        end
+                    end
                 end
             end
         elseif s.phase==2 then
@@ -728,16 +778,18 @@ local function otherRaid(s,dt)
                     break
                 end
             end
-        elseif s.phase==3 and i<=6 then
-            local m=readyMass(s)
-            if m and not waitingForMassHeal(s) and s.time>=m.expected-4.75 then
-                x,y=m.x+.043*cos(a1),m.y+.043*sin(a1)
+        elseif assist and i<=6 then
+            if slot then
+                x,y=slot.x+.012*cos(a1),slot.y+.012*sin(a1)
                 a.task,a.soakTarget="soak",m
+            else
+                x,y=max(e+.065,m.x),m.y+(m.y>0 and -.20 or .20)
+                a.task="dodge"
             end
         end
         for _,m in ipairs(s.marks) do
             if m.kind=="otherStar" and m.assigned==i then
-                x,y=m.x,m.y;a.task,a.soakTarget="star",nil;break
+                x,y=m.tx,m.ty;a.task,a.soakTarget,lockMark="star",nil,m;break
             end
         end
         local linked=s.liveNetwork and i>=3 and i<=#s.liveNetwork.nodes+1
@@ -764,7 +816,11 @@ local function stepConstructs(s,dt)
     for i=#s.adds,1,-1 do
         local a=s.adds[i]
         if a.kind=="warder" and a.hp>0 then
-            local side=(math.floor((s.time-a.born)/8)%2==0 and -1 or 1)
+            -- Allow the tank room to finish crossing before the next change.
+            -- These turn points are practice calls, not encounter thresholds.
+            if a.energy>=62 then a.tankSide=-1
+            elseif a.energy<=38 then a.tankSide=1 end
+            local side=a.tankSide or 1
             local wasDark=a.x<s.eclipse
             local ox,oy=a.x,a.y
             move(a,s.eclipse+.31*side,.49,.15*dt)
@@ -778,10 +834,11 @@ local function stepConstructs(s,dt)
             end
             a.plating=not s.bossHidden and near(a,s.boss,.19)
             if a.hp<=66-a.shieldStage*33 and a.shieldStage<2 then
-                a.shieldStage=a.shieldStage+1;a.absorb=15;a.nextShield=s.time+5
+                a.shieldStage=a.shieldStage+1;a.absorb=15;a.nextShield=s.time+5;a.shieldPulses=0
             end
-            if (a.absorb or 0)>0 and s.time>=a.nextShield then
-                a.nextShield=s.time+5;s.corruption=(s.corruption or 0)+3+a.shieldStage
+            if (a.absorb or 0)>0 and s.time+1e-8>=a.nextShield then
+                a.nextShield=a.nextShield+5;a.shieldPulses=a.shieldPulses+1
+                s.corruption=(s.corruption or 0)+4*a.shieldPulses
             end
             if a.energy<=0 then wipe(s,"Corruption Overload","The Warder emptied its Resonance in the dark. Tank swaps must move it back into the light.")
             elseif a.energy>=100 and not a.enraged then a.enraged=true end
@@ -791,23 +848,15 @@ local function stepConstructs(s,dt)
             a.hp=max(0,a.hp-damage+taken)
             a.health=a.hp
         elseif a.kind=="apparatus" and a.hp>0 then
-            local onPlayer=a.tetherOwner=="player" or a.tetherOwner==nil and a.own
-            if a.shield and onPlayer and near(a,p,.58) then s.containment=a end
+            local onPlayer=a.tetherOwner=="player"
             if a.pullSide then
                 local dark=a.pullSide<0
                 if onPlayer then dark=p.x<s.eclipse end
                 local goal=dark and max(-.96,s.eclipse-.15) or min(.96,s.eclipse+.20)
                 move(a,goal,onPlayer and p.y or a.y,.30*dt)
             elseif a.shield then
-                local target=onPlayer and p or s.raid[a.tetherOwner or a.fixate or 5]
+                local target=onPlayer and p or s.raid[a.tetherOwner]
                 move(a,max(s.eclipse+.05,target.x),target.y,.09*dt)
-                if onPlayer and near(a,p,.58) then
-                    s.containment=a
-                    if s.time>=(a.nextContainment or a.born+2) then
-                        a.nextContainment=s.time+1
-                        hit(s,3.8,"Containment","The tether slows you. Cross once with Access, then kick to bring the Apparatus across.")
-                    end
-                end
             end
             local current=a.x<s.eclipse and -1 or 1
             if current~=a.side then
@@ -819,6 +868,12 @@ local function stepConstructs(s,dt)
             if not a.shield then
                 a.hp=max(0,a.hp-8.5*dt);a.health=a.hp
                 if a.hp==0 then killApparatus(s,a) end
+            elseif onPlayer then
+                s.containment=a
+                if s.time+1e-8>=a.nextContainment then
+                    a.nextContainment=a.nextContainment+1
+                    hit(s,3.8,"Containment","The tether slows you. Cross once with Access, then kick to bring the Apparatus across.")
+                end
             end
             local assist=a.shield and (not a.own or s.time>=a.born+17) and not a.pullSide
                 or not a.shield and a.side<0
@@ -830,7 +885,7 @@ local function stepConstructs(s,dt)
             end
             if a.hp>0 and s.time>=a.cast then
                 if a.shield then
-                    local t=onPlayer and p or s.raid[a.tetherOwner or a.fixate or 5]
+                    local t=onPlayer and p or s.raid[a.tetherOwner]
                     local dx,dy=t.x-a.x,t.y-a.y
                     local d=max(.02,sqrt(dx*dx+dy*dy))
                     lane(s,a.x,a.y,limit(a.x+dx/d*1.1,-.99,.99),limit(a.y+dy/d*1.1,-.99,.99),
@@ -839,13 +894,13 @@ local function stepConstructs(s,dt)
                 else
                     hit(s,18,"Titanic Barrage","Interrupt or finish the destabilized Apparatus.")
                     local stacks=1+(s.barrage and s.barrage.stacks or 0)
-                    s.barrage={ends=s.time+20,next=s.time+1,stacks=stacks}
+                    s.barrage={ends=s.time+20,next=s.barrage and s.barrage.next or s.time+1,stacks=stacks}
                 end
                 setCast(a,s.time+8)
             end
         end
         if a.kind~="custodian" and a.hp<=0 then table.remove(s.adds,i) end
-        if s.containment==a and (not a.shield or a.tetherOwner and a.tetherOwner~="player" or a.hp<=0 or not near(a,p,.58)) then s.containment=nil end
+        if s.containment==a and (not a.shield or a.tetherOwner~="player" or a.hp<=0) then s.containment=nil end
     end
 end
 local function stepCustodians(s,dt)
@@ -905,7 +960,7 @@ local function resolveMasses(s,dt)
             local bodies=0
             if active and m==first and not waitingForMassHeal(s) then
                 for _,a in ipairs(s.raid) do
-                    if a.soakTarget==m and near(a,m,m.radius) then bodies=bodies+1 end
+                    if a.soakTarget==m and near(a,m,m.radius) and a.x>s.eclipse and not laneRisk(s,a) then bodies=bodies+1 end
                 end
             end
             -- Assistance aims at the reference cadence but requires physical
@@ -950,11 +1005,14 @@ local function resolveMasses(s,dt)
     s.playerSoakCount=count
     s.massHealRemaining=(s.massAbsorb or 0)/7
     s.massWaiting=next and waitingForMassHeal(s) or false
-    s.recommendedMass=next and not s.massWaiting and next.x>s.eclipse+.015 and next or nil
+    s.massRisk=next and (laneRisk(s,p) or (s.cosmos and s.cosmos.own and "cosmos")) or nil
+    if next and not s.massRisk and not approach(s,next) then s.massRisk=laneRisk(s,next) end
+    s.recommendedMass=next and not s.massRisk and not s.massWaiting and next.x>s.eclipse+.015 and next or nil
     if count>1 then s.soakStatus="overlap"
     elseif s.playerSoak and s.playerSoak.landed then s.soakStatus="landed"
     elseif s.playerSoak and s.playerSoak~=next then s.soakStatus="wrong_order"
     elseif s.playerSoak and s.massWaiting then s.soakStatus="wait"
+    elseif s.massRisk then s.soakStatus="avoid"
     elseif s.playerSoak then s.soakStatus="holding"
     elseif s.massWaiting then s.soakStatus="wait"
     elseif next and not s.recommendedMass then s.soakStatus="eclipsed"
@@ -1007,11 +1065,14 @@ local function instruction(s)
         elseif s.crossAdvice and c~="lure" and c~="forge" then
             local w=s.crossAdvice
             local goal=w.dark and "the Eclipse" or "the light"
+            w.heal=waitForHealing(s)
             say(s,w.dark and "Unauthorized Access" or "Void Convulsions",
-                w.wait>0 and ("Move to the edge. Let the last pulse settle (%.1fs), then cross into %s."):format(w.wait,goal)
+                w.heal and "Hold at the edge for raid healing."
+                or w.wait>0 and ("Move to the edge. Let the last pulse settle (%.1fs), then cross into %s."):format(w.wait,goal)
                 or ("CROSS NOW into %s. Go once, not back and forth."):format(goal),
                 (w.grace or 0)>0 and (w.dark and "Purging starts in %.1fs. Cross after the last pulse."
                     or "Access expired. You have %.1fs to get back into the light."):format(w.grace)
+                or w.dark and ("Purging x%d. Damage increases each second in the light."):format(s.purging)
                 or "One crossing, one raid-wide pulse. Let other players cross separately.",
                 w.dark and ((w.grace or 0)>0 and s.accessCrossBy or s.access) or s.accessReturnBy)
         elseif s.lockdownEnds then
@@ -1059,13 +1120,13 @@ local function instruction(s)
                     or "Stay in the light unless you have Access. Let a player inside kick.",
                     "Kick transfers the tether to the interrupter. Only crossing into the Eclipse removes its shield.",own.cast)
             elseif own then
-                say(s,"Titanic Barrage","Shield is down. Shoot the orb with F; kick Barrage if it casts.",
+                say(s,"Titanic Barrage","Shield down. Get in reach, attack the orb and kick Barrage.",
                     "Barrage applies a stacking DoT. Players on the lit side can interrupt without crossing.",own.cast)
             elseif not s.access and p.x<s.eclipse then
                 say(s,"The Dark Eclipse","Move back to the lit side now.",
                     "Without Unauthorized Access, the dark area deals heavy ticking damage.")
             elseif warder then
-                local action=warder.plating and "Plated: shoot the boss until the tank separates the Warder."
+                local action=warder.plating and "Attack the boss until the tank separates the Warder."
                     or (warder.absorb or 0)>0 and "Break the Warder's Neutralizing Shield with F."
                     or "Switch to the Warder with F. Stay on your assigned side."
                 say(s,"Worldcore Warder",action,
@@ -1210,31 +1271,50 @@ function F:SetTarget(x,y)
     s.player.tx,s.player.ty=limit(x,-.97,.97),limit(y,-.97,.97)
     return true
 end
-function F:Damage(target)
-    local s=self.state
-    if s.result or s.time<s.nextCast or s.time<(s.stunnedUntil or 0) then return false end
+local function attackTarget(s,target,melee)
+    if s.result or s.bossHealth<=0 then return end
     local p=s.player
-    local best,score
+    local best,score,distant,distance
+    local reach=melee and addReach or .64
+    local bossInRange=s.bossInRange
+    if melee then bossInRange=not s.bossHidden and near(p,s.boss,bossReach) end
     if target~="boss" and target~=s.boss then
         for _,a in ipairs(s.adds) do
-            if a.hp>0 and a.born<=s.time and not a.shield
-               and (target or a.kind~="warder" or not a.plating or not s.bossInRange) then
+            if a.hp>0 and a.born<=s.time and (not a.shield or target==a)
+               and (target or a.kind~="warder" or not a.plating or not bossInRange) then
                 local dd=dist(p.x,p.y,a.x,a.y)
                 -- A dropped shield is a short kill window; don't let a nearby
                 -- Warder intercept F while the Apparatus is within shot range.
                 local priority=dd
                 if a.kind=="apparatus" then
                     priority=priority-((a.tetherOwner=="player" or a.own) and 2 or 1)
+                elseif melee and a.kind=="custodian" and a.own then
+                    priority=priority-1
                 end
-                if dd<=.64^2 and (a==target or not target and (not score or priority<score)) then
+                if dd<=reach^2 and (a==target or not target and (not score or priority<score)) then
                     best,score=a,priority
                     if a==target then break end
+                elseif melee and s.bossHidden and not target and (not distance or dd<distance) then
+                    distant,distance=a,dd
                 end
             end
         end
     end
-    if best then
+    if best then return best,reach end
+    if (not target or target=="boss" or target==s.boss) and not s.bossHidden then
+        return s.boss,melee and bossReach or s.bossRange
+    end
+    return distant,reach
+end
+function F.MeleeTarget(s) return attackTarget(s,nil,true) end
+function F:Damage(target)
+    local s=self.state
+    if s.result or s.time<s.nextCast or s.time<(s.stunnedUntil or 0) then return false end
+    local best,reach=attackTarget(s,target,s.melee)
+    if not best or s.melee and not EL.InMelee(s,best,reach) then return false end
+    if best~=s.boss then
         local amount=(best.kind=="warder" and not s.bossHidden and near(best,s.boss,.19)) and 29*.05 or 29
+        if best.shield then amount=amount*.01 end
         local shield=min(best.absorb or 0,amount)
         best.absorb=(best.absorb or 0)-shield
         best.hp=max(0,best.hp-amount+shield);best.health=best.hp
@@ -1243,7 +1323,7 @@ function F:Damage(target)
             elseif best.kind=="apparatus" then killApparatus(s,best) end
         end
         s.lastShot={x=best.x,y=best.y,time=s.time,target=best.kind}
-    elseif (not target or target=="boss" or target==s.boss) and not s.bossHidden and near(p,s.boss,s.bossRange) then
+    elseif s.melee or near(s.player,s.boss,reach) then
         if s.phase==1 then phaseOneDamage(s,.34)
         else
             local expected=75-.185*(s.time-s.phaseAt)
@@ -1271,7 +1351,7 @@ function F:InterruptCast()
     return {name=best.castName,start=best.castStart,ends=best.cast,x=best.x,y=best.y,
         remaining=best.cast-s.time,inRange=near(p,best,.52),
         interruptible=s.time>=(best.interruptibleAt or 0),assigned=best.own,slot=best.slot,target=best,
-        shield=best.shield,onPlayer=best.tetherOwner=="player" or best.tetherOwner==nil and best.own}
+        shield=best.shield,onPlayer=best.tetherOwner=="player"}
 end
 function F:Use()
     local s=self.state
@@ -1341,33 +1421,34 @@ local function stepFight(self,dt)
     end
     if wasDark~=dark then crossing(s,p.y,"player") end
     s.protected=dark and s.access and s.access>s.time or nil
-    if s.time>=s.nextEclipseTick then
-        s.nextEclipseTick=s.time+1
+    if s.time+1e-8>=s.nextEclipseTick then
+        local pulse=s.nextEclipseTick
+        s.nextEclipseTick=pulse+1
         if dark then
             if s.time>=(s.accessReturnBy or 0) then
                 hit(s,s.access and 2.6 or s.phase==3 and 15 or 13,"The Dark Eclipse",
                     "Stay in the light unless your Lockdown group earned Unauthorized Access.")
             end
-        elseif s.access and s.time>=(s.accessCrossBy or 0) then
+        elseif s.access and s.time+1e-8>=(s.accessCrossBy or 0) then
             s.purging=s.purging+1
             hit(s,min(14,s.purging*1.1),"Purging Protocol","Once the network clears, cross into the Eclipse. The damage ramps if you remain outside.")
-        elseif not s.access and s.phase==1 and math.floor(s.time)%2==0 then
+        elseif not s.access and s.phase==1 and math.floor(pulse+1e-8)%2==0 then
             hit(s,2.1,"Resonance of the Worldsoul","This pulse is unavoidable on the lit side. Keep clear of avoidable damage.")
         end
     end
     if s.barrage then
-        if s.time>=s.barrage.ends then s.barrage=nil
-        elseif s.time>=s.barrage.next then
-            s.barrage.next=s.time+1
+        if s.time+1e-8>=s.barrage.next and s.barrage.next<=s.barrage.ends+1e-8 then
+            s.barrage.next=s.barrage.next+1
             hit(s,2.3*(s.barrage.stacks or 1),"Titanic Barrage","Interrupt or finish the destabilized Apparatus. Barrage leaves a damage-over-time effect.")
         end
+        if s.barrage and s.time+1e-8>=s.barrage.ends then s.barrage=nil end
     end
     if s.nullFracture then
-        if s.time>=s.nullFracture.ends then s.nullFracture=nil
-        elseif s.time>=s.nullFracture.next then
-            s.nullFracture.next=s.time+1
+        if s.time+1e-8>=s.nullFracture.next and s.nullFracture.next<=s.nullFracture.ends+1e-8 then
+            s.nullFracture.next=s.nullFracture.next+1
             hit(s,3.1*(s.nullFracture.stacks or 1),"Null Fracture","You were caught by the tank slam. Leave its impact before the next Verdict.")
         end
+        if s.nullFracture and s.time+1e-8>=s.nullFracture.ends then s.nullFracture=nil end
     end
     if s.result then return end
     local heal=(s.phase==2 and 5.2 or s.phase==3 and 7.0 or 3.8)*dt
@@ -1400,7 +1481,7 @@ local function stepFight(self,dt)
     if s.result then return end
     otherRaid(s,dt)
     moveBoss(s,dt)
-    s.bossInRange=not s.bossHidden and near(p,s.boss,s.bossRange)
+    s.bossInRange=not s.bossHidden and near(p,s.boss,s.melee and bossReach or s.bossRange)
     if s.phase==1 then
         stepConstructs(s,dt)
         phaseOneDamage(s,.09*dt)

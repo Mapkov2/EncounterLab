@@ -30,7 +30,7 @@ local script={
 }
 local final={
  fracture={8,55,98,141,174},cloak={12,59,103,145},heaven={25,70,113,159},devour={32,78,122,166},
- maw={42,88,133,176},arm={52,95,141,184},
+ maw={42,88,133,176},arm={52},
 }
 local function xy(x,y) return {x=x,y=y} end
 local center=xy(0,0)
@@ -103,11 +103,13 @@ local function enter(s,phase)
  s.shredUntil,s.shredTick,s.shredDot=0,nil,0
  s.shield,s.silence,s.charge,s.energy,s.worldsoulMight=0,0,0,0,0
  s.nextPulse=s.time+(phase==3 and 2 or 1)
+ s.activeTank,s.nextAsteroid=s.raid[1],nil
  s.boss=unit(0,phase==1 and .18 or .09,"boss")
  s.player.subrealm=false
  s.player.goal=nil
  if phase==1 then
   plan(s,script)
+  s.nextStrike,s.harvest=s.time+2,0
   s.fearIndex,s.energyStart=1,s.time
  elseif phase==2 then
   plan(s,{})
@@ -120,7 +122,7 @@ local function enter(s,phase)
   for i=1,6 do add(s,"memory",point(i*pi/3,.38),{idName=i,hp=100,side=i<=3 and 1 or 2}) end
  elseif phase==3 then
   plan(s,{})
-  s.burstDamage=0
+  s.burstDamage,s.breakPulses=0,0
   s.cast={key="hammer",start=s.time,ends=s.time+30}
  elseif phase==4 then
   plan(s,final);s.cast={key="ascend",start=s.time,ends=s.time+4}
@@ -163,8 +165,13 @@ function F.New(seed,chapter)
   player=unit(.04,-.37,"ranged"),raid={},personal=0,defensiveReady=0,invuln=0,nextShot=0,
   shots=0,mistakes=0,recoveries=0,clearedFears=0,closedMemories=0,breaks=0,
   cleansed=0,evaporated=0,intercepts=0,clash=0,crest=0,emPower=0,
-  pulverized=0,pulverizedStacks=0,pulverizedTicks=0,shredTicks=0,mawTicks=0}
- for i=1,F.raidSize-1 do local q=point(i*2*pi/(F.raidSize-1),i<3 and .23 or .55);s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged") end
+  pulverized=0,pulverizedStacks=0,pulverizedTicks=0,shredTicks=0,mawTicks=0,npcIntercepts=0,npcShredTicks=0}
+ for i=1,F.raidSize-1 do
+  local a=i*2*pi/(F.raidSize-1)
+  local q=point(a,i<3 and .23 or .55)
+  s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged")
+  s.raid[i].home=point(a,i<=2 and .24 or .54)
+ end
  enter(s,phase)
  if entry then startAt(s,entry) end
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
@@ -203,7 +210,7 @@ local function schedule(s,e)
   end
  elseif k=="promise" then
   cast(s,k,16)
-  s.promise={ends=t+16,next=t+2}
+  s.promise={ends=t+16,next=t+2,pulses=0}
   for j=1,3 do
    local d=a+j*2*pi/3
    local q=point(d,.63)
@@ -211,8 +218,8 @@ local function schedule(s,e)
    m.tell=point(d,.75)
   end
  elseif k=="blade" or k=="heaven" or k=="arm" then
-  local q=s.raid[i%2+1]
-  mark(s,k,q,{target=q,r=k=="heaven" and .36 or .14,ends=t+(k=="heaven" and 5 or 3.1)})
+  local q=s.activeTank
+  mark(s,k,q,{target=q,r=k=="heaven" and .36 or 0,ends=t+(k=="heaven" and 5 or 3.1)})
  elseif k=="fear" then
   s.energy,s.fearIndex=100,i+1
   local dir=angle(p,b)+pi*.58
@@ -242,10 +249,38 @@ local function schedule(s,e)
   s.black={x=b.x,y=b.y,r=.24,start=t,ends=q.ends,spawn=t+1,n=0,nextTick=t+1}
  end
 end
+-- The assignment is a practice strategy. The runner must physically meet
+-- the fragment before it enters the expanding horizon.
+local function delegateShard(s,shard,a)
+ local q=shard.aim
+ local point=around(q,a,max(.49,q.r+.12))
+ local best
+ for i=3,#s.raid do
+  local v=s.raid[i]
+  if not v.catchAt and not (v.orbit and not v.orbit.done) then
+   local score=dist(v,point)+.08*(v.shredStacks or 0)
+   if not best or score<best then best=score;shard.runner=v end
+  end
+ end
+ if shard.runner then shard.runner.catchAt=point end
+end
+-- Return from the crescent along the near side of the horizon. A failed
+-- interception can enlarge it while a runner is already on the way.
+local function skirtMaw(a,goal,b)
+ if dist(a,goal)<.002^2 or not hitline(b,a,goal,b.r+.02) then return goal end
+ local heading=angle(a,b)
+ local delta=diff(angle(goal,b),heading)
+ local step=heading+max(-.38,min(.38,delta))
+ local r=b.r+.07
+ local turn=a.mawTurn or {}
+ turn.x,turn.y=b.x+r*cos(step),b.y+r*sin(step)
+ a.mawTurn=turn
+ return turn
+end
 local function moveRaid(s)
  local t=s.time
  for i,a in ipairs(s.raid) do
-  local q=point(i*2*pi/#s.raid,i<=2 and .24 or .54)
+  local q=a.home
   if s.dissent and s.dissent.rival==a then q=point(pi*.64,.72) end
   if s.phase==2 then
    local side=(i%2==1 and i<#s.raid) and s.gateIndex or 3-s.gateIndex
@@ -255,7 +290,13 @@ local function moveRaid(s)
     q=around(gate,i*pi*.62,.070+i%3*.037)
    else q=point(i*pi/6,.39+i%3*.07) end
   end
-  if s.black then q=around(s.black,i*2*pi/#s.raid,.59) end
+  if s.black then
+   if a.mawAt~=s.black.start then
+    a.mawAt=s.black.start
+    a.station=around(s.black,i*2*pi/#s.raid,.65)
+   end
+   q=a.catchAt or a.station
+  end
   if s.crescent then q=around(s.crescent.spot,i*2*pi/#s.raid,.078) end
   for _,m in ipairs(s.marks) do
    if m.target==a and m.key=="plummet" then q=point(m.group==1 and pi*.68 or -pi*.16,.66) end
@@ -265,6 +306,7 @@ local function moveRaid(s)
    local o=a.orbit
    q=(s.time<o.start+1.2 and o.spot or o.meeting) or q
   end
+  if s.black then q=skirtMaw(a,q,s.black) end
   go(a,q,.31)
  end
 end
@@ -283,11 +325,48 @@ local function endFear(s)
  s.fear.deadAt=s.time;s.fear=nil;s.cast=nil
  s.energy,s.energyStart=0,s.time
 end
+-- The larger Empress can still be struck from outside a fresh 8.4 yd
+-- Maw. Missed fragments widen it and can close that safe window.
+local addReach,bossReach,empressReach=6/F.scale,8/F.scale,12/F.scale
+-- Coach and world label use the same facing and reach rules as Damage.
+function F.NightmareAim(s)
+ local facing,turn=F.FaceNightmare(s)
+ if not facing then return false,turn end
+ if s.melee and not EL.InMelee(s,s.fear,addReach) then return false,turn,true end
+ return true,turn
+end
+function F.MeleeTarget(s)
+ if s.result or s.bossHP<=0 then return end
+ if s.fear then return s.fear,addReach end
+ if s.phase==4 then
+  if s.black and (s.black.r>=empressReach or inside(s.player,s.black,s.black.r)) then return end
+  return s.boss,empressReach
+ end
+ if s.phase~=2 then
+  if s.phase~=1 or s.bossHP>74 then return s.boss,bossReach end
+  return
+ end
+ if not s.player.subrealm or s.releaseAt or s.memoryHP<=0 then return end
+ -- Target only a visible memory. All six share one health pool.
+ local closest,best
+ for _,a in ipairs(s.adds) do
+  if a.key=="memory" and a.side==s.gateIndex and not a.deadAt then
+   local r=dist(s.player,a)
+   if not best or r<best then closest,best=a,r end
+  end
+ end
+ return closest,addReach
+end
 function F:Damage()
  local s=self.state
  if s.result or s.nextShot>s.time or s.silence>s.time then return false end
- if s.phase==2 and (not s.player.subrealm or s.releaseAt) then return false end
+ if s.phase==2 and (not s.player.subrealm or s.releaseAt or s.memoryHP<=0) then return false end
  if s.fear and not F.FaceNightmare(s) then return false end
+ local target,reach
+ if s.melee then
+  target,reach=F.MeleeTarget(s)
+  if not EL.InMelee(s,target,reach) then return false end
+ end
  local haste=s.player.subrealm and (1+.10*s.dilation) or 1
  s.nextShot=s.time+.48/haste;s.shots=s.shots+1;s.shotAt=s.time
  if s.fear then
@@ -297,12 +376,12 @@ function F:Damage()
    endFear(s);s.clearedFears=s.clearedFears+1
   end
  elseif s.phase==2 then
-  if s.memoryHP<=0 then return false end
-  s.memoryHP=max(0,s.memoryHP-2.45);s.shotTarget=s.adds[s.gateIndex==1 and 2 or 5]
+  s.memoryHP=max(0,s.memoryHP-2.45);s.shotTarget=target or s.adds[s.gateIndex==1 and 2 or 5]
  elseif s.phase==3 then
   s.burstDamage=s.burstDamage+.16;s.bossHP=max(18,s.bossHP-.16);s.shotTarget=s.boss
  else
-  local n=(s.phase==1 and .065 or .072)*(1+s.emPower)
+  -- Only Empress needs a stronger strike for the spread and crescent trips.
+  local n=(s.phase==1 and .065 or s.melee and .080 or .072)*(1+s.emPower)
   if s.shield>0 then local a=min(n,s.shield);s.shield=s.shield-a;n=n-a end
   s.bossHP=max(s.phase==1 and 74 or 0,s.bossHP-n);s.shotTarget=s.boss
  end
@@ -329,6 +408,16 @@ end
 -- The journal supplies intervals and amplification. Damage is scaled to
 -- trainer health. Allow the last tick, even across a phase transition.
 local function periodicDamage(s,t)
+ if s.phase==4 then
+  for _,v in ipairs(s.raid) do
+   if v.shredTick and t+1e-8>=v.shredTick then
+    s.npcShredTicks=s.npcShredTicks+1
+    raid(s,.75*v.shredStacks/F.raidSize,"shred")
+    v.shredTick=v.shredTick+.5
+    if v.shredTick>v.shredUntil+1e-8 then v.shredTick=nil;v.shredStacks=0 end
+   end
+  end
+ end
  if s.pulverizedTick and t+1e-8>=s.pulverizedTick then
   s.pulverizedTicks=s.pulverizedTicks+1
   hurt(s,4.8*s.pulverizedStacks)
@@ -342,22 +431,48 @@ local function periodicDamage(s,t)
  end
  if s.shredTick and t+1e-8>=s.shredUntil then s.shredTick=nil;s.shredDot=0 end
 end
+-- NPC tank model. The swing/asteroid cadence and healing rate are estimates.
+-- Only Heavenfall radiates damage to nearby players.
+local function swapTank(s,q)
+ s.activeTank=s.raid[q==s.raid[1] and 2 or 1]
+end
+local function skyHit(q,n)
+ q.heavenHits=(q.heavenHits or 0)+1
+ q.heavenDamage=(q.heavenDamage or 0)+n
+end
+local function tankRound(s,t)
+ if s.phase==1 then
+  for i=1,2 do
+   local q=s.raid[i]
+   if q.absorb and q.absorb>0 then q.absorb=max(0,q.absorb-48*dt) end
+  end
+  if t+1e-8>=s.nextStrike then
+   s.nextStrike=s.nextStrike+2
+   s.harvest=s.harvest+(t<(s.activeTank.woundUntil or 0) and 180 or 60)
+  end
+ elseif s.nextAsteroid and t+1e-8>=s.nextAsteroid then
+  local q=s.activeTank
+  s.nextAsteroid=s.nextAsteroid+2
+  q.asteroids=(q.asteroids or 0)+1;q.asteroidAt=t
+ end
+end
 local function rounds(s)
  local p,t,b=s.player,s.time,s.boss
+ tankRound(s,t)
  periodicDamage(s,t)
  if s.dissent and t>=s.dissent.ends then s.dissent=nil end
  if s.dissent and s.dissent.marked and inside(p,s.dissent.rival,.116) and t>=(s.dissent.next or 0) then
   s.dissent.next=t+1.75;hurt(s,23,"betray","contact")
  end
  if s.barrage then
-  if t>=s.barrage.ends then s.barrage=nil
-  elseif t>=s.barrage.next then
-   s.barrage.next=t+1;hurt(s,6)
+  if t+1e-8>=s.barrage.next then
+   s.barrage.next=s.barrage.next+1;hurt(s,6)
   end
+  if t+1e-8>=s.barrage.ends then s.barrage=nil end
  end
  if s.promise then
   if t+1e-8>=s.promise.next then
-   s.promise.next=t+2;hurt(s,5);raid(s,4,"promise")
+   s.promise.next=s.promise.next+2;s.promise.pulses=s.promise.pulses+1;hurt(s,5);raid(s,4,"promise")
   end
   if t+1e-8>=s.promise.ends then s.promise=nil end
  end
@@ -370,6 +485,7 @@ local function rounds(s)
   if m.target then m.x,m.y=m.target.x,m.target.y end
   if m.key=="heaven" and m.channeling and t+1e-8>=m.nextPulse and m.nextPulse<=m.ends+1e-8 then
    m.pulses=m.pulses+1;m.nextPulse=m.channeling+.30*(m.pulses+1)
+   skyHit(m.target,m.direct)
    local proximity=max(5,20-sqrt(dist(p,m))*18)
    hurt(s,proximity*.032,inside(p,m,m.r) and "heaven" or nil,"falloff")
    raid(s,.30,"heaven")
@@ -391,12 +507,19 @@ local function rounds(s)
     if hitline(p,m.a,m.b,m.r) then hurt(s,k=="swarm" and 50 or 32,k,k) end
     if k=="swarm" then s.zones[#s.zones+1]={key="scar",a=m.a,b=m.b,r=m.r*.86,ends=t+16} end
    elseif k=="heaven" and not m.channeling then
+    m.direct=t<(m.target.heavenUntil or 0) and 6 or 1
+    skyHit(m.target,3*m.direct);m.target.heavenUntil=t+120
     local n=max(5,20-sqrt(dist(p,m))*18)
     hurt(s,n*.45,here and k or nil,"falloff");raid(s,5,k)
     m.channeling,m.pulses,m.nextPulse,m.ends=t,0,t+.30,t+6
     keep=true
-   elseif k=="arm" or k=="blade" then
-    if here then hurt(s,37,k,k) end
+   elseif k=="heaven" then
+    swapTank(s,m.target)
+   elseif k=="blade" then
+    m.target.bladeDamage,m.target.absorb,m.target.woundUntil=500+s.harvest,600,t+25
+    s.harvest=0;swapTank(s,m.target)
+   elseif k=="arm" then
+    if not s.nextAsteroid then s.nextAsteroid=t end
    elseif k=="cloak" then
     if m.target~=p and here then hurt(s,19,k,"spread") end
     local o=makeOrbit(s,m.target,m.tone,m.base,m.slot)
@@ -412,8 +535,8 @@ local function rounds(s)
  for i=#s.zones,1,-1 do
   local q=s.zones[i]
   if t>=q.ends then table.remove(s.zones,i)
-  elseif (q.a and hitline(p,q.a,q.b,q.r) or not q.a and inside(p,q,q.r)) and t>=(q.next or 0) then
-   q.next=t+.95;hurt(s,12,q.key,q.key)
+  elseif (q.a and hitline(p,q.a,q.b,q.r) or not q.a and inside(p,q,q.r)) and t+1e-8>=(q.next or 0) then
+   q.next=t+1;hurt(s,12,q.key,q.key)
   end
  end
  if s.crescent and t>=s.crescent.ends then
@@ -445,7 +568,8 @@ local function rounds(s)
     q.n=q.n+1;q.spawn=t+2.6
     local why=roll(s,q.n+math.floor(s.entered))
     local a=why and angle(p,q)+(q.n%2==0 and -.39 or .44) or rand(s,12)*pi/6
-    add(s,"shred",around(q,a,.76),{aim=q,own=why})
+    local shard=add(s,"shred",around(q,a,.76),{aim=q,own=why})
+    if not why then delegateShard(s,shard,a) end
    end
   end
  end
@@ -464,8 +588,13 @@ local function rounds(s)
    elseif inside(a,p,.083) and not inside(p,a.aim,a.aim.r) then
     a.deadAt=t;s.intercepts=s.intercepts+1;s.shredDot=s.shredDot+1;s.shredUntil=t+5
     s.shredTick=s.shredTick or t+.5
-   elseif not a.own and dist(a,a.aim)<.45^2 then a.deadAt=t
+   elseif a.runner and inside(a,a.runner,.083) and not inside(a.runner,a.aim,a.aim.r) then
+    local v=a.runner
+    a.deadAt=t;s.npcIntercepts=s.npcIntercepts+1
+    v.shredStacks=(v.shredStacks or 0)+1;v.shredUntil=t+5
+    v.shredTick=v.shredTick or t+.5
    end
+   if a.deadAt and a.runner then a.runner.catchAt=nil end
   end
  end
  for i,o in ipairs(s.orbits) do
@@ -533,7 +662,8 @@ function F.Focus(s)
    offer(k,m.ends,false,inside(p,m,m.r) and abs(diff(angle(p,m),m.dir))<m.width+.05 and 118 or 70)
   elseif k=="swarm" or k=="fracture" then
    offer(k,m.ends,false,hitline(p,m.a,m.b,m.r+.05) and 120 or 74)
-  elseif k=="heaven" or k=="plummet" or k=="arm" or k=="blade" then
+  elseif k=="arm" or k=="blade" then offer(k,m.ends,false,45)
+  elseif k=="heaven" or k=="plummet" then
    offer(k,m.ends,false,inside(p,m,m.r+.12) and 97 or 66)
   end
  end
@@ -589,10 +719,6 @@ local function step(self,c)
  elseif s.phase==3 then
   s.bossHP=max(18,s.bossHP-.15*dt)
   s.burstDamage=s.burstDamage+.15*dt
-  if t>=s.cast.ends and not s.coopFollower then
-   if s.burstDamage<F.burnGoal then lose(s,"escape");return end
-   s.breaks=s.breaks+1;s.bossHP=max(18,s.bossHP-s.burstDamage);enter(s,4);return
-  end
  else
   local nextDevour=final.devour[s.devourIndex]
   if not s.crescent and nextDevour then
@@ -605,11 +731,16 @@ local function step(self,c)
   if elapsed>=207 then lose(s,"weeps") end
  end
  if s.phase~=2 and t+1e-8>=s.nextPulse then
-  s.nextPulse=t+(s.phase==3 and 2 or 1)
+  s.nextPulse=s.nextPulse+(s.phase==3 and 2 or 1)
+  if s.phase==3 then s.breakPulses=s.breakPulses+1 end
   local w=s.phase==4 and max(0,(elapsed-110)/12) or 0
   local might=1+.10*s.worldsoulMight
   hurt(s,(s.phase==3 and 5 or 2.5+.5*w)*might)
   raid(s,(s.phase==3 and 9 or 3+w*.7)*might,s.phase==3 and "escape" or "weeps")
+ end
+ if s.phase==3 and t+1e-8>=s.cast.ends and not s.coopFollower and not s.result then
+  if s.burstDamage<F.burnGoal then lose(s,"escape");return end
+  s.breaks=s.breaks+1;s.bossHP=max(18,s.bossHP-s.burstDamage);enter(s,4);return
  end
  s.health=min(100,s.health+6.5*dt);s.raidHP=min(100,s.raidHP+4.9*dt)
 end

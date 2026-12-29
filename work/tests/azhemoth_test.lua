@@ -134,6 +134,7 @@ check("logged 8-second first Sling, two flight phases and final six-crystal kill
     run(sim,153);assert(#s.cover==2 and #s.adds==0 and #s.shardlings==1)
     place(s,s.cover[1].cx,s.cover[1].cy)
     run(sim,161.115);assert(not s.aerial and s.burnStart and not s.player.dead,tostring(s.lastHit))
+    assert(s.landings==1)
     -- Dratnos' group repositions toward the burn pools only after descent.
     assert(s.boss.x==0 and s.boss.y==0 and s.burnAnchor and s.bossPath)
     run(sim,165)
@@ -149,6 +150,7 @@ check("logged 8-second first Sling, two flight phases and final six-crystal kill
     run(sim,285.155);assert(s.aerial and #s.adds==2)
     run(sim,349);place(s,s.cover[2].cx,s.cover[2].cy)
     run(sim,359);assert(not s.aerial and s.burnStart and not s.player.dead,tostring(s.lastHit))
+    assert(s.landings==2)
     sling(380,6,8)
     run(sim,403.05)
     assert(s.canFinish and not s.defeated and s.bossHealth>0)
@@ -344,14 +346,32 @@ check("placing Spikes into an old puddle actually grows it and explains the mist
     assert(original.radius>size and s.coachError.reason=="Spikes: overlapping pool")
     assert(Guide.Feedback(s,"deDE"):find("gewachsen",1,true))
 end)
-check("a wipe freezes the full clock and the last mechanic can immediately be retried",function()
+check("a vacated launch point is safe but two moving crystals can collide",function()
+    local s={ranged=true,wallCrystals={},shots={{x=0,y=0,own=true},{x=10,y=0,ex=30,ey=0}}}
+    assert(not A.SlingConflict(s,20,0))
+    s.shots[2].ex=-10
+    assert(A.SlingConflict(s,20,0)=="Sling crossed another crystal's path")
+end)
+check("a collision stuns the raid and ticks before the wipe, then retry returns to aiming",function()
     local sim=new();local s=sim.state
     run(sim,16.05)
     local replay=EL.Rehearsal.New(sim)
-    local a,b=s.shots[1],s.shots[2]
-    place(s,b.x+(b.x-a.x)*.5,b.y+(b.y-a.y)*.5)
+    local h=s.shots[1]
+    place(s,h.x+math.cos(h.angle)*24,h.y+math.sin(h.angle)*24)
+    local x,y=A.WallTarget(h.x,h.y,s.player.x,s.player.y,h.angle)
+    s.wallCrystals={{x=x,y=y}}
     run(sim,24.1)
+    assert(not s.player.dead and Guide.Resolve(s)=="fire")
+    place(s,0,0)
+    run(sim,25.25)
+    assert(Guide.Resolve(s)=="collision" and not A.Shoot(sim) and not A.Defend(sim))
+    near(s.collision.ends-s.collision.at,8)
+    local hp=s.health
+    run(sim,26.35,{forward=1,jump=true,shoot=true})
+    assert(s.health<hp and not s.player.dead and not s.shotCount and s.player.x==0 and s.player.y==0)
+    run(sim,34)
     assert(s.player.dead and s.status=="wiped")
+    assert(s.lastHit=="Sling hit a crystal at the wall")
     local t=s.time
     sim:Advance(.2,{forward=1})
     near(s.time,t)
@@ -473,15 +493,24 @@ check("a Personal reduces Rebound and a puddle overlap explains the death",funct
     local a,b=new(),new()
     for _,sim in ipairs({a,b}) do
         local s=sim.state
-        s.eventIndex=2;s.cycle=2;s.reboundPulse={next=.1,left=1}
+        s.eventIndex=2;s.cycle=2;s.landings=1;s.reboundPulse={next=.1,left=1}
     end
     assert(A.Defend(a) and not A.Defend(a))
     run(a,.11);run(b,.11)
-    assert(a.state.health==89 and b.state.health==80)
+    near(a.state.health,100-17*1.10*.55);near(b.state.health,100-17*1.10)
     b.state.player.dead=true
     b.state.lastHit="Crystalline Rebound"
     b.state.earthHitAt=b.state.time
     assert(Guide.Feedback(b.state,"deDE"):find("Pfütze",1,true))
+end)
+check("each landing adds ten percent to boss damage without buffing gold ticks",function()
+    for stacks=0,2 do
+        local sim=new();local s=sim.state
+        s.landings=stacks;s.eventIndex=2;s.cycle=1;s.stompDot={next=.1,ends=.1}
+        s.burnStart=0;s.crust={{x=0,y=0,radius=6}}
+        place(s,0,0);run(sim,.12)
+        near(s.health,100-3-4*(1+.1*stacks))
+    end
 end)
 
 check("seeded assignments guarantee practice of each role without fixing the order",function()

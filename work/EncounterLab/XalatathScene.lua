@@ -259,6 +259,10 @@ function S:Draw(s,camera,paused)
     local v=i/4;local x,y=m.a.x+(m.b.x-m.a.x)*v,m.a.y+(m.b.y-m.a.y)*v
     sparkle(self,x,y,.75,2.8,{.66,.25,1,.75},"AzhemothBurst.tga")
    end
+  elseif m.key=="arm" or m.key=="blade" then
+   -- Tank-only hit. A red floor circle would falsely teach nearby DPS to move.
+   beam(self,b,m,C.gold,3.8,4,2)
+   sparkle(self,m.x,m.y,3.5,3.7,C.gold,"AzhemothMark.tga")
   else
    local c=marker[m.key] or C.warn
    if m.key=="cloak" and m.target~=p then
@@ -333,11 +337,34 @@ function S:Draw(s,camera,paused)
    beam(self,q,goal,hue,i==2 and 5.2 or 3.8,2.7,i==2 and 4.3 or 3.6)
   end
  else for _,o in ipairs(self.family) do G.hideActor(o) end end
+ if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then EL.WorldcoreCoop.DrawRaid(self,s,scale,#s.raid) end
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
   if a.coop and a.gateIndex~=(p.subrealm and s.gateIndex or 0)
    or not a.coop and p.subrealm and a.gateIndex~=s.gateIndex then G.hideActor(self.raid[i])
-  else G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and a.label or i<=2 and ("TANK %d"):format(i) or nil,i) end
+  else
+   local label=a.coop and a.label
+    if not a.coop and a.catchAt then
+     label=de and "ABFANGEN" or "INTERCEPT"
+     beam(self,a,a.catchAt,C.violet,1.8,.15)
+    elseif not a.coop and a.shredTick then
+     label=("SHRED x%d / %.1f"):format(a.shredStacks,a.shredUntil-t)
+    end
+   if i<=2 and not a.coop then
+    label=("TANK %d"):format(i)
+    if a==s.activeTank and (s.phase==1 or s.phase==4) then label="> "..label end
+    if a.woundUntil and t<a.woundUntil then
+     label=label..(" / %ds"):format(math.ceil(a.woundUntil-t))
+    elseif a.heavenUntil and t<a.heavenUntil then
+     label=label..(" / x6 %ds"):format(math.ceil(a.heavenUntil-t))
+    end
+    if a.asteroidAt and t-a.asteroidAt<.36 then
+     local h=(t-a.asteroidAt)/.36
+     sparkle(self,a.x,a.y,1+9*(1-h),3.8,C.gold,"AzhemothBurst.tga")
+    end
+   end
+   G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],label,i)
+  end
  end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,C.gold,"YOU","player")
  ring(self,p.x,p.y,.052,C.gold,2.4)
@@ -355,9 +382,10 @@ function S:Draw(s,camera,paused)
     local name=a.key=="memory" and F.memories[a.idName] or nil
     local c=C.violet
     if a.key=="nightmare" then
-     local ready=F.FaceNightmare(s)
-     c=ready and C.green or C.warn
-     name=ready and (de and "F / SCHIESSEN" or "F / SHOOT") or (de and "UMDREHEN" or "TURN TO FACE")
+     local ready,_,approach=F.NightmareAim(s)
+     c=ready and C.green or approach and C.gold or C.warn
+     name=ready and (de and "F / ANGRIFF" or "F / ATTACK")
+      or approach and (de and "NÄHER RAN" or "MOVE CLOSER") or (de and "UMDREHEN" or "TURN TO FACE")
      beam(self,p,a,c,2.4,.15)
     end
     G.figure(self,o,a.x*scale,a.y*scale,0,a.yaw,a.moving,c,name,a.id)
@@ -368,7 +396,7 @@ function S:Draw(s,camera,paused)
   end
  end
  for _,o in ipairs(self.adds) do if o.tag~=self.drawTag then G.hideActor(o) end end
- if s.shotAt and t-s.shotAt<.17 then beam(self,p,s.shotTarget or b,C.cyan,3.5,1.9,3.7) end
+ if not s.melee and s.shotAt and t-s.shotAt<.17 then beam(self,p,s.shotTarget or b,C.cyan,3.5,1.9,3.7) end
  for i=self.ringN+1,#self.rings do G.hideRing(self.rings[i]) end
  for i=self.discN+1,#self.discs do G.hideSurface(self.discs[i]) end
  for i=self.sparkN+1,#self.sparks do self.sparks[i]:Hide() end

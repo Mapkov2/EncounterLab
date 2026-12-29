@@ -1,3 +1,47 @@
+## 0.26.0-worldcore-lab
+
+- Choose among 40 starts in the solo lab. New drills cover eight Keth'rezar orbs, four Eccutus Staff tethers, loading and firing one Aegis cannon, and paired Oracle interrupts.
+- Split Azhemoth's large adds and finish a crystal before relying on its cover. Moving projectiles collide along their paths. Keth'rezar's growing pools and unresolved orb effects now put pressure on the whole group.
+- Follow moving Eccutus carriers, the locked Arrow path and rotating Forge teams. Vixilath's crews plan both cannons together after a missed round and avoid the frontal inside Aegis.
+- Cleave Gemellus copies together at the boss. NPCs move away from a player's Sear. At The Oracle, healers prioritize approaching spirits, the raid follows the moving soak, and the boss leaves the resulting mist after the sweep.
+- Start the Archaedas solo pull with twelve players in two groups of six. Purging ramps from the first second after solving. Tanks move the Warder according to its energy. Helpers avoid star links and Eradicate while pulling down the next Mass.
+- In the Xal'atath Journal preview, assigned helpers run around the horizon and physically intercept Shreds. Misses increase the shield and expand the danger zone.
+
+## 0.25.1-worldcore-lab
+
+- Match the Nightmare instruction and overhead marker to actual melee reach and facing. A correctly faced target can still be too far away.
+- Distinguish Cosmic Rip from Psychic Sear and an empty ammunition cache from a fresh pickup. Only Aegis uses ground targeting.
+- Tell players to soak only their assigned Oracle rift and prioritize crossing threads. Clarify movement and attack instructions for melee.
+- Check the installer's texture and text limits separately, so a valid full-size Worldcore package can be staged and verified.
+
+## 0.25.0-worldcore-lab
+
+- Open `/el lab` to choose melee or ranged positioning at 36 Worldcore starting points. Choose full speed or 65% speed and switch between learning stops and a continuous attempt.
+- Move into reach before striking a boss or add. A short arc follows the current target. Melee assigns targets separately for each encounter.
+- Mark a point in the pull. Review encounter counters and melee contact, retry recent mistakes or repeat the same pull. Move to the next boss after a kill.
+- Pair Maximum's Heroic review with Whispyr's melee perspective in the solo briefings. Keep Xal'atath marked as a Journal preview.
+- End solo practice when joining co-op. Respect manual pause for Archaedas attacks and personal defensives. Keep the existing ranged and group entry points.
+- Check the seven **PTR pull** cards for Heroic timings and results. Compare casts against the reference pulls, including alternate Mainframe timings.
+- Track moving Azhemoth crystals and landing stacks. Show Keth'rezar's growing pools and apply a stun on the unsafe half during Assault.
+- Correct Eccutus' Forge bonus and Matrix Detonation. Carry the selected ammunition to the right Vixilath cannon and handle Spit and Leap separately.
+- Remove the false star assignment on Gemellus' final cast. Fix the Oracle's wall position, spirit stun and Mind Crush soak.
+- Repeat Archaedas' beam damage while standing in it. Increase Neutralization with each pulse. Show Xal'atath's tank swaps and complete the last Break Free pulse before the hammer.
+
+## 0.24.0-raid-coaching
+
+- Add a leader-only Pause raid / Resume raid control and show the leader's pause on every client. Keep the training camera and pings available during the pause.
+- Use the player's existing WoW ping binding, the four dedicated ping shortcuts or the Ping button. Tap to mark a spot or hold and drag to choose the call.
+- Share the marked floor position and sender slot. Repeat recent pings in ordinary group updates to recover lost messages. Clear marks on restart, disconnect and combat.
+- Test pause, resume, projection from different cameras and shared pings for all eight encounters, including 30-session delivery and packet loss.
+
+## 0.23.0-raid-practice
+
+- Rehearse all eight Worldcore pulls with two to 30 participants outside combat. Everyone needs the same build.
+- Confirm a compact participant list in the lobby. Send the revision during play and stagger movement updates in larger groups.
+- Show P1–P30 in three columns, highlight your own slot and identify a paused participant on the leader's HUD.
+- Project additional players as reusable numbered figures. Adjust remote animation updates to group size and frame time while keeping local controls responsive.
+- Add 30-session tests for delayed and lost messages, changing raid membership, visibility, pause and repeat pulls. Live raid performance remains unverified.
+
 ## 0.22.0-group-practice
 
 - Fix a Duo connection failure on 12.2 when the realm flag is set while chat is unlocked. Handle active chat lockdown, sending errors and message throttling. Verify the sender and current group on receipt.

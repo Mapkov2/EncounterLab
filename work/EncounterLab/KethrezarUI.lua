@@ -10,7 +10,7 @@ local reasons={
  repeatDomain={"You already had Void-Tempered. A second initial Domain hit deals much more damage.","Du hattest schon Void-Tempered. Der zweite Domain-Einschlag trifft dich deutlich härter. Bleib beim Kreis der anderen Gruppe draußen."},
  wrongGroup={"You entered the other group's Domain. Let their team go in and intercept orbs outside.","Du bist in die Domain der anderen Gruppe gelaufen. Fang stattdessen draußen Orbs ab."},
  crush={"The fist hit your half. Only the tank soaks the center; move to the other half before impact.","Die Faust hat deine Hälfte getroffen. Nur der Tank soakt die Mitte. Wechsle vor dem Einschlag auf die freie Hälfte."},
- assault={"You stood on the side that was slammed. Dodge to the other half; the NPC tanks handle the soaks.","Du standest auf der Seite, auf die der Boss schlägt. Wechsle die Hälfte. Die NPC-Tanks übernehmen die Soaks."},
+ assault={"The slammed half stunned you. Cross the split before impact. Leave the small circle to the tank.","Der Schlag auf deine Hälfte hat dich betäubt. Wechsel vor dem Treffer über die Trennlinie. Der Tank nimmt den kleinen Kreis."},
  aim={"Your beam missed another Echo. Stand on the line from your Echo to its neighbor when it fires. All beams resolve together.","Dein Strahl hat kein anderes Echo getroffen. Stell dich beim Auslösen auf die Linie zwischen deinem Echo und seinem Nachbarn. Alle Strahlen lösen gleichzeitig aus."},
  crossed={"Another Echo beam hit you. Don't cross the marked beam when it's about to fire.","Ein anderer Echo-Strahl hat dich getroffen. Überquere die markierte Linie nicht kurz vor dem Auslösen."},
  wrath={"You had no Void-Tempered buff. Enter your assigned Domain and before the Echo cast.","Du hattest kein aktives Void-Tempered. Geh rechtzeitig in die Domain deiner Gruppe und weich den Schlägen aus."},
@@ -19,7 +19,7 @@ local reasons={
  drop={"You dropped the pool too close to the middle. Place it farther out so the floor stays usable in the final phase.","Deine Pfütze ist zu nah an der Mitte gelandet. Leg sie weiter außen ab, damit der Boden im Finale benutzbar bleibt."},
  walk={"You walked through a Consuming Horror pool and were slowed. Go around the purple footprint.","Du bist durch eine Consuming-Horror-Pfütze gelaufen und wurdest verlangsamt. Lauf um die violette Fläche herum."},
  edge={"You touched the Void boundary and were knocked back. Stay inside the purple wall.","Du hast den Leerenrand berührt und wurdest zurückgestoßen. Bleib auf der Innenseite der violetten Wand."},
- space={"The room ran out of space before the boss died. Drop pools outward early and keep shooting between slams.","Der sichere Raum ist geschrumpft, bevor der Boss gestorben ist. Leg Pfützen früh außen ab und schieß zwischen den Schlägen."},
+ space={"You ran out of space. Drop pools outward early and attack between slams.","Der Platz ist ausgegangen. Leg Pfützen früh außen ab und greif zwischen den Schlägen an."},
  raid={"The raid could no longer keep up with incoming damage. Review the preceding failures and use Personal on dangerous overlaps.","Der Raid kam mit dem Schaden nicht mehr hinterher. Schau dir die Fehler davor an und zieh Personal bei gefährlichen Überschneidungen."},
 }
 local function why(key)
@@ -68,10 +68,14 @@ local function coach(s)
   name=s.result=="won" and tr("Pull complete","Pull geschafft") or tr("Raid wipe","Raid-Wipe")
   action=s.result=="won" and tr("Keth'rezar defeated.","Keth’rezar besiegt.") or why(s.failKey)
   detail=tr("%d orbs caught / %d pools placed / %d training saves","%d Orbs gefangen / %d Pfützen gelegt / %d Trainingsrettungen"):format(s.playerSoaks,s.playerDrops,s.recoveries)
+ elseif (p.stunUntil or 0)>s.time then
+  name=tr("Stunned","Betäubt")
+  action=tr("Wait for the stun to end. Watch the next side.","Warte die Betäubung ab. Achte auf die nächste Seite.")
+  detail=tr("Step just across the split before impact.","Wechsle vor dem Treffer knapp über die Trennlinie.")
  elseif s.phase==2 and s.time-s.phaseAt<2.5 then
   name=F.names.space
   action=s.boss.hidden and tr("The boss is shifting. Move inside the gold ring.","Der Boss wechselt die Position. Bleib innerhalb des Goldrings.")
-   or tr("Final phase! Move onto the smaller floor and keep shooting.","Finale! Geh auf die kleinere sichere Fläche und schieß weiter.")
+   or tr("Final phase! Follow the boss to the far side.","Finale! Folge dem Boss auf die Gegenseite.")
   detail=tr("Phase 1 ends at 30%. Old orbs vanish, pools remain. Catch the new orbs from the far side early.","Bei 30% endet Phase 1. Alte Orbs verschwinden, Pfützen bleiben. Fang die neuen Orbs von der Gegenseite früh ab.")
   badge="30% HP"
  elseif q and (q.final or p.inside) then
@@ -113,7 +117,7 @@ local function coach(s)
   name=F.names.pool
   action=p.inside and tr("Drop the pool near the dome rim. Don't cross the wall.","Leg die Pfütze am inneren Kuppelrand ab. Nicht durch die Wand.")
     or tr("Drop your pool on free floor near the edge. Don't touch the wall.","Leg die Pfütze auf freiem Boden am Rand ab. Berühr die Wand nicht.")
-  detail=tr("%d stacks / %.1fs. Each extra orb refreshes the timer and makes the pool larger.","%d Stapel / %.1fs. Jeder weitere Orb setzt den Timer zurück und vergrößert die Pfütze."):format(p.stacks,math.max(0,p.dropAt-s.time))
+  detail=tr("%d stacks / %.1fs. Each orb resets the timer. The pool grows to the purple ring.","%d Stapel / %.1fs. Jeder Orb setzt den Timer zurück. Die Pfütze wächst bis zum violetten Ring."):format(p.stacks,math.max(0,p.dropAt-s.time))
   badge=tr("ON YOU","AUF DIR")
  elseif p.inside then
   name=F.names.domain
@@ -132,8 +136,9 @@ local function coach(s)
   for _,o in ipairs(s.orbs) do if o.own then own=true;break end end
   name=own and F.names.orb or (s.phase==2 and F.names.space or F.names.raid)
   action=own and tr("Intercept the blue orb before it reaches the boss.","Fang den blauen Orb ab, bevor er den Boss erreicht.")
-   or (s.phase==2 and tr("Keep shooting. The safe floor is shrinking.","Schieß weiter. Die sichere Fläche schrumpft.")
-    or tr("Shoot the boss and keep the center clear.","Schieß auf den Boss und halt die Mitte frei."))
+   or s.melee and not EL.InMelee(s,F.MeleeTarget(s)) and tr("Close in safely. Keep the center clear.","Geh näher ran. Halt die Mitte frei.")
+   or (s.phase==2 and tr("Attack from the safe half. Keep the lanes clear.","Greif von der sicheren Hälfte an. Halt die Wege frei.")
+    or tr("Attack the boss and keep the center clear.","Greif den Boss an und halt die Mitte frei."))
   detail=own and tr("After catching it, carry the debuff out and leave room for the next slam.","Trag den Debuff nach dem Abfangen nach außen und halt Platz für den nächsten Schlag frei.")
    or tr("The phase changes at 30%. Pools stay.","Bei 30% wechselt die Phase. Pfützen bleiben.")
   if a and a.active then
@@ -164,7 +169,7 @@ local function make(self)
    self.modalBody:SetText(role and (role.."\n\n"..body.."\n\n"..domainHelp()) or body)
    self:ModalButton(tr("Back to fight","Zurück zum Kampf"),22,role and 340 or 216,240,function() self:CloseModal() end)
   end,
-  defend=function() if self.kethFight then self.kethFight:Defensive() end end,
+  defend=function() if self.kethFight and not self.kethPaused then self.kethFight:Defensive() end end,
   retry=function() self:Start(true) end})
  local tag=CreateFrame("Frame",nil,hud)
  tag:SetSize(468,26);tag:SetPoint("TOP",g.card.panel,"BOTTOM",0,-4)
@@ -180,6 +185,7 @@ local function make(self)
  return g
 end
 function UI:ShowKethrezarPractice()
+ if self.labRun then return self:LabSetup() end
  self:Modal(tr("Keth'rezar: Practice","Keth’rezar: Übungen"))
  self.modal:SetHeight(414);self.modalBody:SetHeight(146)
  self.modalBody:SetText(tr("Heroic / Ranged DPS. NPC tanks soak the slams. F shoots; solve Echoes by moving.",
@@ -290,11 +296,11 @@ function UI:Update(elapsed)
   end
   modal=self.modal and self.modal:IsShown()
  end
- g.scene:Draw(s,self.camera,modal or inMenu or self.kethPaused or s.result or not fight)
+ g.scene:Draw(s,self.camera,modal or inMenu or self.kethPaused or s.coopFrozen or s.result or not fight)
  local card=g.card
  card.panel:SetShown(not modal);card.boss:SetShown(not modal)
  card.button:SetShown(fight~=nil and not s.result)
- card.personal:SetShown(fight~=nil and not s.result)
+ card.personal:SetShown(fight~=nil and not s.result and (s.player.stunUntil or 0)<=s.time)
  card.retry:SetShown(s.result~=nil)
  card.fill:SetWidth(math.max(1,326*s.bossHP/100));card.fill:SetShown(s.bossHP>0)
  card.fill:SetColorTexture(.61,.20,.63,1)
@@ -321,6 +327,10 @@ function UI:Update(elapsed)
  g.shoot:ClearAllPoints();g.shoot:SetPoint("BOTTOMLEFT",g.hud,"BOTTOMLEFT",12,y+10)
  g.practice:ClearAllPoints();g.practice:SetPoint("BOTTOMRIGHT",g.hud,"BOTTOMRIGHT",-12,y+10)
  g.shoot:SetShown(fight~=nil and not modal and not s.result);g.practice:SetShown(not modal)
+ if g.melee~=s.melee then
+  g.melee=s.melee
+  g.shoot:SetText(s.melee and tr("Strike","Angriff") or tr("Shoot / F","Schuss / F"))
+ end
  if s.result=="won" and not s.victoryPlayed then
   s.victoryPlayed=true
   if EL.PlayEncounterVictory then EL.PlayEncounterVictory() end

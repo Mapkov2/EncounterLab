@@ -191,7 +191,7 @@ local function crystal(self,o,t)
   line(self,tip,middle,{.46,.86,1,glow},1.5,blade.height,blade.height*.27)
   if i==1 then sprite(self,tip.x,tip.y,blade.height,1.3,{.22,.75,1,glow*.52}) end
  end
- local pulse=(t-o.at)%2/2
+ local pulse=(t-o.at)%3/3
  ring(self,o.x,o.y,o.r,{.17,.60,1,.96},3)
  ring(self,o.x,o.y,o.r+.017*pulse,{.20,.69,1,.52*(1-pulse)},1.6)
 end
@@ -239,7 +239,7 @@ function S:Draw(s,camera,paused)
  end
  for _,m in ipairs(s.marks) do
   local a=m.target
-  ring(self,a.x,a.y,.105,m.own and shade.gold or shade.purple,m.own and 4 or 2)
+  ring(self,a.x,a.y,F.eruptionRadius,m.own and shade.gold or shade.purple,m.own and 4 or 2)
   if m.own then ring(self,m.spot.x,m.spot.y,.05,shade.green,2.8) end
  end
  if s.tankSlam and s.time<s.tankSlam.ends then ring(self,s.tankSlam.x,s.tankSlam.y,.11,shade.danger,4) end
@@ -253,13 +253,14 @@ function S:Draw(s,camera,paused)
  local warn
  for _,e in ipairs(s.events) do if e.key=="beam" and e.at-s.time<=8 and e.at>s.time then warn=true end end
  if s.beam or warn then
-  local x=s.boss.x
-  local a,b={x=x-.105,y=s.boss.y},{x=x-.105,y=-1.07}
-  local C,D={x=x+.105,y=s.boss.y},{x=x+.105,y=-1.07}
+  local x=s.beam and s.beam.x or s.boss.x
+  local left,right=x-F.omegaHalf,x+F.omegaHalf
+  local a,b={x=left,y=s.boss.y},{x=left,y=F.bridge.rear}
+  local C,D={x=right,y=s.boss.y},{x=right,y=F.bridge.rear}
   line(self,a,b,shade.blue,5);line(self,C,D,shade.blue,5)
   if s.beam then
    self.geomN=self.geomN+1
-   quad(self,self.geomN,x-.095,s.boss.y,6.4,x-.105,-1.07,.22,x+.095,s.boss.y,6.4,x+.105,-1.07,.22,
+   quad(self,self.geomN,left,s.boss.y,6.4,left,b.y,.22,right,s.boss.y,6.4,right,b.y,.22,
     {.37,.65,1,.90},"ArchaedasCharge.tga")
    for j=-3,3 do line(self,{x=x,y=s.boss.y},{x=x+j*.020,y=-1.07},{.14,.55,1,.60},10,7,.5) end
    line(self,{x=x,y=s.boss.y},{x=x,y=-1.07},{.27,.85,1,.96},15,7,.5)
@@ -275,7 +276,7 @@ function S:Draw(s,camera,paused)
    if a.ends and a.aim then
     local leap=a.cast=="leap"
     local aimed=(leap or a.cast=="spit") and a.target or a.aim
-    local owned=leap and a.selfControl or a.selfKick
+    local owned=leap and a.selfControl or a.cast=="force" and a.target==p or a.cast=="spit" and a.selfKick
     local color=leap and shade.gold or a.cast=="spit" and shade.green or shade.purple
     line(self,a,aimed,color,owned and 4 or 2,leap and .28 or 3,.24)
     if owned then ring(self,aimed.x,aimed.y,.07,color,2.1) end
@@ -289,10 +290,11 @@ function S:Draw(s,camera,paused)
   sprite(self,o.x,o.y,.65,2.9,{.65,.24,.99,.97},"KethrezarVoidOrb.tga")
   line(self,{x=o.x-o.dx*.085,y=o.y-o.dy*.085},o,shade.purple,3,.65,.65)
  end
- if s.shotAt and s.time-s.shotAt<.19 then
+ if not s.melee and s.shotAt and s.time-s.shotAt<.19 then
   line(self,p,s.shotTarget or b,shade.blue,4,1.7,s.shotTarget~=b and 3 or 5.4)
  end
  if s.ampUntil>s.time then sprite(self,b.x,b.y,6.4,8.4,{1,.70,.23,.48}) end
+ if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then EL.WorldcoreCoop.DrawRaid(self,s,scale,#s.raid) end
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
   local c=shade[a.role]
@@ -300,7 +302,7 @@ function S:Draw(s,camera,paused)
   if a.ammo then sprite(self,a.x,a.y,2.2,3.2,shade.gold,"KethrezarOrb.tga") end
  end
  G.figure(self,self.player,p.x*scale,p.y*scale,p.z or 0,p.displayYaw or p.yaw,p.moving,shade.gold,"YOU","player")
- ring(self,p.x,p.y,.056,p.destabilize>s.time and shade.green or shade.gold,2.3)
+ ring(self,p.x,p.y,.056,F.InFrontal(s,p) and shade.danger or p.destabilize>s.time and shade.green or shade.gold,2.3)
  if p.ammo then sprite(self,p.x,p.y,2.35,4,shade.gold,"KethrezarOrb.tga") end
  for i=self.geomN+1,#self.geom do self.geom[i]:Hide() end
  for i=self.lineN+1,#self.lines do self.lines[i]:Hide() end

@@ -106,10 +106,11 @@ local function prism(r,faces,x,y,z,rad,h,yaw,palette,lean)
         else f:Hide() end
     end
 end
-local function strip(r, f, x,y,z,ex,ey,ez,width)
+local function strip(r, f, x,y,z,ex,ey,ez,width,tip)
     local dx,dy=ex-x,ey-y
     local m=max(.001,math.sqrt(dx*dx+dy*dy));dx,dy=-dy/m*width,dx/m*width
-    local a,b,c,d=project(r,x-dx,y-dy,z),project(r,x+dx,y+dy,z),project(r,ex-dx,ey-dy,ez),project(r,ex+dx,ey+dy,ez)
+    local t=tip or 1
+    local a,b,c,d=project(r,x-dx*t,y-dy*t,z),project(r,x+dx*t,y+dy*t,z),project(r,ex-dx,ey-dy,ez),project(r,ex+dx,ey+dy,ez)
     if a and b and c and d then setQuad(f,a,b,c,d) else f:Hide() end
 end
 local function shockRing(parent,width,r,g,b)
@@ -155,6 +156,8 @@ local function drawBeam(r,b,l,s)
     end
     local own=l.own
     local x,y,ex,ey=l.x,l.y,l.ex,l.ey
+    -- The crystal has already swept the floor behind it.
+    if not aim and not warning then x,y=l.mx,l.my end
     local dx,dy=ex-x,ey-y
     local length=math.sqrt(dx*dx+dy*dy)
     if length<.1 then hideBeam(b);return end
@@ -354,6 +357,7 @@ function R:Check(now)
     end
 end
 function R:Hide()
+    if EL.WorldcoreCoop and EL.WorldcoreCoop.HideRaid then EL.WorldcoreCoop.HideRaid(self) end
     self.burnGlow:Hide()
     for _,s in ipairs(self.actors) do s.actor:Hide() end
     for _,s in ipairs(self.walls) do hidemesh(s.faces) end
@@ -382,7 +386,7 @@ end
 function R:Draw(r,s)
     self:Check(GetTime())
     local t=s.time or 0
-    local paused=s.status~="running"
+    local paused=s.coopFrozen or s.status~="running"
     local speed=paused and 0 or s.playbackSpeed or s.speed or 1
     local p, b=s.player,s.boss
     local w=s.wallCrystals or {}
@@ -508,7 +512,14 @@ function R:Draw(r,s)
             else hidemesh(self.covers[i]) end
             if h.nextBlast-t<2 then
                 self.coverVeils[i]:SetVertexColor(.96,.41,.13,.8)
-                strip(r,self.coverVeils[i],h.x,h.y,.05,h.x+cos(h.angle)*14,h.y+sin(h.angle)*14,.05,3.7)
+                local dx,dy=cos(h.angle)*A.blastLength,sin(h.angle)*A.blastLength
+                local x,y=h.x+dx,h.y+dy
+                strip(r,self.coverVeils[i],h.x,h.y,.05,x,y,.05,A.blastLength*A.blastSlope,0)
+                for j=1,2 do
+                    local side=j==1 and A.blastSlope or -A.blastSlope
+                    borders[j]:SetColorTexture(1,.58,.21,.9)
+                    r:DrawWorldLine(borders[j],h.x,h.y,.1,x-dy*side,y+dx*side,.1)
+                end
             else self.coverVeils[i]:Hide() end
             local x,y=r:Project(h.x,h.y,9.3)
             if x and x>=0 and x<=r.width and y>=0 and y<=r.height then
@@ -558,6 +569,9 @@ function R:Draw(r,s)
             if not pose(slot,h.x,h.y,0,a,5,speed) then prism(r,self.fallback[i+6],h.x,h.y,0,.7,2.6,a,cyan,.3)
             else hidemesh(self.fallback[i+6]) end
         else slot.actor:Hide();hidemesh(self.fallback[i+6]);self.pursuit[i]:Hide() end
+    end
+    if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then
+        EL.WorldcoreCoop.DrawRaid(self,active and s or nil,1,math.min(#self.raiders,#(s.raid or {})),r)
     end
     for i,n in ipairs(self.raiders) do
         local bot=(s.raid or {})[i]
@@ -634,7 +648,7 @@ function R:Draw(r,s)
     end
     local shot=s.practiceShot
     local age=shot and t-shot.time
-    if age and age>=0 and age<.30 then
+    if not s.melee and age and age>=0 and age<.30 then
         local f=min(1,age/.14)
         local a=max(0,f-.48)
         local dx,dy,dz=shot.ex-shot.x,shot.ey-shot.y,shot.ez-shot.z

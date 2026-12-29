@@ -46,9 +46,11 @@ local function hit(s,amount,key,detail)
         if key and s.lastMistake then s.lastMistake.recovered=true end
     end
 end
+local madnessTick=1.8
 local function addMadness(s,p)
     p.stacks=p.stacks+1
     p.dropAt=s.time+5
+    p.dropGoal=nil
     p.nextDot=p.nextDot and min(p.nextDot,s.time+1) or s.time+1
 end
 local function tank(s,slot)
@@ -108,6 +110,15 @@ local function echoAim(w,i)
     return e.x+(n.x-e.x)*.49,e.y+(n.y-e.y)*.49
 end
 F.EchoAim=echoAim
+function F.EchoEnd(s,e,target)
+    local dx,dy=target.x-e.x,target.y-e.y
+    local len=magnitude(dx,dy)
+    if len<.001 then return e.x,e.y end
+    dx,dy=dx/len,dy/len
+    local along=e.x*dx+e.y*dy
+    local t=sqrt(max(0,along^2+s.radius^2-e.x^2-e.y^2))-along
+    return e.x+dx*t,e.y+dy*t
+end
 local function refreshEchoes(s)
     local w=s.echoWave
     if not w then return end
@@ -116,14 +127,12 @@ local function refreshEchoes(s)
         w.fired=true
         local cleared,own,playerHit={},nil,false
         for i,e in ipairs(w.echoes) do
-            local t=e.target
-            local dx,dy=t.x-e.x,t.y-e.y
-            local len=max(.001,magnitude(dx,dy))
-            e.aim={x=e.x+dx/len*2.15,y=e.y+dy/len*2.15}
+            local x,y=F.EchoEnd(s,e,e.target)
+            e.aim={x=x,y=y}
             local nearest,best=nil,math.huge
             for j,n in ipairs(w.echoes) do
                 if i~=j then
-                    local dist,f=segmentDist(n.x,n.y,e,e.aim,true)
+                    local dist,f=segmentDist(n.x,n.y,e,e.aim)
                     if dist<.066^2 and f>.02 and f<best then best=f;nearest=j end
                 end
             end
@@ -161,6 +170,16 @@ local function orbs(s)
     local wave=s.orbWave+1;s.orbWave=wave
     local available=not s.domain or s.domain.active and not s.player.inside
     local own=available and (wave+s.orbOffset)%3~=0
+    -- Maximum 46:34: seven or eight at the rear in a large raid. This
+    -- optional pressure drill uses eight lanes and the existing NPC group.
+    if s.orbPressure then
+        local assigned=wave%2==0 and 3 or 6
+        for j=1,8 do
+            spawnOrb(s,-pi/2+(j-4.5)*.29,own and j==assigned,3+(j+wave-2)%8)
+        end
+        s.nextOrbs=s.time+12
+        return
+    end
     local radial=math.atan2(s.player.y,s.player.x)
     local a=s.phase==2 and (-pi/2+(wave%2==0 and -.42 or .42)) or radial+(wave%2==0 and .18 or -.18)
     spawnOrb(s,a,own,7)
@@ -203,6 +222,17 @@ local function orbStep(s)
         local inner=gated and within(o,a,a.r)
         local take=within(p,o,.050) and (not gated or (not not p.inside)==inner) and s.invulnerable<=s.time and p.z<1.6 and p.stacks<8
         local npc=s.raid[o.slot]
+        -- Once through the locked wall, only Inner can still reach this orb.
+        if inner and (o.own and not p.inside or not o.own and npc and not npc.inside) then
+            local best=math.huge
+            for j=3,#s.raid do
+                local n=s.raid[j]
+                if n.inside then
+                    local cost=d(n.x,n.y,o.x,o.y)+n.stacks*.01
+                    if cost<best then best,npc,o.slot,o.own=cost,n,j,false end
+                end
+            end
+        end
         if take then
             addMadness(s,p)
             s.playerSoaks=s.playerSoaks+1
@@ -213,7 +243,8 @@ local function orbStep(s)
         elseif len<=.09 then
             for _,a in ipairs(s.raid) do addMadness(s,a) end
             addMadness(s,p);summarize(s,"leak",o.own and "leak" or "leakOther")
-            raidHit(s,13,"leak");s.leaks=s.leaks+1
+            -- Four ticks before the five-second drop share the old raid hit.
+            raidHit(s,13-4*madnessTick,"leak");s.leaks=s.leaks+1
             table.remove(s.orbs,i)
         else
             o.x,o.y=o.x+dx/len*o.speed*dt,o.y+dy/len*o.speed*dt
@@ -224,11 +255,14 @@ function F.PoolRadius(stacks)
     if stacks<=0 then return 0 end
     return min(.097,.030+.012*stacks)
 end
+-- Use the existing exit grace for the growth animation. The outline always
+-- shows the final footprint, including while the pool is still forming.
+local poolGrace,smallPool=1.18,F.PoolRadius(1)
 local function dot(s,p,own)
     if p.stacks==0 then return end
-    if s.time>=p.dropAt then
+    if s.time+1e-8>=p.dropAt then
         local r=F.PoolRadius(p.stacks)
-        s.pools[#s.pools+1]={x=p.x,y=p.y,r=r,own=own,start=s.time}
+        s.pools[#s.pools+1]={x=p.x,y=p.y,r=smallPool,full=r,own=own,start=s.time}
         if own then
             s.playerDrops=s.playerDrops+1
             local bad=magnitude(p.x,p.y)<(s.phase==1 and .59 or s.radius*.53)
@@ -237,9 +271,11 @@ local function dot(s,p,own)
                 if within(p,a,a.r-.15) then summarize(s,"pool","innerDrop") end
             elseif bad then summarize(s,"pool","drop") end
         end
-        p.stacks,p.nextDot=0,nil
-    elseif own and s.time>=p.nextDot then
-        p.nextDot=p.nextDot+1;hit(s,1.8*p.stacks)
+        p.stacks,p.nextDot,p.dropGoal=0,nil,nil
+    elseif s.time+1e-8>=p.nextDot then
+        p.nextDot=p.nextDot+1
+        if own then hit(s,madnessTick*p.stacks)
+        else raidHit(s,madnessTick*p.stacks/#s.raid,"orb") end
     end
 end
 local function beginSlam(s)
@@ -276,6 +312,7 @@ local function resolveSlam(s)
     end
     if wrongSide and inDomain then
         local damage=q.final and 34 or 26
+        if q.final then p.stunUntil=s.time+1 end
         if q.final and (p.assaultUntil or 0)>s.time then damage=damage*3 end
         hit(s,damage,key)
         p.z=max(p.z or 0,1.6)
@@ -305,7 +342,7 @@ local function finalBoss(s)
     elseif age<.95 then
         b.x,b.y,b.moving,b.hidden=0,0,false,true
     else
-        b.x,b.y,b.moving,b.hidden=0,math.min(.48,s.radius*.75),false,nil
+        b.x,b.y,b.moving,b.hidden=0,.48,false,nil
         if s.time>=t.untilAt then s.shift=nil end
     end
 end
@@ -351,7 +388,8 @@ function F.New(seed,checkpoint)
         s.time=76;s.nextDomain=112;s.nextOrbs=105;s.domainCount=2;s.nextPulse=78;s.bossHP=76
         s.player.tempered=140;s.pairSoaks=1
         for _,a in ipairs(s.raid) do a.tempered=140 end
-    elseif checkpoint=="final" then
+    elseif checkpoint=="final" or checkpoint=="final8" then
+        s.orbPressure=checkpoint=="final8"
         s.time=245;s.nextPulse=246;s.domainCount=5;s.echoCount=2;s.bossHP=30
         s.player.y=-.36
         endOfOblivion(s)
@@ -360,18 +398,65 @@ function F.New(seed,checkpoint)
 end
 function F:Defensive()
     local s=self.state
-    if not s.result and s.time>=s.defensiveReady then
+    if not s.result and s.time>=s.defensiveReady and (s.player.stunUntil or 0)<=s.time then
         s.defending,s.defensiveReady=s.time+6,s.time+45
         return true
     end
 end
+function F.MeleeTarget(s)
+    if s.result or s.boss.hidden or (s.player.stunUntil or 0)>s.time then return end
+    if s.domain and s.domain.active and not s.player.inside then return end
+    return s.boss,.32
+end
 function F:Damage()
     local s=self.state
-    if s.result or s.boss.hidden or s.time<s.nextShot or not within(s.player,s.boss,1.44) then return false end
+    if s.time<s.nextShot or (s.player.stunUntil or 0)>s.time then return false end
+    if s.melee then
+        if not EL.InMelee(s,F.MeleeTarget(s)) then return false end
+    elseif s.result or s.boss.hidden or not within(s.player,s.boss,1.44) then return false end
     local scale=(s.player.boundUntil or 0)>s.time and .5 or 1
-    damageBoss(s,(s.phase==1 and .104 or .167)*scale)
+    -- The outside team loses contact during Domain, then chases the moving boss.
+    local power=s.phase==1 and (s.melee and .144 or .104) or (s.melee and .185 or .167)
+    damageBoss(s,power*scale)
     s.nextShot=s.time+.48;s.playerShots=s.playerShots+1;s.shotAt=s.time
     return true
+end
+-- Reserve a nearby rim slot once per drop or side change. During Assault keep
+-- it inside the floor that will still exist when the debuff expires.
+local shrinking=.00385
+local function dropGoal(s,p,a,q)
+    local side=q and (q.final or p.inside) and -q.side or 0
+    local slot=p.dropGoal
+    if slot and slot.expires==p.dropAt and slot.side==side and slot.inner==p.inside
+        and slot.phase==s.phase then return slot.x,slot.y end
+    local cx,cy,r=0,0,s.radius
+    if p.inside then cx,cy,r=a.x,a.y,a.r
+    elseif s.phase==2 then r=r-(p.dropAt-s.time)*shrinking end
+    local size=F.PoolRadius(p.stacks)
+    r=r-size-.017
+    local start=math.atan2(p.y-cy,p.x-cx)
+    slot={r=size,expires=p.dropAt,side=side,inner=p.inside,phase=s.phase}
+    local cost=math.huge
+    for j=0,23 do
+        local dx,dy=polar(start+math.ceil(j/2)*(j%2==0 and 1 or -1)*pi/12,r)
+        local x,y=cx+dx,cy+dy
+        local score=d(p.x,p.y,x,y)
+        if side~=0 and x*side<.06 then score=score+20 end
+        for _,h in ipairs(s.pools) do
+            if d(h.x,h.y,x,y)<(size+(h.full or h.r)+.012)^2 then score=score+2 end
+        end
+        for _,n in ipairs(s.raid) do
+            local h=n.dropGoal
+            if n~=p and h and d(h.x,h.y,x,y)<(size+h.r+.012)^2 then score=score+2 end
+        end
+        if score<cost then
+            cost=score
+            slot.x,slot.y=x,y
+        end
+        if j==0 and score<1 and side==0 then break end
+    end
+    p.dropGoal=slot
+    return slot.x,slot.y
 end
 local function npcStep(s)
     local a,q,w=s.domain,s.slam,s.echoWave
@@ -389,10 +474,6 @@ local function npcStep(s)
             local dx,dy=s.boss.x-x,s.boss.y-y
             local len=max(.001,magnitude(dx,dy))
             x,y=x+dx/len*.030,y+dy/len*.030
-        elseif p.stacks>0 and p.dropAt-s.time<2.7 and not p.inside then
-            local side=i%2==0 and 1 or -1
-            local radius=s.radius-.065
-            x,y=polar(-pi/2+side*(.35+(.19*(i-1))),radius)
         end
         if a and not a.active then
             if i==a.group then x,y=a.x,a.y
@@ -402,17 +483,19 @@ local function npcStep(s)
             if not target then
                 local side=i<=6 and -1 or 1
                 x,y=side*.16,a.y+.19+(i-5)*.013
-                if p.stacks>0 and p.dropAt-s.time<2.1 then
-                    x,y=a.x+side*(a.r-.065),a.y-.035
-                end
             end
         elseif a and (within(p,a,a.r+.025) or d(x,y,a.x,a.y)<(a.r+.04)^2) then
             local ang=math.atan2(p.y-a.y,p.x-a.x)
             x,y=a.x+cos(ang)*(a.r+.045),a.y+sin(ang)*(a.r+.045)
         end
+        if not target and p.stacks>0 and p.dropAt-s.time<2.7 and (not a or a.active) then
+            x,y=dropGoal(s,p,a,q)
+        end
         if q then
             if i==q.tank then x,y=q.x,q.y
-            elseif p.inside or q.final and (q.ends-s.time<.95 or not target) then x=-q.side*max(.13,math.abs(x));y=min(y,.28) end
+            elseif (p.inside or q.final) and (q.ends-s.time<.95 or not target) and x*q.side>=0 then
+                x=-q.side*max(.08,math.abs(x))
+            end
         end
         if w and not w.fired then
             for j,e in ipairs(w.echoes) do if e.target==p then x,y=echoAim(w,j) end end
@@ -439,7 +522,11 @@ local function step(self,controls)
     local slow=(p.boundUntil or 0)>t and .5 or 1
     if (p.horrorUntil or 0)>t then slow=slow*.5 end
     local x,y=p.x,p.y
-    if (p.stunUntil or 0)>t then controls={} end
+    if (p.stunUntil or 0)>t then
+        self.avatar._jumpQueued=false
+        self.avatar._planarVX,self.avatar._planarVY=0,0
+        controls={}
+    end
     EL.Simulation.MoveAvatar(self.avatar,p,controls,dt,F.scale,t,slow*(1+min(.42,p.stacks*.10)),1.02)
     local len=magnitude(p.x,p.y)
     if len>s.radius then
@@ -462,8 +549,8 @@ local function step(self,controls)
         if not a and t>=s.nextDomain and not s.echoWave then beginDomain(s) end
         if t>=s.nextEcho and not s.echoWave and not a then startEchoes(s) end
     else
-        s.radius=max(.13,.68-(t-s.phaseAt)*.00385)
-        if s.shift then finalBoss(s) else approach(s.boss,0,min(.48,s.radius*.75),.36) end
+        s.radius=max(.13,.68-(t-s.phaseAt)*shrinking)
+        if s.shift then finalBoss(s) end
         if not s.slam and t>=s.nextAssault then beginSlam(s) end
         if s.radius<=.14 then wipe(s,"space") end
     end
@@ -508,10 +595,15 @@ local function step(self,controls)
     if s.slam and t>=s.slam.ends then resolveSlam(s) end
     orbStep(s);refreshEchoes(s)
     dot(s,p,true)
-    for _,n in ipairs(s.raid) do dot(s,n,false) end
+    local healingLost=0
+    for _,n in ipairs(s.raid) do
+        dot(s,n,false)
+        healingLost=healingLost+min(.8,.10*n.stacks)
+    end
     local touching=false
     for _,o in ipairs(s.pools) do
-        if within(p,o,o.r) and t-o.start>1.18 then
+        if o.full and o.r<o.full then o.r=smallPool+(o.full-smallPool)*min(1,(t-o.start)/poolGrace) end
+        if not touching and within(p,o,o.r) and t-o.start>poolGrace then
             if (p.horrorUntil or 0)<t then
                 p.horrorUntil=t+1.1
                 local first=o~=p.activePool
@@ -519,7 +611,6 @@ local function step(self,controls)
             end
             p.activePool=o
             touching=true
-            break
         end
     end
     if not touching then p.activePool=nil end
@@ -534,7 +625,7 @@ local function step(self,controls)
         raidHit(s,s.phase==2 and 7.5 or 4.2,"raid")
     end
     s.health=min(100,s.health+dt*(p.inside and 5.3 or 5.0)*max(.2,1-.10*p.stacks))
-    s.raidHP=min(100,s.raidHP+dt*(s.phase==2 and 4.05 or 3.8))
+    s.raidHP=min(100,s.raidHP+dt*(s.phase==2 and 4.05 or 3.8)*(1-healingLost/#s.raid))
     if wasFinal and not s.boss.hidden then damageBoss(s,dt*.180) end
     if s.bossHP<=0 and not s.result then s.result="won" end
 end

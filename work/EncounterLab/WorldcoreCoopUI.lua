@@ -15,7 +15,7 @@ local function linkError(reason)
  end
  return tr("A participant disconnected. Form a new lobby.","Ein Teilnehmer ist ausgestiegen. Öffnet eine neue Lobby.")
 end
-local function model(self,id)
+function UI:WorldcoreModel(id)
  if id=="azhemoth" then return self.sim
  elseif id=="archaedas" then return self.arFight
  elseif id=="kethrezar" then return self.kethFight
@@ -116,7 +116,7 @@ local function clearRun(self)
  local m=duo.model
  if m and m.state then
   local s=m.state
-  s.coopActor,s.coopActors,s.coopFollower=nil,nil,nil;W.controls[s]=nil
+  s.coopActor,s.coopActors,s.coopFollower,s.coopLast,s.coopFrozen=nil,nil,nil,nil,nil;W.controls[s]=nil
   if duo.id=="azhemoth" and self.sim==m and s.status~="finished" then m:SetPaused(true) end
  end
  if self.arFight==m then self.arFight=nil end
@@ -125,6 +125,7 @@ local function clearRun(self)
  if duo.id=="azhemoth" and self.sim==m then
   m:Destroy();self.sim,self.rehearsal=nil,nil
  end
+ EL.WorldcorePings.Hide(self)
  self.wcDuoRun=nil
 end
 local function endSession(self,send)
@@ -149,7 +150,7 @@ local function resetLocal(self,c)
   self.options.azhemothDrill,self.options.speed,self.options.mode=originalDrill,originalSpeed,originalMode
   self:SaveOptions()
  end
- local m=model(self,c.boss)
+ local m=self:WorldcoreModel(c.boss)
  if not m then return false end
  local d={id=c.boss,epoch=c.epoch,model=m,players=#c.names,damage=0,applied=0,appliedBy={},out="p",blocked=true}
  self.wcDuoRun=d
@@ -161,6 +162,11 @@ local function resetLocal(self,c)
   s.coopFollower=true
   local angle=(c.slot-2)*2*math.pi/math.max(1,#c.names-1)
   local radius=az and 5 or .15
+  if #c.names>12 then
+   local ring=c.slot<=10
+   angle=(c.slot-(ring and 2 or 11))*2*math.pi/(ring and 9 or #c.names-10)
+   radius=radius*(ring and .70 or 1.36)
+  end
   s.player.x=s.player.x+radius*math.cos(angle)
   s.player.y=s.player.y+radius*math.sin(angle)
   if c.boss=="kethrezar" and c.slot%2==0 then
@@ -175,13 +181,19 @@ local function resetLocal(self,c)
  return true
 end
 local function makeHud(self)
- local f=CreateFrame("Frame",nil,self.frame);f:SetSize(390,32);f:SetPoint("TOPLEFT",self.viewport,"TOPLEFT",14,-60)
+ local f=CreateFrame("Frame",nil,self.frame);f:SetSize(654,34);f:SetPoint("TOPLEFT",self.viewport,"TOPLEFT",14,-60)
  f:SetFrameLevel(self.input.frame:GetFrameLevel()+70)
  EL.Theme.Panel(f,EL.Theme.colors.shell)
  local label=f:CreateFontString(nil,"OVERLAY");EL.Theme.Font(label,12,true);label:SetPoint("LEFT",f,"LEFT",10,0)
- label:SetWidth(300);label:SetJustifyH("LEFT")
+ label:SetWidth(286);label:SetJustifyH("LEFT")
  local b=UI.CreateButton(f,"Co-op",76,26,function() self:ShowWorldcoreCoop() end)
  b:SetPoint("RIGHT",f,"RIGHT",-4,0)
+ f.ping=UI.CreateButton(f,"Ping",142,26,function() EL.WorldcorePings.Arm(self) end)
+ f.ping:SetPoint("RIGHT",b,"LEFT",-5,0)
+ f.hold=UI.CreateButton(f,"",123,26,function()
+  if self.wcDuo and self.wcDuo.role=="host" then self:TogglePause() end
+ end)
+ f.hold:SetPoint("RIGHT",f.ping,"LEFT",-5,0)
  f.text=label
  self.wcDuoHud=f
  return f
@@ -191,13 +203,98 @@ local function showHud(self,c,d)
  local r=c.remote
  if self.modal and self.modal:IsShown() then hud:Hide();return end
  hud:Show()
+ local host=c.role=="host"
+ hud:SetWidth(host and 654 or 526)
+ hud.hold:SetShown(host)
+ if host then hud.hold:SetText(d.pause and tr("Resume raid","Raid fortsetzen") or tr("Pause raid","Raid pausieren")) end
+ hud.ping:SetText(EL.WorldcorePings.Caption(self))
  local status=d.out=="w" and tr("Boss defeated","Boss besiegt") or d.out=="f" and tr("Raid wipe","Raid-Wipe")
   or d.blocked and tr("Paused","Pausiert") or tr("Group","Gruppe")
+ if d.leadPaused then status=tr("Leader pause","Raidpause")
+ elseif d.waiting and d.out=="p" then status=status.." P"..d.waiting end
  local mate=("  |  P%d / %d"):format(c.slot,#c.names)
  local boss=c.role=="guest" and r and r.boss or hp(d.model.state,d.id)
  hud.text:SetText(("%s  |  Boss %.0f%%  |  Raid %.0f%%%s"):format(status,boss,d.raid or 100,mate))
 end
+-- Additional participants are projected into the same camera as the fight.
+-- Reserve native actor slots for tanks and the existing encounter models.
+local function createMarker(parent)
+ local f=CreateFrame("Frame",nil,parent)
+ f:SetSize(14,24);f:EnableMouse(false)
+ local function part(x,y,w,h,r,g,b)
+  local t=f:CreateTexture(nil,"ARTWORK")
+  t:SetTexture("Interface\\AddOns\\EncounterLab\\Media\\RoundedMask.tga")
+  t:SetVertexColor(r,g,b,1)
+  t:SetSize(w,h);t:SetPoint("BOTTOM",f,"BOTTOM",x,y)
+  return t
+ end
+ part(0,0,14,4,.05,.12,.19)
+ part(-2,2,3,8,.28,.66,.92)
+ part(2,2,3,8,.28,.66,.92)
+ f.body=part(0,8,11,10,.31,.89,1)
+ part(0,18,6,6,.86,.97,1)
+ local label=f:CreateFontString(nil,"OVERLAY")
+ EL.Theme.Font(label,11,true)
+ label:SetPoint("BOTTOM",f,"TOP",0,1)
+ f.text=label
+ return f
+end
+function W.HideRaid(scene)
+ local pool=scene.coopMarkers
+ if pool and scene.coopLast then
+  for _,f in pairs(pool) do f:Hide() end
+  scene.coopLast=nil
+ end
+end
+function W.DrawRaid(scene,s,scale,capacity,renderer)
+ local last=s and s.coopLast
+ if not last or last<=capacity then
+  if scene.coopMarkers then W.HideRaid(scene) end
+  return
+ end
+ local r=renderer or scene
+ local pool=scene.coopMarkers or {}
+ scene.coopMarkers=pool
+ local p=s.player
+ for i=capacity+1,last do
+  local a=s.coopActors[i]
+  local f=pool[i]
+  local x,y,z
+  if a and (not a.gateIndex or a.gateIndex==(p.subrealm and s.gateIndex or 0)) then
+   x,y,z=r:Project(a.x*scale,a.y*scale,a.z or 0)
+  end
+  if x and x>=6 and x<=r.width-6 and y>=0 and y<=r.height-8 then
+   if not f then f=createMarker(r.overlay);pool[i]=f end
+   local size=math.floor(math.min(1.35,math.max(.78,2.4*math.abs(r.ky)/(24*z)))*10+.5)/10
+   if f.size~=size then f:SetScale(size);f.size=size end
+   local px,py=math.floor(x+.5),math.floor(y+.5)
+   if px~=f.px or py~=f.py or f.anchorScale~=size then
+    f:ClearAllPoints();f:SetPoint("BOTTOM",r.overlay,"BOTTOMLEFT",px/size,py/size)
+    f.px,f.py,f.anchorScale=px,py,size
+   end
+   if f.slot~=a.label or f.team~=a.group then
+    f.slot,f.team=a.label,a.group
+    f.text:SetText(a.group and (a.label.." / "..EL.KethrezarFight.TeamLetter(a.group)) or a.label)
+    if a.group==2 then f.body:SetVertexColor(1,.75,.32,1) else f.body:SetVertexColor(.31,.89,1,1) end
+   end
+   local other=a.group and (not a.inside)~=(not p.inside)
+   if f.other~=other then f:SetAlpha(other and .42 or 1);f.other=other end
+   if not f:IsShown() then f:Show() end
+  elseif f then f:Hide() end
+ end
+ if scene.coopLast and last<scene.coopLast then
+  for i=last+1,scene.coopLast do if pool[i] then pool[i]:Hide() end end
+ end
+ scene.coopLast=last
+end
 local function shareActors(c,s,d,dt,now)
+ if #c.names>8 then
+  -- Throttle only remote animation. Keep the camera and local input live.
+  if d.visualAt and now<d.visualAt then return end
+  local rate=dt>.04 and 12 or #c.names>20 and 20 or 30
+  dt=d.visualTime and now-d.visualTime or dt
+  d.visualTime,d.visualAt=now,now+1/rate
+ end
  local actors=s.coopActors or {}
  s.coopActors=actors
  local n=2
@@ -205,7 +302,7 @@ local function shareActors(c,s,d,dt,now)
   if i~=c.slot then
    n=n+1
    local r=c:Remote(i)
-   if not r or now-r.at>2.8 then actors[n]=nil
+   if not r or now-r.at>d.stale then actors[n]=nil
    else
     local a=actors[n]
     if not a then a={x=r.x,y=r.y,z=r.z,role="ranged",coop=true,label="P"..i};actors[n]=a end
@@ -217,7 +314,7 @@ local function shareActors(c,s,d,dt,now)
    end
   end
  end
- s.coopActor=actors[3]
+ s.coopActor,s.coopLast=actors[3],n
 end
 local function localPause(self,d,s)
  if self.modal and self.modal:IsShown() or self.selectingEncounter or self.options.fullscreen and self.menuVisible then return true end
@@ -278,20 +375,27 @@ function UI:Update(dt)
   d=self.wcDuoRun
  end
  local s,id,r=d.model.state,d.id,c.remote
+ -- Allow two missed updates in large groups before freezing everyone.
+ d.stale=d.players>8 and 4 or 2.8
  local now=GetTime()
+ d.leadPaused=c.role=="host" and d.pause or c.role=="guest" and r and r.leadPaused
+ -- A leader hold supersedes a manual guest pause. Never release a local
+ -- text-focus, loading or menu stop on another player's command.
+ if c.role=="guest" and d.leadPaused and not d.focusPause then d.pause=nil end
  local mine=localPause(self,d,s)
  d.blocked=mine or d.out~="p"
  local failed=false
  if c.role=="host" then
+  d.waiting=nil
   d.raid=s[raidKey(id)] or 100
   for i=2,#c.names do
    local state=c:Remote(i)
-   if not state or state.paused or now-state.at>2.8 then d.blocked=true end
+   if not state or state.paused or now-state.at>d.stale then d.blocked=true;d.waiting=d.waiting or i end
    if state then
     d.raid=math.min(d.raid,state.raid)
     if state.outcome=="f" then failed=true end
     local prior=d.appliedBy[i] or 0
-    if state.damage>prior then
+    if state.damage>prior and not d.leadPaused then
      local damage=state.damage-prior
      d.appliedBy[i]=state.damage
      d.applied=d.applied+damage
@@ -300,7 +404,7 @@ function UI:Update(dt)
    end
   end
  else
-  d.blocked=d.blocked or not r or r.paused or now-r.at>2.8
+  d.blocked=d.blocked or not r or r.paused or now-r.at>d.stale
   if r then d.raid=r.raid;setGuestHealth(s,d,r);d.out=r.outcome end
  end
  local broadcastPause=d.blocked
@@ -315,7 +419,9 @@ function UI:Update(dt)
   local correction=(lead-(s.time or 0))*math.min(1,dt*3)
   step=math.max(0,math.min(.20,step+math.min(step,correction)))
  end
+ s.coopFrozen=d.blocked or nil
  rawUpdate(self,d.blocked and 0 or step)
+ if self.wcDuoRun~=d then return end
  local current=outcome(s,id)
  if c.role=="host" and d.out=="p" then
   if current=="f" or failed then d.out="f"
@@ -325,9 +431,30 @@ function UI:Update(dt)
  -- pause here would deadlock the group on resume.
  c.localState=publish(s,id,d.damage,(c.role=="host" and broadcastPause) or localPause(self,d,s),c.role=="host" and d.raid or s[raidKey(id)] or 100,
   c.role=="host" and d.out or current)
+ c.localState.leadPaused=c.role=="host" and d.pause and d.out=="p"
  if c.role=="guest" and d.damagePhase then c.localState.mechanic=d.damagePhase end
  if d.out~="p" and not d.endShown then d.endShown=true;roundEnd(self,d) end
+ EL.WorldcorePings.Draw(self,c,d,now)
  showHud(self,c,d)
+end
+local function showRoster(self,c)
+ local labels=self.wcRosterLabels or {}
+ self.wcRosterLabels=labels
+ for i,name in ipairs(c.names) do
+  local f=labels[i]
+  if not f then
+   f=self.modal:CreateFontString(nil,"OVERLAY")
+   EL.Theme.Font(f,12,true);f:SetWidth(188);f:SetHeight(17)
+   f:SetJustifyH("LEFT");f:SetWordWrap(false)
+   f:SetPoint("TOPLEFT",self.modal,"TOPLEFT",22+(i-1)%3*198,-103-math.floor((i-1)/3)*18)
+   labels[i]=f
+  end
+  if i==c.slot then f:SetTextColor(1,.80,.36)
+  elseif i==1 then f:SetTextColor(.36,.88,1)
+  else f:SetTextColor(.85,.90,.97) end
+  f:SetText(("P%d  %s"):format(i,name));f:Show()
+  self.modalWidgets[#self.modalWidgets+1]=f
+ end
 end
 function UI:ShowWorldcoreCoop(notice)
  if InCombatLockdown() then return end
@@ -337,21 +464,19 @@ function UI:ShowWorldcoreCoop(notice)
  local ready=c and c.confirmed
  self.modalPage="wcDuo";self.wcDuoLatch=ready;self.wcDuoOffer=c and c.sid;self.wcDuoProblem=c and c.sendProblem
  self.wcRoster=c and c.revision
- self.modal:SetHeight(c and c.role=="host" and c.confirmed and 430 or 338)
- self.modalBody:SetHeight(100)
- local info=notice or tr("2–8 players out of combat. Use the same build and WoW group. The leader hosts, everyone else joins. Shared timing, movement and boss progress. Personal mechanics run locally.",
-  "2–8 Spieler außerhalb des Kampfes, gleiche Version und WoW-Gruppe. Die Leitung hostet, alle anderen treten bei. Zeit, Bewegung und Bossfortschritt sind gemeinsam. Persönliche Mechaniken laufen lokal.")
+ local top=c and math.max(155,118+18*math.ceil(#c.names/3)) or 184
+ local leave=top+(c and c.role=="host" and ready and 170 or 0)
+ self.modal:SetHeight(c and leave+92 or 298)
+ self.modalBody:SetHeight(c and 40 or 100)
+ local info=notice or tr("2–30 players out of combat. Use the same build and WoW group. The leader hosts, everyone else joins. Shared timing, movement and boss progress. Personal mechanics run locally.",
+  "2–30 Spieler außerhalb des Kampfes, gleiche Version und WoW-Gruppe. Die Leitung hostet, alle anderen treten bei. Zeit, Bewegung und Bossfortschritt sind gemeinsam. Persönliche Mechaniken laufen lokal.")
  if c then
   local link=ready and ((c.direct and tr("Direct pair","Direktes Duo") or tr("Group","Gruppe"))..("  %d/%d  ·  P%d"):format(#c.names,c.direct and 2 or W.limit,c.slot))
    or c.role=="guest" and c.sid and tr("Host found. Confirming join.","Host gefunden. Warte auf Bestätigung.")
    or c.role=="guest" and tr("Looking for the host.","Suche nach dem Host.")
    or tr("Waiting for players.","Warte auf Mitspieler.")
   info=c.sendProblem and not ready and linkError(c.sendProblem) or link
-  if #c.names>1 then
-   for i,name in ipairs(c.names) do
-    info=info..((i-1)%4==0 and "\n" or "    ").."P"..i.." "..name:match("^[^-]+")
-   end
-  end
+  if not ready and #c.names>1 then info=info..("  %d/%d"):format(#c.names,W.limit) end
   info=info.."\n"..tr("All players need this build. Check the link with /el coopstatus.",
    "Alle brauchen diese Version. Verbindung prüfen mit /el coopstatus.")
  end
@@ -361,17 +486,17 @@ function UI:ShowWorldcoreCoop(notice)
   self:ModalButton(tr("Join","Beitreten"),320,184,286,function() self:WorldcoreCoopConnect(false) end)
  elseif c.role=="host" and c.confirmed then
   for i,id in ipairs(W.order) do
-   self:ModalButton(W.names[i],22+(i-1)%2*298,164+math.floor((i-1)/2)*41,286,function()
+   self:ModalButton(W.names[i],22+(i-1)%2*298,top+math.floor((i-1)/2)*41,286,function()
     if self.wcDuo==c and c:Start(id) then self:CloseModal();c:Tick() end
    end)
   end
  end
  if c then
-  local y=c.role=="host" and c.confirmed and 337 or 225
-  self:ModalButton(tr("Leave co-op","Koop verlassen"),22,y,286,function() endSession(self,true);self:ShowWorldcoreCoop() end)
+  self:ModalButton(tr("Leave co-op","Koop verlassen"),22,leave,286,function() endSession(self,true);self:ShowWorldcoreCoop() end)
   if self.wcDuoRun and self.wcDuoRun.out=="p" then
-   self:ModalButton(tr("Back to pull","Zurück zum Pull"),320,y,286,function() self:CloseModal() end)
+   self:ModalButton(tr("Back to pull","Zurück zum Pull"),320,leave,286,function() self:CloseModal() end)
   end
+  if #c.names>1 then showRoster(self,c) end
  end
 end
 function UI:WorldcoreCoopConnect(host)
@@ -385,6 +510,7 @@ function UI:WorldcoreCoopConnect(host)
    or tr("Join the leader's WoW group before joining the drill.","Tritt zuerst der WoW-Gruppe der Trainingsleitung bei."))
   return
  end
+ self:EndWorldcoreLab()
  self.wcDuo=c
  self:ShowWorldcoreCoop()
 end
@@ -404,17 +530,29 @@ local rawHide,rawPause,rawRevive,rawFocus=UI.OnHide,UI.TogglePause,UI.Revive,UI.
 function UI:PauseForFocus(reason)
  local d=self.wcDuoRun
  if not d then return rawFocus(self,reason) end
- d.pause=true;self.input:Release();self:Notice(reason)
+ d.pause,d.focusPause=true,true;self.input:Release();self:Notice(reason)
 end
 function UI:OnHide() endSession(self,true);return rawHide(self) end
 function UI:TogglePause()
  local d=self.wcDuoRun
  if d then
+  local c=self.wcDuo
+  if not c or c.phase~="running" or c.epoch~=d.epoch or d.out~="p" or c.env.blocked() then return end
+  if c.role=="guest" and c.remote and c.remote.leadPaused and not d.focusPause then
+   self:Notice(tr("The leader has paused the raid.","Die Raidleitung hat pausiert."));return
+  end
   local sim=d.id=="azhemoth" and d.model
   if not d.pause and sim and sim.state.status=="paused" and not self.menuVisible and not (self.modal and self.modal:IsShown()) then
    if self.loadingScene or self.renderFailure then self:Notice(tr("Arena not ready yet.","Arena noch nicht bereit."));return end
    sim:SetPaused(false)
   else d.pause=not d.pause end
+  d.focusPause=nil
+  if d.pause then d.blocked=true end
+  if c.role=="host" and c.localState then
+   c.localState.leadPaused=d.pause
+   c.localState.paused=localPause(self,d,d.model.state) or d.waiting~=nil
+   c:Tick()
+  end
   self.input:Clear();self.input:Acquire();return
  end
  return rawPause(self)

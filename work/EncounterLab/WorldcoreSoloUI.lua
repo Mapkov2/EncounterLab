@@ -17,7 +17,7 @@ local function make(self,cfg)
    self.modalBody:SetText(g.card.action:GetText().."\n\n"..g.card.situation:GetText().."\n\n"..g.card.next:GetText())
    self:ModalButton(tr("Back to fight","Zurück zum Kampf"),22,216,240,function() self:CloseModal() end)
   end,
-  defend=function() if self.wcSoloFight then self.wcSoloFight:Defensive() end end,
+  defend=function() if self.wcSoloFight and not self.wcSoloPaused then self.wcSoloFight:Defensive() end end,
   retry=function() self:Start(true) end})
  g.shoot=UI.CreateButton(hud,tr("Shoot / F","Schuss / F"),105,28,function() self:UseSelectedAbility() end)
  g.shoot:SetPoint("BOTTOMLEFT",hud,"BOTTOMLEFT",12,16)
@@ -39,6 +39,7 @@ local function make(self,cfg)
  return g
 end
 function UI:ShowWorldcoreSoloPractice()
+ if self.labRun then return self:LabSetup() end
  local cfg=assert(selected(self))
  self:Modal(cfg.short..tr(": Practice",": Übungen"))
  self.modal:SetHeight(185+41*#cfg.checkpoints);self.modalBody:SetHeight(72)
@@ -194,7 +195,7 @@ function UI:Update(elapsed)
   local x,y=self:WorldcoreSoloGroundPoint(GetCursorPosition())
   if x then s.previewDomeAim={x=x/cfg.fight.scale,y=y/cfg.fight.scale} else s.previewDomeAim=nil end
  else s.previewDomeAim=nil end
- g.scene:Draw(s,self.camera,modal or inMenu or self.wcSoloPaused or s.result or not fight)
+ g.scene:Draw(s,self.camera,modal or inMenu or self.wcSoloPaused or s.coopFrozen or s.result or not fight)
  local card=g.card
  card.panel:SetShown(not modal);card.boss:SetShown(not modal)
  card.button:SetShown(fight~=nil and not s.result)
@@ -222,6 +223,10 @@ function UI:Update(elapsed)
  g.shoot:ClearAllPoints();g.shoot:SetPoint("BOTTOMLEFT",g.hud,"BOTTOMLEFT",12,y+10)
  g.practice:ClearAllPoints();g.practice:SetPoint("BOTTOMRIGHT",g.hud,"BOTTOMRIGHT",-12,y+10)
  g.shoot:SetShown(fight~=nil and not modal and not s.result);g.practice:SetShown(not modal)
+ if g.melee~=s.melee then
+  g.melee=s.melee
+  g.shoot:SetText(s.melee and tr("Strike","Angriff") or tr("Shoot / F","Schuss / F"))
+ end
  if g.cast then
   local spell,remaining,span=cfg.cast(self,s)
   g.cast:SetShown(not not (fight and not modal and not s.result and spell))

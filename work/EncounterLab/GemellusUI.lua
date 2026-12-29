@@ -3,6 +3,8 @@ local F=EL.GemellusFight
 local function tr(en,de) return (GetLocale and GetLocale()=="deDE") and de or en end
 local function both(en,de) return function() return tr(en,de) end end
 local reasons={
+ splash={"Your Sear hit a teammate. Keep the blue circle clear for every pulse.",
+  "Dein Sear traf einen Mitspieler. Halte den blauen Kreis bei jedem Puls frei."},
  fall={"You fell off the platform. Move inward before the next Gravity Pulse.",
   "Du bist von der Plattform gefallen. Geh vor dem nächsten Gravity Pulse weiter nach innen."},
  empower={"Empowered Gravity Pulse knocked you farther than the normal version. Start farther inside and run back between pulses.",
@@ -15,8 +17,6 @@ local reasons={
   "Dich hat der Cosmic Rip eines Mitspielers erwischt. Verteil dich, sobald die violetten Kreise erscheinen."},
  zone={"You walked through a Null Zone. Go around the dark pool, even when the boss is elsewhere.",
   "Du bist in eine Null Zone gelaufen. Umgeh die dunkle Pfütze, auch wenn der Boss woanders steht."},
- tank={"Galactic Blast caught you beside the active tank. Give the tanks space to swap.",
-  "Galactic Blast hat dich neben dem aktiven Tank erwischt. Lass beiden Tanks Platz zum Wechseln."},
  failure={"Silent Oblivion completed. Interrupt Mercurial Gemellus; a successful kick splits the enemy but not the total HP.",
   "Silent Oblivion ging durch. Kick Mercurial Gemellus. Der Kick teilt das Add, aber nicht seine gesamten verbleibenden Lebenspunkte."},
  repeated={"This constellation was already broken. Pick an unused layout and stand on your assigned marker.",
@@ -41,11 +41,12 @@ local function coach(s)
   if t and t>=s.time and (not at or t<at) then at,next=t,which end
  end
  local z=s.proliferate
- local mark,ownSear
+ local mark,ownSear,rip,sear
  for _,m in ipairs(s.markers) do
   if m.from==p then
    if m.key=="rip" then mark=m elseif m.key=="sear" then ownSear=m end
-  end
+  elseif m.key=="rip" then rip=true
+  elseif m.key=="sear" then sear=true end
  end
  if z then event(F.names.stars,z.ends) end
  for _,e in ipairs(s.events) do if F.names[e.key] then event(F.names[e.key],e.at) end end
@@ -56,7 +57,12 @@ local function coach(s)
  elseif s.enraged then
   name=F.names.enrage
   action=tr("Burn now. The raid is taking increasing damage.","Jetzt Schaden. Der Raid bekommt immer mehr Schaden.")
-  detail=tr("The enrage follows an invalid or repeated constellation.","Bei einer ungültigen oder wiederholten Konstellation beginnt der Enrage.")
+  detail=s.wave>#F.layouts and why("fourth") or tr("The enrage follows an invalid or repeated constellation.","Bei einer ungültigen oder wiederholten Konstellation beginnt der Enrage.")
+ elseif z and z.final then
+  name=F.names.stars
+  action=tr("Finish Gemellus now. Stay in range.","Besieg Gemellus jetzt. Bleib in Reichweite.")
+  detail=tr("No constellation remains. Enrage starts when this cast ends.","Keine Konstellation mehr übrig. Am Ende dieses Casts beginnt der Enrage.")
+  badge=tr("FINAL CAST","LETZTER CAST")
  elseif z then
   name=F.names.stars
   local layout=F.names[s.plan] or tr("No layout left","Keine Formation mehr übrig")
@@ -78,7 +84,7 @@ local function coach(s)
   action=tr("YOUR SEAR: spread away from others. The circle follows you.","DEIN SEAR: Geh auf Abstand. Der Kreis folgt dir.")
   detail=tr("It pulses for six seconds and leaves no pool.","Er tickt sechs Sekunden lang und hinterlässt keine Pfütze.")
   badge=tr("ON YOU","AUF DIR")
- elseif s.constellation and not s.constellation.shieldDown then
+ elseif s.constellation and not s.constellation.shieldDown and not mark and #s.pulses==0 then
   name="Shield of Many"
   action=tr("Switch to the constellation adds while the boss is shielded.",
    "Wechsel auf die Konstellations-Adds, solange der Boss geschützt ist.")
@@ -94,9 +100,10 @@ local function coach(s)
    badge=tr("ON YOU","AUF DIR")
   elseif #s.pulses>0 then
    name=F.names.gravity
-   action=tr("Move inward against Gravity Pulse.","Lauf gegen Gravity Pulse nach innen.")
-   detail=s.shattered.swarm and tr("Empowered: stronger knockback. Don't stand near the ledge.",
-     "Verstärkt: stärkerer Rückstoß. Steh nicht nah an der Kante.")
+   action=#s.pulses>1 and tr("Get between the two push sources.","Stell dich zwischen die beiden Rückstöße.")
+    or tr("Move inward against Gravity Pulse.","Lauf gegen Gravity Pulse nach innen.")
+   detail=s.pulses[1].empowered and tr("Each push is stronger. Leave room behind you.",
+     "Jeder Schub wird stärker. Lass hinter dir Platz.")
     or tr("There are several pushes, not just the first one.","Es gibt mehrere Rückstöße, nicht nur den ersten.")
   elseif cast then
    name=cast.role=="mercurial" and F.names.silence or F.names.sear
@@ -109,13 +116,19 @@ local function coach(s)
    action=tr("The healers are clearing a heal absorb. Avoid extra damage.",
     "Die Heiler müssen Wrack wegheilen. Vermeid Zusatzschaden.")
    detail=tr("Use Personal if Wrack overlaps another hit.","Zieh Personal, wenn Wrack mit einem Treffer überlappt.")
-  elseif #s.markers>0 then
+  elseif rip then
+   name=F.names.rip
+   action=tr("Avoid purple Rip circles.","Meide die violetten Rip-Kreise.")
+   detail=sear and tr("Rip leaves a pool. Dodge blue Sear too.","Rip bleibt als Pfütze. Meide auch blaue Sear-Kreise.")
+    or tr("Rip leaves a pool.","Rip hinterlässt eine Pfütze.")
+  elseif sear then
    name=F.names.sear
    action=tr("Stay out of the blue Sear circles.","Bleib aus den blauen Sear-Kreisen.")
-   detail=tr("Sear isn't a pool. Keep the existing dark Null Zones clear.","Sear hinterlässt keine Pfütze. Umgeh die vorhandenen dunklen Null Zones.")
+   detail=tr("Sear leaves no pool. Avoid Null Zones.","Sear hinterlässt keine Pfütze. Meide Null Zones.")
   else
    name=F.names.dust
-   action=tr("Keep shooting. Plan the next unused constellation.","Schieß weiter. Plane die nächste unbenutzte Konstellation.")
+   action=s.shatterCount==3 and tr("Finish Gemellus before the fourth cast ends.","Besieg Gemellus vor Ende des vierten Casts.")
+    or tr("Keep attacking. Plan the next unused constellation.","Greif weiter an. Plane die nächste unbenutzte Konstellation.")
    detail=tr("Each broken constellation increases damage taken by Gemellus by 20%%.","Jede gebrochene Konstellation erhöht den Schaden auf Gemellus um 20%%."):format()
   end
  end
@@ -130,7 +143,7 @@ EL.WorldcoreSoloSpecs.gemellus={
  cast=function(ui,s)
   if s.proliferate then return F.names.stars,math.max(0,s.proliferate.ends-s.time),9 end
   local a=F.FindCast(s)
-  if a then return (a.role=="mercurial" and F.names.silence or F.names.sear).." / "..("Kick [%s]"):format(ui.input:BindingLabel("kick")),math.max(0,a.ends-s.time),4 end
+  if a then return (a.role=="mercurial" and F.names.silence or F.names.sear).." / "..("Kick [%s]"):format(ui.input:BindingLabel("kick")),math.max(0,a.ends-s.time),a.duration end
  end,
  action=function(ui,id)
   local f=ui.wcSoloFight
@@ -143,8 +156,8 @@ EL.WorldcoreSoloSpecs.gemellus={
      or tr("This formation is locked for the current cast.","Die Aufstellung steht für diesen Cast bereits fest.")) end
   end
  end,
- help=both("Heroic / Ranged DPS. Choose an unused constellation below, then physically take your star marker. Kick Mercurial to split it. Drag Rip outward and move inward for Gravity Pulse.",
-  "Heroisch / Range-DD. Wähle unten eine unbenutzte Konstellation und lauf zu deinem Sternmarker. Kick Mercurial zum Teilen. Rip nach außen, bei Gravity Pulse nach innen."),
+ help=both("Heroic / DPS. Choose an unused constellation and take your star marker. Kick Mercurial, then cleave the copies together at the boss. Take Rip out and move inward for Gravity Pulse.",
+  "Heroisch / DD. Wähle eine freie Konstellation und lauf zu deinem Stern. Kick Mercurial und cleave die Kopien zusammen am Boss. Rip nach außen, bei Gravity Pulse nach innen."),
  checkpoints={{"pull",both("Full pull","Ganzer Pull"),both("Pull","Pull")},
   {"stars",both("First Proliferate: spread","Erstes Proliferate: Spread"),both("Spread","Spread")},
   {"swarm",both("Leader of the Swarm","Leader of the Swarm"),both("Swarm","Swarm")},

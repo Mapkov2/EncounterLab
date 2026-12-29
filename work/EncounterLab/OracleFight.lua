@@ -3,6 +3,7 @@ local F={}; F.__index=F; EL.OracleFight=F
 local min,max,sqrt,sin,cos,pi,abs=math.min,math.max,math.sqrt,math.sin,math.cos,math.pi,math.abs
 local dt=1/60
 F.scale=33
+F.beamHalfAngle=.13
 F.names={rift="Riftshred",hole="Black Hole",threads="Cosmic Threads",discharge="Dark Discharge",
  phantom="Devour Soul",burst="Phantasmal Burst",shade="Ravenous Shade",calamity="Calamity Foretold",
  rally="Rally the Light",blind="Blinding Light",hammer="Light's Hammer",leap="Ardent Leap",
@@ -72,9 +73,14 @@ local function enter(s,phase)
  table.sort(s.events,function(a,b) return a.at==b.at and a.key<b.key or a.at<b.at end)
  s.index,s.adds,s.rifts,s.zones,s.dangers,s.threads,s.bursts=1,{},{},{},{},{},{}
  s.nextWhisper=s.time+3;s.currentCast=nil;s.beam=nil;s.mind=nil
- s.discharge=nil;s.shift=nil;s.nextVision=nil;s.energy=0;s.devourAbsorb=0;s.devourLink=nil
+ s.discharge=nil;s.shift=nil;s.nextVision=nil;s.energy=0;s.devourAbsorb=0;s.devourLink=nil;s.reposition=nil
  s.player.goal=nil;s.silenced=0;s.disorientedUntil=0;s.mistSilence=0;s.nextKick=s.time
- s.boss=unit(0,phase==1 and .18 or .09,"boss")
+ s.boss=unit(0,phase==1 and .78 or .09,"boss")
+ if phase==1 then
+  s.boss.yaw=-pi/2
+  for i=1,2 do s.raid[i].x,s.raid[i].y=(i==1 and .11 or -.11),s.boss.y-.15 end
+ end
+ s.controlLoss=nil;s.consumed=nil;s.bleed=nil;s.activeHoles=0;s.nextCare=0
  s.bossHP=phase==1 and 100 or phase==4 and (s.oracleHP or 62) or 100
  if phase==2 or phase==3 then s.deadline=s.time+(phase==2 and 66.8 or 59) end
  s.history[#s.history+1]={phase=phase,at=s.time,hp=s.bossHP}
@@ -92,6 +98,12 @@ function F.New(seed,chapter)
   s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged")
  end
  enter(s,phase)
+ if chapter=="pairs" then
+  s.time=schedules[1].phantom[1]-1
+  s.nextWhisper,s.bossHP=27,92
+  s.player.y=.42
+  while s.events[s.index].at<s.time do s.index=s.index+1 end
+ end
  return setmetatable({state=s,avatar=EL.Simulation.NewAvatar(),acc=0},F)
 end
 local function marker(s,k,p,r,wait,target)
@@ -113,13 +125,15 @@ local function newRifts(s,n)
 end
 local function invocation(s,k,n)
  local ph=k=="phantom"
- local player=assignment(s,n+1)
+ local paired=ph and s.chapter=="pairs"
+ local player=paired or assignment(s,n+1)
  local spot=rand(s,4)
  for i=1,(ph and 4 or 3) do
   local a=spawn(s,k,point((i-.7)*2*pi/4+.12*rand(s,4),.79),ph and 1000 or 51)
   a.target=player and i==(ph and spot or ((spot-1)%3+1)) and s.player or s.raid[i+4]
   a.slot=i
-  a.kickAt=s.time+(ph and (4.0+(i-1)*3.35) or 0)
+  a.wave=paired and (i<=2 and 1 or 2) or nil
+  a.kickAt=s.time+(paired and (a.wave==1 and 4 or 9) or ph and (4+(i-1)*3.35) or 0)
   a.ends=s.time+(ph and 18.2 or 25)
   if ph then
    a.castStart=s.time
@@ -131,24 +145,25 @@ local function event(s,e)
  local t,p,k,n=s.time,s.player,e.key,e.n
  if k=="rift" then newRifts(s,n)
  elseif k=="threads" then
-  for _,r in ipairs(s.rifts) do
-   if r.mass>0 and not r.hole then
-    local a=ang(r,center)
-    s.threads[#s.threads+1]={a=point(a+pi,.96),b=point(a,.96),start=t,active=t+3.0,ends=t+5.25}
-   end
+  -- The lines target player positions even when every rift was soaked.
+  for i=1,4 do
+   local a=ang(i==1 and p or s.raid[i+3],center)
+   s.threads[#s.threads+1]={a=point(a+pi,.943),b=point(a,.943),start=t,active=t+3.0,ends=t+5.25}
   end
  elseif k=="discharge" then
   local a=s.raid[1+(n%2)]
-  local m=marker(s,k,a,.24,3,a);m.n=n;s.discharge=m
+  local m=marker(s,k,a,12/F.scale,3,a);m.n=n;s.discharge=m
+  a.dischargeUntil=m.ends+5;a.dischargeSide=n%2==0 and 1 or -1
  elseif k=="phantom" or k=="shade" then invocation(s,k,n)
  elseif k=="calamity" then s.shift=t+6.0;s.currentCast={key=k,start=t,ends=s.shift}
  elseif k=="rally" then
   s.rallyCount=s.rallyCount+1
   local a=.95+n*1.83
   for i=1,2 do
-   local m=spawn(s,"mage",point(a+.38*i,.68),48)
+   local m=spawn(s,"mage",point(a+(i==1 and -.38 or .38),.68),48)
+   m.nextPulse=t+1
    m.castStart=t+2.0;m.ends=t+5.8+.76*(i-1);m.assigned=i==1 and assignment(s,n)
-   local w=spawn(s,"warrior",point(a-.36*i,.71),53)
+   local w=spawn(s,"warrior",point(a+(i==1 and -.13 or .13),.71),53)
    w.leapAt=t+3.2+i*.68
   end
  elseif k=="hammer" then
@@ -165,7 +180,8 @@ local function event(s,e)
   end
  elseif k=="waves" then
   local a=rand(s,12)*pi/6
-  for i=1,2 do local m=marker(s,k,s.boss,.97,2.4);m.dir=a+i*pi;m.width=pi/4 end
+  local far=.943+sqrt(dist(s.boss,center))+1e-8
+  for i=1,2 do local m=marker(s,k,s.boss,far,2.4);m.dir=a+i*pi;m.width=pi/4 end
  elseif k=="release" then
   local a=ang(p,s.boss);local v=point(a,.18)
   p.x,p.y=p.x+v.x,p.y+v.y;hurt(s,16)
@@ -173,7 +189,7 @@ local function event(s,e)
   s.beam={start=t,active=t+2.25,ends=t+10.5,base=ang(p,s.boss),dir=rand(s,3)==1 and -1 or 1}
   s.beamSweeps=s.beamSweeps+1
  elseif k=="mind" then
-  s.mind=marker(s,k,s.raid[1],.205,6,s.raid[1])
+  s.mind=marker(s,k,s.raid[1],8/F.scale,6,s.raid[1])
  end
 end
 local function isCast(a,t)
@@ -190,12 +206,13 @@ function F.ActiveCast(s)
  end
  return s.currentCast
 end
+local function conflicting(a,b) return not a.wave or a.wave~=b.wave end
 local function snap(s,a,npc)
  local t=s.time
  for _,o in ipairs(s.bursts) do
-  if o.ends>t and not npc then record(s,"burst","stacked");break end
+  if o.ends>t and not npc and conflicting(a,o) then record(s,"burst","stacked");break end
  end
- s.bursts[#s.bursts+1]={ends=t+3,next=t+1,ticks=3}
+ s.bursts[#s.bursts+1]={ends=t+3,next=t+1,ticks=3,wave=a.wave}
  if a.target==s.player then s.devourAbsorb=0;s.devourLink=nil end
  remove(a,t)
 end
@@ -219,22 +236,38 @@ function F:Defensive()
   s.personal,s.defensiveReady=s.time+6,s.time+45;return true
  end
 end
-function F:Damage()
- local s=self.state
- if s.result or s.nextShot>s.time or abilitiesBlocked(s) or s.nextVision then return false end
- s.nextShot=s.time+.47;s.shots=s.shots+1;s.shotAt=s.time
+local addReach,bossReach=6/F.scale,8/F.scale
+local function attackTarget(s,melee)
+ if s.result or s.nextVision or s.bossHP<=0 then return end
  local nearest,best
  for _,a in ipairs(s.adds) do
   if a.hp>0 and (a.role=="mage" or a.role=="shade" or a.role=="warrior") then
    local d=dist(s.player,a)
-   if d<.24^2 and (not best or d<best) then nearest,best=a,d end
+   if melee and d<=addReach^2 or not melee and d<.24^2 then
+    if melee and a.role=="mage" and a.assigned and isCast(a,s.time) then return a,addReach end
+    if not best or d<best then nearest,best=a,d end
+   end
   end
  end
- if nearest then
+ if nearest then return nearest,addReach end
+ return s.boss,bossReach
+end
+function F.MeleeTarget(s) return attackTarget(s,true) end
+function F:Damage()
+ local s=self.state
+ if s.nextShot>s.time or abilitiesBlocked(s) then return false end
+ local nearest,reach=attackTarget(s,s.melee)
+ if not nearest or s.melee and not EL.InMelee(s,nearest,reach) then return false end
+ s.nextShot=s.time+.47;s.shots=s.shots+1;s.shotAt=s.time
+ if nearest~=s.boss then
   nearest.hp=max(0,nearest.hp-12)
   if nearest.hp==0 then nearest.deadAt=s.time end
- else s.bossHP=max(0,s.bossHP-(s.phase==1 and .07 or s.phase==4 and .12 or .31)) end
- s.shotTarget=nearest or s.boss
+ else
+  -- Offset the trip to rifts, hammer drops and Mind Crush, not missed hits.
+  local power=s.phase==1 and .07 or s.phase==4 and .12 or .31
+  s.bossHP=max(0,s.bossHP-(s.melee and 1.20*power or power))
+ end
+ s.shotTarget=nearest
  return true
 end
 local function lineHit(p,a,b,r)
@@ -248,8 +281,10 @@ end
 local function raidMove(s)
  local t=s.time
  for i,a in ipairs(s.raid) do
-  local aim=point((i/10)*2*pi,i<3 and .22 or .51)
-  if s.phase>=2 then aim=xy(aim.x+s.boss.x,aim.y+s.boss.y) end
+  local radius=i<3 and .22 or s.phase==3 and a.role=="healer" and .25 or .51
+  local aim=point((i/10)*2*pi,radius)
+  if s.phase>=2 then aim=xy(aim.x+s.boss.x,aim.y+s.boss.y)
+  elseif i<=2 then aim=xy(i==1 and .11 or -.11,s.boss.y-.15) end
   if s.phase==4 and s.beam and t<s.beam.ends then
    aim=point(F.BeamAngle(s.beam,t)+s.beam.dir*(.70+i*.09),i<=2 and .24 or .45+i*.019)
    aim.x,aim.y=aim.x+s.boss.x,aim.y+s.boss.y
@@ -270,20 +305,57 @@ local function raidMove(s)
   if s.mind and i>=2 then
    local q=point(i*pi/5,.08);aim=xy(s.mind.x+q.x,s.mind.y+q.y)
   end
-  if s.discharge and s.discharge.target==a then aim=point(pi*.56,.70) end
+  if s.phase==1 and t<(a.dischargeUntil or 0) then aim=xy(.64*a.dischargeSide,.46) end
   for _,m in ipairs(s.dangers) do
    if m.key=="hammer" and m.target==a then aim=point(pi*.14+m.start*.045,.80) end
+   if m.key=="waves" then
+    local turn=diff(ang(aim,m),m.dir)
+    if abs(turn)<m.width+.12 then
+     local q=point(m.dir+(turn<0 and -1 or 1)*(m.width+.12),radius)
+     aim=xy(m.x+q.x,m.y+q.y)
+    end
+   end
   end
   for _,a2 in ipairs(s.adds) do
    if a2.hp>0 and a2.role=="shade" and a2.target==a and (not duty or inside(a,a2,.16)) then
     aim=point(.4+i*2*pi/10+(t-a2.born)*.36,.41)
    end
   end
+  if s.phase==4 and not s.mind and not duty then
+   for _,z in ipairs(s.zones) do
+    if z.key=="mist" then
+     if inside(aim,z,z.r+.04) then
+      local q=point(ang(s.boss,z)+.10*i,z.r+.06)
+      aim=xy(z.x+q.x,z.y+q.y)
+     end
+     -- Steer around the pool when the straight route would cross it again.
+     if inside(a,z,z.r+.05) and (a.x-z.x)*(aim.x-a.x)+(a.y-z.y)*(aim.y-a.y)<0 then
+      local v=ang(a,z)
+      local q=point(v+(diff(ang(aim,z),v)<0 and -.42 or .42),z.r+.09)
+      aim=xy(z.x+q.x,z.y+q.y)
+     end
+    end
+   end
+  end
   move(a,aim,.32)
+ end
+end
+-- Two healers triage spirits by distance to Arator. A third spirit waits.
+local function triage(s)
+ s.nextCare=s.time+.25
+ for _,a in ipairs(s.adds) do a.healer=nil end
+ for i=3,4 do
+  local h,best=s.raid[i]
+  for _,a in ipairs(s.adds) do
+   if a.role=="memory" and a.hp>0 and not a.healer and s.time-a.born>=1.3
+    and inside(h,a,40/F.scale) and (not best or dist(a,s.boss)<dist(best,s.boss)) then best=a end
+  end
+  if best then best.healer=h end
  end
 end
 local function adds(s)
  local p,t=s.player,s.time
+ if s.phase==3 and t>=s.nextCare then triage(s) end
  for _,a in ipairs(s.adds) do
   if a.hp>0 then
    if a.role=="phantom" then
@@ -298,14 +370,19 @@ local function adds(s)
     a.hp=a.hp-dt*((t-a.born>3) and 5.2 or 0)
     if a.hp<=0 then remove(a,t)
     elseif inside(a,a.target,.053) then
-     if a.target==p then hurt(s,48,"shade","caught");s.silenced=t+2.8 end
+     if a.target==p then
+      record(s,"shade","caught");s.consumed={next=t+1,ticks=8}
+     end
      raidHit(s,5,"shade");remove(a,t)
     end
    elseif a.role=="mage" then
+    if a.nextPulse and t>=a.nextPulse then
+     a.nextPulse=a.nextPulse+1;hurt(s,2.4);raidHit(s,2.4,"rally")
+    end
     if a.ends then
      if not a.assigned and t>a.ends-.73 then a.ends=nil;a.kicked=true
      elseif t>=a.ends then
-      hurt(s,23,"blind","blind");s.silenced=t+3;raidHit(s,17,"blind");a.ends=nil
+      record(s,"blind","blind");s.disorientedUntil=t+10;s.controlLoss="blind";a.ends=nil
      end
     end
     a.hp=a.hp-dt*4.9
@@ -321,10 +398,13 @@ local function adds(s)
     if a.hp<=0 then remove(a,t) end
    elseif a.role=="memory" then
     move(a,s.boss,.115)
-    if t-a.born>1.3 then a.healer=s.raid[3+(a.id%2)];a.heal=a.heal+dt*(a.id%3==0 and 24 or 30) end
+    if a.healer then a.heal=a.heal+dt*46 end
     a.hp=max(1,min(100,a.heal))
     if a.heal>=100 then s.memoriesSaved=s.memoriesSaved+1;remove(a,t)
-    elseif inside(a,s.boss,.035) then raidHit(s,42,"memory");hurt(s,27,"memory");remove(a,t) end
+    elseif inside(a,s.boss,.035) then
+     raidHit(s,42,"memory");hurt(s,27,"memory");remove(a,t)
+     s.disorientedUntil=t+20;s.controlLoss="memory"
+    end
    end
   end
  end
@@ -343,18 +423,23 @@ local function ground(s)
     r.r=.044+r.mass*.092
     if r.mass==0 then s.riftsClosed=s.riftsClosed+1 end
     if r.mass>=1 then
-     r.hole=true;s.blackHoles=s.blackHoles+1
+     r.hole=true;s.blackHoles=s.blackHoles+1;r.next=t+1
+     -- Split the former three-second pressure budget over one-second ticks.
+     r.pulse=(s.activeHoles>0 and 4.7 or 2.6)/3
+     s.activeHoles=s.activeHoles+1
      if r.own then record(s,"hole","unsoaked") end
     end
    end
-   if own and not r.hole and t>=(r.next or 0) then
+   if r.hole and t+1e-8>=r.next then
+    r.next=r.next+1;hurt(s,2.3/3);raidHit(s,r.pulse,"hole")
+   elseif own and not r.hole and t>=(r.next or 0) then
     r.next=t+1;hurt(s,3.8)
    end
   end
  end
  for _,l in ipairs(s.threads) do
   if t>=l.active and t<l.ends and lineHit(p,l.a,l.b,.049) and t>=(s.threadTick or 0) then
-   s.threadTick=t+.55;hurt(s,18,"threads","threads")
+   s.threadTick=t+.50;hurt(s,18,"threads","threads")
   end
  end
  for i=#s.dangers,1,-1 do
@@ -364,20 +449,30 @@ local function ground(s)
    local hit=inside(p,m,m.r)
    local k=m.key
    if k=="discharge" then
-    s.zones[#s.zones+1]={key=k,x=m.x,y=m.y,r=m.r,ends=t+5};s.discharge=nil
+    s.zones[#s.zones+1]={key=k,x=m.x,y=m.y,r=m.r,ends=t+5,target=m.target};s.discharge=nil
    elseif k=="hammer" then
     s.zones[#s.zones+1]={key=k,x=m.x,y=m.y,r=m.r,ends=t+25,nextHeal=t+5.2,grace=t+1.25}
     if m.target==p and inside(m,s.boss,m.r+.055) then record(s,k,"healBoss") end
    elseif k=="mind" then
-    if not hit then hurt(s,21,k,"missedSoak");s.disorientedUntil=t+10
-    else hurt(s,10);s.mindSoaks=s.mindSoaks+1 end
-    s.zones[#s.zones+1]={key="mist",x=m.x,y=m.y,r=m.r,ends=t+18,grace=t+1.6};s.mind=nil
+    local count=hit and 1 or 0
+    for _,a in ipairs(s.raid) do if inside(a,m,m.r) then count=count+1 end end
+    if not hit then record(s,k,"missedSoak");s.disorientedUntil=t+10;s.controlLoss="shatteredMind"
+    else hurt(s,110/count);s.mindSoaks=s.mindSoaks+1 end
+    local mist={key="mist",x=m.x,y=m.y,r=m.r,ends=t+18,grace=t+1.6}
+    s.zones[#s.zones+1]=mist;s.mind=nil
+    -- Move the boss away from the actual soak after the sweep has finished.
+    local away=point(ang(s.boss,mist),.41)
+    local x,y=mist.x+away.x,mist.y+away.y
+    local limit=max(1,sqrt(x*x+y*y)/.38)
+    s.reposition={x=x/limit,y=y/limit,ends=mist.ends}
    elseif k=="waves" or k=="atone" then
     if k=="atone" then raidHit(s,8,k) end
     if hit and abs(diff(ang(p,m),m.dir))<(m.width or .51) then
      hurt(s,k=="waves" and 32 or 33,k,k);raidHit(s,k=="atone" and 13 or 3,k)
     end
-   elseif k=="leap" and hit then hurt(s,23,k,k);s.bleed=t+10 end
+   elseif k=="leap" and hit then
+    hurt(s,23,k,k);s.bleed={next=t+2,ticks=5,stacks=(s.bleed and s.bleed.stacks or 0)+1}
+   end
    table.remove(s.dangers,i)
   end
  end
@@ -385,6 +480,7 @@ local function ground(s)
   local z=s.zones[i]
   if t>=z.ends then table.remove(s.zones,i)
   else
+   if z.target then z.x,z.y=z.target.x,z.target.y end
    if z.nextHeal and t>=z.nextHeal then
     z.nextHeal=t+5.2
     if inside(s.boss,z,z.r) then s.bossHP=min(100,s.bossHP+10);record(s,"hammer","healBoss") end
@@ -401,8 +497,8 @@ local function ground(s)
  if s.beam then
   local b=s.beam
   if t>=b.ends then s.beam=nil
-  elseif t>=b.active and abs(diff(ang(p,s.boss),F.BeamAngle(b,t)))<.13 and t>=(b.next or 0) then
-   b.next=t+.45;hurt(s,29,"beam","beam")
+  elseif t>=b.active and abs(diff(ang(p,s.boss),F.BeamAngle(b,t)))<F.beamHalfAngle and t>=(b.next or 0) then
+   b.next=t+.50;hurt(s,29,"beam","beam")
   end
  end
 end
@@ -410,13 +506,13 @@ function F.KickWindow(s)
  local a=s.devourLink
  if not a then return end
  local ready=a.kickAt
- for _,b in ipairs(s.bursts) do ready=max(ready,b.ends) end
+ for _,b in ipairs(s.bursts) do if conflicting(a,b) then ready=max(ready,b.ends) end end
  return max(0,min(ready,a.ends-.35)-s.time),a.slot
 end
 function F.Focus(s)
  local t=s.time
  local best={key=s.phase==1 and "rift" or s.phase==2 and "deadline" or s.phase==3 and "hymn" or "enrage",ends=t}
- if (s.disorientedUntil or 0)>t then return {key="shatteredMind",ends=s.disorientedUntil,own=true},s.events[s.index] end
+ if (s.disorientedUntil or 0)>t then return {key=s.controlLoss or "shatteredMind",ends=s.disorientedUntil,own=true},s.events[s.index] end
  local score=0
  local function offer(key,ends,own,thing)
   local q=(priority[key] or 1)+(own and 4 or 0)
@@ -470,7 +566,8 @@ local function step(self,c)
   if t>=s.deadline then fail(s,"deadline");return end
  elseif s.phase==1 then s.energy=min(100,t/120.042*100) end
  if s.phase==4 and not s.beam and not s.mind then
-  move(s.boss,point((t-s.entered)*.026,.24),.036)
+  if s.reposition and t>=s.reposition.ends then s.reposition=nil end
+  move(s.boss,s.reposition or point((t-s.entered)*.026,.24),s.reposition and .085 or .036)
  end
  raidMove(s);adds(s);ground(s)
  for i=#s.bursts,1,-1 do
@@ -480,13 +577,21 @@ local function step(self,c)
    if b.ticks==0 then table.remove(s.bursts,i) end
   end
  end
+ if s.consumed and t>=s.consumed.next then
+  local a=s.consumed;a.ticks=a.ticks-1;a.next=a.next+1
+  hurt(s,8)
+  if a.ticks==0 then s.consumed=nil end
+ end
+ if s.bleed and t>=s.bleed.next then
+  local a=s.bleed;a.ticks=a.ticks-1;a.next=a.next+2
+  hurt(s,3*a.stacks)
+  if a.ticks==0 then s.bleed=nil end
+ end
  if t>=s.nextWhisper then
   s.nextWhisper=t+(s.phase==3 and 2 or 3)
-  local holes=0
-  for _,r in ipairs(s.rifts) do if r.hole then holes=holes+1 end end
   local ramp=s.phase==4 and max(0,(t-s.entered-170)/9) or 0
-  hurt(s,5+holes*2.3+ramp*2.15+((s.bleed or 0)>t and 5 or 0))
-  raidHit(s,7+holes*2.6+max(0,holes-1)*2.1+ramp*4.7,holes>0 and "hole" or "enrage")
+  hurt(s,5+ramp*2.15)
+  raidHit(s,7+ramp*4.7,s.activeHoles>0 and "hole" or "enrage")
  end
  local healing=6.4*dt
  -- While Devour Soul channels, its target cannot heal through the tether.

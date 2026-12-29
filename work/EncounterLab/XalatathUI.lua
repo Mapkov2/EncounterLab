@@ -4,22 +4,22 @@ local function tr(en,de) return (GetLocale and GetLocale()=="deDE") and de or en
 local function both(en,de) return function() return tr(en,de) end end
 local N=F.names
 local notes={
- sustain={"Keep shooting from ranged; watch the next timer.","Mach aus der Distanz weiter Schaden und achte auf den nächsten Timer.","No active assignment right now.","Du hast gerade keine aktive Aufgabe."},
- empress={"Keep shooting and leave yourself a route to the next safe zone.","Mach weiter Schaden und halt dir den Weg zur nächsten Safe Zone frei.","Devour begins at full energy.","Bei voller Energie kommt Devour."},
- gateSoon={"Keep shooting. Get ready to move once the Eyes appear.","Mach weiter Schaden. Sobald die Eyes erscheinen, geh zu deinem markierten Portal.","Finish any remaining Plummet first.","Spiel zuerst Plummet zu Ende, falls es noch aktiv ist."},
+ sustain={"Keep attacking and watch the next timer.","Mach weiter Schaden und achte auf den nächsten Timer.","No active assignment right now.","Du hast gerade keine aktive Aufgabe."},
+ empress={"Keep attacking and leave yourself a route to the next safe zone.","Mach weiter Schaden und halt dir den Weg zur nächsten Safe Zone frei.","Devour begins at full energy.","Bei voller Energie kommt Devour."},
+ gateSoon={"Keep attacking. Get ready to move once the Eyes appear.","Mach weiter Schaden. Sobald die Eyes erscheinen, geh zu deinem markierten Portal.","Finish any remaining Plummet first.","Spiel zuerst Plummet zu Ende, falls es noch aktiv ist."},
  gateWindup={"Move toward the highlighted Eye; finish any active mechanic first.","Beweg dich zum markierten Eye, sobald deine aktuelle Mechanik ausgespielt ist.","The Eye opens before you can enter your group's realm.","Das Eye muss sich öffnen, bevor du in deinen Bereich kannst."},
  release={"Recollections defeated. Get ready to burst Xal'atath.","Recollections besiegt. Mach dich für den Burst auf Xal'atath bereit.","The next window is Twilight Execution.","Als Nächstes kommt Twilight Execution."},
  dissent={"Keep away from the player on your red tether.","Halte Abstand zum Spieler am roten Band.","Contact with a dissenting partner triggers Betrayal.","Berührung mit dem markierten Partner löst Betrayal aus."},
- fear={"Turn toward your Nightmare and shoot it with F.","Dreh dich zu deinem Nightmare und schieß mit F.","Escape before the 20-second timer expires. The aiming rule is a training interpretation.","Entkomm vor Ablauf der 20 Sekunden. Die Zielregel ist eine Annahme für die Übung."},
+ fear={"Turn toward your Nightmare and attack it with F.","Dreh dich zu deinem Nightmare und greif mit F an.","Escape before the 20-second timer expires. The aiming rule is a training interpretation.","Entkomm vor Ablauf der 20 Sekunden. Die Zielregel ist eine Annahme für die Übung."},
  barrage={"Keep moving clear of danger. Personal can help during Barrage.","Bleib in Bewegung. Bei Barrage kann ein Personal helfen.","The Eyes rain void missiles on the raid.","Die Eyes feuern Leerenraketen auf den Raid."},
  plummet={"Keep the two Plummet circles apart.","Halt die beiden Plummet-Kreise auseinander.","Do not take another hit while Pulverized is active.","Solange Pulverized läuft, darfst du keinen weiteren Treffer nehmen."},
  swarm={"Step between the lanes and keep out of the scars.","Geh zwischen die Bahnen und bleib aus den Narben.","Swarm crosses the room; Scar remains after impact.","Swarm läuft durch den Raum. Scar bleibt danach liegen."},
  promise={"Watch the projections and dodge the real Entrap cones.","Achte auf die Projektionen und weich den echten Entrap-Kegeln aus.","Pink is the trainer's danger cue, not a confirmed in-game tell.","Pink markiert hier die Gefahr. Das ist kein bestätigtes Signal für den echten Raid."},
  cone={"Dodge the pink cones. The blue one is a feint in this drill.","Weich den pinken Kegeln aus. Der blaue ist in der Übung eine Finte.","False Promises still pulses even if you dodge the real cones.","False Promises pulst weiter, auch wenn du allen echten Kegeln ausweichst."},
- blade={"Keep off the tank and keep shooting.","Halt Abstand zum Tank und mach weiter Schaden.","The tanks handle the Blade's damage and healing absorb.","Die Tanks übernehmen den Treffer und den Heilungsabsorb der Blade."},
+ blade={"Keep attacking through the tank swap.","Greif beim Tankwechsel weiter an.","The tanks handle the Blade's damage and healing absorb.","Die Tanks übernehmen den Treffer und den Heilungsabsorb der Blade."},
  gate={"Walk through the bright Eye marked YOUR GATE.","Lauf durch das helle Auge mit der Markierung DEIN PORTAL.","Each group enters one Eye. Gate positions and assignments are reconstructed.","Jede Gruppe betritt ein Eye. Positionen und Zuteilungen sind für die Übung nachgebaut."},
- memory={"Shoot the Dark Recollections. They share damage.","Mach Schaden auf die Dark Recollections. Sie teilen den Schaden.","Spacetime Dilation deals damage each second and stacks 10% haste. Use the faster shots to get out sooner.","Spacetime Dilation macht jede Sekunde Schaden und stapelt 10 % Tempo. Nutze die schnelleren Schüsse und komm zügig raus."},
- hammer={"Burn Xal'atath now. Keep shooting until the hammer lands.","Mach jetzt Schaden auf Xal’atath. Schieß weiter, bis der Hammer landet.","After 30 seconds, Twilight Execution repeats the damage dealt during this burn.","Nach 30 Sekunden verursacht Twilight Execution den Schaden aus diesem Burst noch einmal."},
+ memory={"Attack the Dark Recollections. They share damage.","Mach Schaden auf die Dark Recollections. Sie teilen den Schaden.","Spacetime Dilation deals damage each second and stacks 10% haste. Use faster attacks to get out sooner.","Spacetime Dilation macht jede Sekunde Schaden und stapelt 10 % Tempo. Nutze die schnelleren Angriffe und komm zügig raus."},
+ hammer={"Burn Xal'atath now. Keep attacking until the hammer lands.","Mach jetzt Schaden auf Xal’atath. Greif weiter an, bis der Hammer landet.","After 30 seconds, Twilight Execution repeats the damage dealt during this burn.","Nach 30 Sekunden verursacht Twilight Execution den Schaden aus diesem Burst noch einmal."},
  ascend={"Regroup. The final phase is beginning.","Sammle dich. Die Schlussphase beginnt.","Keep a clear route to the next Crescent of Light.","Halt den Weg zur nächsten Crescent of Light frei."},
  crescent={"Run into the marked gold Crescent before the beam lands.","Lauf vor dem Einschlag in die markierte goldene Crescent.","You gain stacking damage and one Deliverance charge. Xal\'atath also gains 10% damage each cast.","Du verursachst stapelbar mehr Schaden und bekommst einmal Deliverance. Xal\'atath macht nach jedem Cast 10 % mehr Schaden."},
  deliver={"Click Deliverance, then target the marching adds on the floor.","Klick auf Deliverance und ziel auf die heranmarschierenden Adds am Boden.","Place the pillar where it will hit multiple adds. The charge is not a boss shot.","Setz die Säule so, dass sie mehrere Adds trifft. Die Ladung ist kein Schuss auf den Boss."},
@@ -27,17 +27,17 @@ local notes={
  fracture={"Find a gap between the bright fissures.","Such eine Lücke zwischen den leuchtenden Rissen.","These are damage lines, not soaks.","Die Linien machen Schaden. Das sind keine Soaks."},
  cloak={"Spread first. Then steer your orbit into the same type.","Verteil dich zuerst. Bring deine Umlaufbahn dann mit demselben Typ zusammen.","Sun meets Sun, Star meets Star. Mixing them triggers Fusion Nova.","Sonne trifft Sonne, Stern trifft Stern. Mischen löst Fusion Nova aus."},
  heaven={"Get away from the targeted tank.","Lauf vom markierten Tank weg.","Stay away for the full six-second channel. Each pulse falls off with distance.","Halte während der sechs Sekunden Abstand. Jeder Puls macht mit mehr Abstand weniger Schaden."},
- arm={"Keep away from the asteroid barrage on the tank.","Halte Abstand vom Asteroidenhagel auf dem Tank.","The NPC tanks handle the impact.","Die NPC-Tanks übernehmen den Einschlag."},
- weeps={"Keep shooting and watch for the next overlap.","Mach weiter Schaden und achte auf die nächste Überlappung.","Crescent boosts damage. Match orbit types and close off the incoming March.","Crescent erhöht deinen Schaden. Bring gleiche Himmelskörper zusammen und stopp den nächsten March."},
+ arm={"Keep attacking. Asteroids hit the active tank.","Greif weiter an. Die Asteroiden treffen den aktiven Tank.","The NPC tanks handle the impact.","Die NPC-Tanks übernehmen den Einschlag."},
+ weeps={"Keep attacking and watch for the next overlap.","Mach weiter Schaden und achte auf die nächste Überlappung.","Crescent boosts damage. Match orbit types and close off the incoming March.","Crescent erhöht deinen Schaden. Bring gleiche Himmelskörper zusammen und stopp den nächsten March."},
 }
 local failures={
  contact={"You touched the linked player while marked by Dissension. Keep distance until the tether clears.","Du hast den verbundenen Spieler während Dissension berührt. Halt Abstand, bis das Band weg ist."},
- nightmare={"Your Nightmare was still alive after 20 seconds. Turn toward it and shoot immediately in this drill.","Dein Nightmare lebte nach 20 Sekunden noch. Dreh dich in der Übung sofort zu ihm und schieß."},
+ nightmare={"Your Nightmare was still alive after 20 seconds. Turn toward it and attack immediately in this drill.","Dein Nightmare lebte nach 20 Sekunden noch. Dreh dich in der Übung sofort zu ihm und greif an."},
  realCone={"A real Entrap cone hit you. In this drill, the pink cone is dangerous.","Ein echter Entrap-Kegel hat dich getroffen. In dieser Übung ist der pinke Kegel gefährlich."},
  doubleDrop={"The two Plummet circles overlapped. Move yours away from the other marked player.","Die Plummet-Kreise haben sich überlappt. Geh mit deinem Kreis weg vom anderen markierten Spieler."},
  pulverized={"You took a second Plummet while Pulverized was active. Do not share both circles.","Du wurdest mit Pulverized erneut von Plummet getroffen. Teile nicht beide Kreise."},
  missGate={"You missed your Eye. Use the blue ring to enter your assigned group.","Du hast dein Eye verpasst. Geh durch den blauen Ring in deine Gruppe."},
- dilate={"The Recollections survived too long. Enter promptly and focus the shared health pool.","Die Recollections haben zu lange überlebt. Geh früh rein und schieß auf den gemeinsamen Lebenspool."},
+ dilate={"The Recollections survived too long. Enter promptly and focus the shared health pool.","Die Recollections haben zu lange überlebt. Geh früh rein und greif die Erinnerungen an."},
  escape={"Break Free completed before the raid dealt enough damage for Twilight Execution.","Break Free ging durch, bevor der Raid genug Schaden für Twilight Execution gemacht hatte."},
  noCrescent={"You did not reach the Crescent before the beam landed. Move into the gold area as soon as it appears.","Du warst beim Einschlag nicht in der Crescent. Geh in die goldene Fläche, sobald sie erscheint."},
  horizon={"You crossed the Maw's event horizon. Intercept the missile farther away from the dark rim.","Du bist über den Ereignishorizont der Maw gelaufen. Fang die Kugel weiter vom dunklen Rand entfernt ab."},
@@ -60,9 +60,10 @@ local function coach(s)
  end
  local title=N[k] or k
  if k=="fear" then
-  local ready,turn=F.FaceNightmare(s)
+  local ready,turn,approach=F.NightmareAim(s)
   local toward=turn>0 and tr("Turn left","Nach links drehen") or tr("Turn right","Nach rechts drehen")
-  local action=ready and tr("On target. Shoot with F.","Im Ziel. Jetzt mit F schießen.") or
+  local action=approach and tr("Move closer to your Nightmare.","Geh näher an deinen Albtraum.") or
+   ready and tr("On target. Attack with F.","Im Ziel. Jetzt mit F angreifen.") or
    (toward..("  /  %d°"):format(math.floor(math.abs(turn)*180/math.pi+.5)))
   note={action,action,note[3],note[4]}
  end
@@ -131,8 +132,8 @@ EL.WorldcoreSoloSpecs.xalatath={
   local a=s.cast
   if a then return N[a.key],math.max(0,a.ends-s.time),a.ends-a.start end
  end,
- help=both("Journal preview for ranged DPS. Start a full pull or jump to a mechanic. F shoots. Aim Deliverance at the floor. Layout, timing and assignments are practice estimates.",
-  "Journal-Vorschau für Range-DDs. Spiele den ganzen Pull oder spring zu einer Mechanik. F schießt. Ziele mit Deliverance auf den Boden. Raum, Zeiten und Zuteilungen sind geschätzt."),
+ help=both("Journal preview for DPS. Start a full pull or jump to a mechanic. F attacks. Aim Deliverance at the floor. Layout, timing and assignments are practice estimates.",
+  "Journal-Vorschau für DDs. Spiele den ganzen Pull oder spring zu einer Mechanik. F greift an. Ziele mit Deliverance auf den Boden. Raum, Zeiten und Zuteilungen sind geschätzt."),
  checkpoints={{"pull",both("Full pull","Ganzer Pull"),both("Pull","Pull")},
   {"gates",both("Descent: Horizon's Gates","Descent: Horizon's Gates"),both("Gates","Gates")},
   {"hammer",both("Twilight: Execution window","Twilight: Burstfenster"),both("Twilight","Twilight")},

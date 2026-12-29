@@ -77,12 +77,16 @@ function Input.New(ui)
     capture:SetPropagateKeyboardInput(false)
     self.frame = capture
     capture:SetScript("OnKeyDown", function(_, key) self:KeyDown(key) end)
-    capture:SetScript("OnKeyUp", function(_, key) self.keys[key], self.presses[key] = nil, nil end)
+    capture:SetScript("OnKeyUp", function(_, key)
+        if EL.WorldcorePings then EL.WorldcorePings.Up(self,key) end
+        self.keys[key], self.presses[key] = nil, nil
+    end)
     capture:SetScript("OnMouseDown", function(_, button)
         if combat() then ui:Hide(L["Combat started"]) return end
         if ui.modal and ui.modal:IsShown() then return end
         if not self.active and not self:Acquire() then return end
         if not self:GameplayAllowed() then return end
+        if EL.WorldcorePings and EL.WorldcorePings.Down(self,button) then return end
         if ui.aiming and button == "LeftButton" then
             local x,y
             if ui.WorldcoreSoloGroundPoint then x,y=ui:WorldcoreSoloGroundPoint(GetCursorPosition())
@@ -104,9 +108,13 @@ function Input.New(ui)
         if button == "RightButton" then self.rightMouseAligned = nil end
         self.buttons[button] = true
     end)
-    capture:SetScript("OnMouseUp", function(_, button) self:MouseUp(button) end)
+    capture:SetScript("OnMouseUp", function(_, button)
+        if EL.WorldcorePings and EL.WorldcorePings.Up(self,button) then return end
+        self:MouseUp(button)
+    end)
     capture:SetScript("OnMouseWheel", function(_, delta)
         if not combat() and self:GameplayAllowed() then
+            if EL.WorldcorePings and EL.WorldcorePings.Down(self,delta>0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") then return end
             ui.camera.distance = EL.Clamp(ui.camera.distance - delta * 4, 5, 90)
         end
     end)
@@ -135,6 +143,7 @@ function Input:GameplayAllowed()
 end
 
 function Input:RefreshBindings()
+    if EL.WorldcorePings then EL.WorldcorePings.Refresh(self) end
     local options, effective, used = self.ui.options, {}, {}
     local configured = options.bindings or defaults
     local useNative = options.bindingPreset ~= "custom" and GetBindingKey
@@ -189,6 +198,7 @@ function Input:Held(action)
 end
 
 function Input:Clear()
+    if EL.WorldcorePings then EL.WorldcorePings.Cancel(self) end
     self.rightMouseAligned, self.pendingMouseFacingYaw = nil, nil
     self.mouse:End()
     for key in pairs(self.keys) do self.keys[key] = nil end
@@ -337,7 +347,9 @@ function Input:KeyDown(key)
     if self.presses[key] then return end
     self.presses[key] = true
     local ui = self.ui
-    if key == "LALT" or key == "RALT" then
+    local pingAlt=ui.wcDuoRun and self.pingAlt
+    if (key == "LALT" or key == "RALT") and not pingAlt or
+        (pingAlt and key=="TAB" and IsAltKeyDown and IsAltKeyDown()) then
         ui:PauseForFocus(L["Focus changed: click the arena, then press Pause to resume"])
         return
     end
@@ -366,6 +378,7 @@ function Input:KeyDown(key)
         ui:ShowSettings()
         return
     end
+    if key=="ESCAPE" and EL.WorldcorePings and EL.WorldcorePings.Down(self,key) then return end
     if key == "ESCAPE" then
         if ui.HandleEscape then ui:HandleEscape()
         elseif ui.aiming then ui.aiming = nil
@@ -394,6 +407,7 @@ function Input:KeyDown(key)
         end
         return
     end
+    if EL.WorldcorePings and EL.WorldcorePings.Down(self,key) then return end
     self.keys[key] = true
     if self:Matches("jump", assigned) then self.jumpQueued = true
     elseif self:Matches("revive", assigned) then ui:Revive()
@@ -456,6 +470,10 @@ function Input:Sample()
         mouseMoved = sampleMouseDelta(self)
     else
         if self.mouse.active then self.mouse:End() end
+    end
+    if self.ui.wcDuoRun and self.ui.wcDuoRun.blocked then
+        self.jumpQueued,self.pendingMouseFacingYaw=false,nil
+        return out
     end
     -- Each side is a boolean action. Two keys for the same action do not make
     -- it stronger than an opposing action, and backpedal cancels mouse-forward.

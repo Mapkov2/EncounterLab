@@ -81,7 +81,7 @@ function C.Overlap(s)
         if ownStar then return "ownStarMass" end
         if lane then return "lightningMass" end
         if s.eclipse>=.56 and s.player.x-s.eclipse<.36 then return "eclipseMass" end
-        if starWave then return "starMass" end
+        if starWave or s.massRisk=="star" then return "starMass" end
     elseif s.phase==1 then
         if s.lockdownEnds and (lane or circle) then return "lockdownHazard" end
         if orb and s.access and s.player.x>s.eclipse and (s.purging or 0)>0 then return "kickAccess" end
@@ -97,11 +97,11 @@ local localized={
         "Du hast keinen Stern. Lass den markierten Leuten Platz und meide ihre Verbindungen.",
         "Der Stern fällt an deiner Position. Nach der Ablage aus der Verbindung gehen."},
     ["Containment Apparatus"]={"Kick bei aktivem Access von der dunklen Seite.","Der Kick überträgt den Tether auf dich. Erst wenn der Orb in der Eclipse ist, fällt sein Schild."},
-    ["Titanic Barrage"]={"Schild ist weg. Schieß mit F auf den Orb. Kick Barrage, wenn der Cast kommt.","Barrage hinterlässt einen stapelnden DoT. Vom Hellen aus musst du dafür nicht die Eclipse kreuzen."},
+    ["Titanic Barrage"]={"Schild weg. Greif den Orb in Reichweite an und kick Barrage.","Barrage hinterlässt einen stapelnden DoT. Für den Kick musst du nicht die Eclipse kreuzen."},
     ["Directive: Eradicate"]={"Geh in die Lücke zwischen den Blitzen.","Die Blitze überqueren den Raum. Ein Treffer betäubt dich."},
     ["Directive: Whirlwind"]={"Raus aus der Guardian-Bahn.","Weich seitlich aus und bleib auf der dir zugewiesenen Eclipse-Seite."},
     ["Unauthorized Access"]={"Halte dich an deine Eclipse-Zuteilung.","Mit Access schützt dich die dunkle Seite. Wenn der Buff endet, wechsel zurück ins Licht."},
-    ["The Titans' Will"]={"Bleib auf der hellen Seite der Kante und schieß auf den Boss.","Der Tank zieht Archaedas an der Kante mit. Nur mit Access wechselst du in die Eclipse."},
+    ["The Titans' Will"]={"Bleib im Hellen und greif den Boss an.","Der Tank zieht Archaedas an der Kante mit. Nur mit Access wechselst du in die Eclipse."},
     ["Forging Strike"]={"Raus aus dem Kreis des Tanks.","Der Einschlag legt die Replication Circuits ab. Geh nicht in die glühenden Flächen."},
     ["Forging Strike / Replication Circuit"]={"Raus aus den blauen Ästen und in ein freies Feld.","Das Muster wächst vom Tank-Einschlag. Die Bahnen verlangsamen dich und entladen sich nacheinander."},
     ["Worldcore Warder"]={
@@ -114,7 +114,7 @@ local localized={
     ["Runaway Meltdown"]={"Töte die Custodians und lauf über die blauen Kerne.","Die Kerne fliegen automatisch zur Konsole. Bei 15/15 endet die Intermission."},
     ["Core Discharge"]={"Der 15. Kern loest die Druckwelle aus. Fang den Rueckstoss ab.","Bleib auf hellem Boden. Danach kommen vier Totality-Pulse."},
     ["Extermination Beam"]={"Seitlich aus dem Strahl. Nicht entlang der Linie laufen.","Mit Access kannst du den Apparat von der dunklen Seite kicken."},
-    ["Eclipsed Verdict"]={"Raus aus dem Tank-Einschlag. Gleich fallen die Masses.","Die Tanks wechseln. Soake als Range-DD danach nur den naechsten Kreis."},
+    ["Eclipsed Verdict"]={"Raus aus dem Tank-Einschlag. Gleich fallen die Masses.","Die Tanks wechseln. Soake danach nur den nächsten Kreis."},
     ["Directive: Bulwark"]={"Lauf um die goldene Barriere herum.","Reinlaufen stoesst dich weg und betaeubt dich."},
     ["Totality"]={"Bleib vor der Eclipse und mach weiter Schaden.","Der Raum wird enger. Lass Platz zum Ausweichen und fürs gestaffelte Soaken."},
     ["The Dark Eclipse"]={"Raus aus der Eclipse, zurück ins Licht.","Ohne Schutz tickt die Dunkelheit. Bleib vor der vorrückenden Kante."},
@@ -137,10 +137,12 @@ function C.Read(s,de)
     if s.crossAdvice and (name=="Unauthorized Access" or name=="Void Convulsions") then
         local w=s.crossAdvice
         local goal=w.dark and "in die Eclipse" or "ins Licht"
-        local action=w.wait>0 and ("Zur Kante. Warte den letzten Puls ab (%.1f s), dann %s."):format(w.wait,goal)
+        local action=w.heal and "An der Kante auf Heilung für den Raid warten."
+            or w.wait>0 and ("Zur Kante. Warte den letzten Puls ab (%.1f s), dann %s."):format(w.wait,goal)
             or ("JETZT einmal %s wechseln."):format(goal)
         local detail=(w.grace or 0)>0 and (w.dark and "Purging startet in %.1f s. Geh nach dem letzten Puls rüber."
             or "Access ist abgelaufen. Noch %.1f s für den Rückweg ins Licht."):format(w.grace)
+            or w.dark and ("Purging x%d. Im Licht steigt der Schaden jede Sekunde."):format(s.purging)
             or "Jeder Übertritt trifft den Raid. Geht nacheinander, nicht gleichzeitig."
         return name,action,detail
     end
@@ -152,8 +154,8 @@ function C.Read(s,de)
     if name=="Worldcore Warder" then
         local warder
         for _,a in ipairs(s.adds or {}) do if a.kind=="warder" and a.hp>0 then warder=a end end
-        local action=warder and (warder.plating and "Noch gepanzert. Schieß auf den Boss, bis der Tank ihn wegzieht."
-            or (warder.absorb or 0)>0 and "Schieß mit F auf den Warder. Sein Schild blockiert sonst Heilung.")
+        local action=warder and (warder.plating and "Greif den Boss an, bis der Tank den Warder wegzieht."
+            or (warder.absorb or 0)>0 and "Greif den Warder an. Sein Schild blockiert sonst Heilung.")
             or d[1]
         return name,action,d[2]
     end
@@ -208,12 +210,12 @@ function C.Next(s,de)
         return ({"Totality: stay in the light for four pulses.","Totality: Bleib für die vier Pulse im Hellen."})[i]
     elseif name=="Unauthorized Access" and s.access then
         if s.player.x>s.eclipse and s.access-s.time>8 then
-            return ({"Once inside, shoot the boss at the edge.","Drinnen: Schieß über die Kante auf den Boss."})[i]
+            return ({"Attack the boss from the dark edge.","Greif den Boss von der dunklen Kante aus an."})[i]
         elseif s.access-s.time<=10 then
             return ({"Return to the light as Access expires.","Wenn Access ausläuft: zurück ins Helle."})[i]
         end
     elseif name=="Containment Apparatus" then
-        return ({"Shoot it once it crosses and loses its shield.","Ist er drüben und der Schild weg, schieß auf ihn."})[i]
+        return ({"Attack once it crosses and loses its shield.","Greif an, sobald der Orb drüben den Schild verliert."})[i]
     elseif name=="Forging Strike" then
         return ({"After the strike, dodge the glowing circles.","Nach dem Schlag: Raus aus den glühenden Kreisen."})[i]
     elseif name=="Eclipsed Verdict" then
@@ -224,7 +226,7 @@ function C.Next(s,de)
                 return ({"After pickup, stay in the light for the next wave.","Nach dem Aufheben: Bleib im Hellen für die nächste Welle."})[i]
             end
         end
-        if name=="Malevolent Upload" then return ({"After landing, shoot the Custodians.","Nach der Landung: Schieß auf die Custodians."})[i] end
+        if name=="Malevolent Upload" then return ({"Attack the Custodians after landing.","Greif die Custodians nach der Landung an."})[i] end
     end
     local pick
     for _,e in ipairs(s.events or {}) do
@@ -236,6 +238,6 @@ function C.Next(s,de)
         return ("%s  (%.0fs)"):format(preview[pick.kind][i],math.ceil(pick.at-s.time))
     end
     if s.phase==2 then return ({"Collect until the console reaches 15/15.","Sammle weiter, bis der Mainframe 15/15 hat."})[i] end
-    if s.phase==3 then return ({"Stay on the lit strip and keep shooting.","Bleib auf dem hellen Streifen und schieß weiter."})[i] end
+    if s.phase==3 then return ({"Stay in the light and keep attacking.","Bleib im Hellen und greif weiter an."})[i] end
 end
 

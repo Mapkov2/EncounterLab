@@ -2,6 +2,7 @@ local _,EL=...
 local S={};S.__index=S;EL.ArchaedasScene=S
 local min,max,sqrt,sin,cos,pi=math.min,math.max,math.sqrt,math.sin,math.cos,math.pi
 local SIZE=28
+S.scale=SIZE
 local media="Interface\\AddOns\\EncounterLab\\Media\\"
 local dims={boss={146141,14},warder={148453,7.8},apparatus={147393,4.4},guardian={148464,5.5},custodian={149699,5.8}}
 local serial=0
@@ -473,7 +474,7 @@ function S.New(board)
     end
     for i=1,8 do
         self.masses[i]={orb=quad(self.overlay,"ArchaedasVoid.tga"),glow=quad(self.overlay,"AzhemothBloom.tga","ADD"),
-            ray=line(self.overlay),order=self.overlay:CreateFontString(nil,"OVERLAY"),
+            ray=line(self.overlay),fall=linePool(self.overlay,3),order=self.overlay:CreateFontString(nil,"OVERLAY"),
             orbit={quad(self.overlay,"AzhemothBloom.tga","ADD"),quad(self.overlay,"AzhemothBloom.tga","ADD"),
                 quad(self.overlay,"AzhemothBloom.tga","ADD")}}
         EL.Theme.Font(self.masses[i].order,17,true);self.masses[i].order:Hide()
@@ -498,7 +499,7 @@ function S.New(board)
     self.consoleSpark=quad(self.overlay,"AzhemothBloom.tga","ADD")
     self.consoleLabel=self.overlay:CreateFontString(nil,"OVERLAY")
     EL.Theme.Font(self.consoleLabel,14,true);self.consoleLabel:Hide()
-    self.tether=line(self.overlay);self.tetherGlow=line(self.overlay)
+    self.tethers=linePool(self.overlay,4);self.tetherCount=0
     self.discharge=ringPool(self.overlay)
     self.shot=line(self.overlay);self.coreFlights={}
     for i=1,10 do self.coreFlights[i]={trail=line(self.overlay),orb=quad(self.overlay,"AzhemothBloom.tga","ADD")} end
@@ -590,6 +591,7 @@ local function updateMass(self,o,m,state)
     local t=state.time
     if not m or m.landed or (m.born and t<m.born) then
         o.glow:Hide();o.orb:Hide();o.ray:Hide();o.order:Hide()
+        hideLines(o.fall)
         for _,fx in ipairs(o.orbit) do fx:Hide() end
         return
     end
@@ -605,6 +607,12 @@ local function updateMass(self,o,m,state)
         local spin=t*2.7+i*2*pi/3+(m.order or 0)
         fx:SetVertexColor(.23,.72,1,1)
         pin(self,fx,x+2.10*cos(spin),y+2.10*sin(spin),z+.85*sin(spin*1.35),1.35,bright and .9 or .57)
+        -- Converging strands tie the descending orb to its true footprint,
+        -- even when the next wave appears behind it at a low camera angle.
+        local a=i*2*pi/3+(m.order or 0)
+        local r=(m.radius or .14)*SIZE
+        wave(self,o.fall[i],x+r*cos(a),y+r*sin(a),.12,x+.72*cos(a),y+.72*sin(a),z,
+            bright and 2.3 or 1.4,.42,.73,1,bright and .78 or .31)
     end
     wave(self,o.ray,x,y,.09,x,y,z-1.6,bright and 3.4 or 1.8,.47,.70,1,bright and .85 or .40)
     local de=GetLocale and GetLocale()=="deDE"
@@ -903,6 +911,9 @@ function S:Draw(s,camera,slot,paused,kickCast)
         pin(self,self.bossAura,x,y,verdict and 5.2 or 3.6,verdict and 22 or 13,verdict and .54 or .24)
         drawMark(s.boss,.16,self.statics.verdict,2.5)
     else hideActor(self.boss);hideBlocks(self.hololith);self.bossAura:Hide() end
+    if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then
+        EL.WorldcoreCoop.DrawRaid(self,not puzzle and s or nil,SIZE,min(#self.raid,#(s.raid or {})))
+    end
     for i,o in ipairs(self.raid) do
         local h=not puzzle and (s.raid or {})[i]
         if EL.WorldcoreCoop then h=EL.WorldcoreCoop.Actor(s,h,i) end
@@ -1022,13 +1033,22 @@ function S:Draw(s,camera,slot,paused,kickCast)
         local tone=kickCast.inRange and kickCast.interruptible and self.statics.lightning or self.statics.steel
         drawMark(kickCast,.080,tone,3.8)
     end
-    local tether=not puzzle and s.containment
-    if tether then
-        local x,y,u,v=p.x*SIZE,p.y*SIZE,tether.x*SIZE,tether.y*SIZE
-        local z=1.28+(p.z or 0)
-        wave(self,self.tetherGlow,x,y,z,u,v,2.1,11,1,.26,.11,.44)
-        wave(self,self.tether,x,y,z,u,v,2.1,2.8,1,.46,.30,.97)
-    else self.tether:Hide();self.tetherGlow:Hide() end
+    local count=0
+    if not puzzle and s.adds then
+        for _,a in ipairs(s.adds) do
+            if a.kind=="apparatus" and a.shield and a.hp>0 then
+                local mine=a.tetherOwner=="player"
+                local owner=mine and p or s.raid[a.tetherOwner]
+                count=count+1
+                local l=self.tethers[count]
+                if not l then l=line(self.overlay);self.tethers[count]=l end
+                wave(self,l,owner.x*SIZE,owner.y*SIZE,1.28+(owner.z or 0),a.x*SIZE,a.y*SIZE,2.1,
+                    mine and 4 or 1.8,1,.46,.30,mine and .97 or .51)
+            end
+        end
+    end
+    for i=count+1,self.tetherCount do self.tethers[i]:Hide() end
+    self.tetherCount=count
     local c=s.console
     local active=c and not puzzle and s.phase==2 and not s.result
     local rebuilding=active and not c.discharge
@@ -1180,7 +1200,7 @@ function S:Draw(s,camera,slot,paused,kickCast)
     figure(self,self.player,p.x*SIZE,p.y*SIZE,p.z or 0,yaw,moving,self.statics.player,
         (GetLocale and GetLocale()=="deDE") and "DU" or "YOU")
     local shot=s.lastShot
-    if not puzzle and shot and shot.x and t-shot.time<.23 then
+    if not s.melee and not puzzle and shot and shot.x and t-shot.time<.23 then
         wave(self,self.shot,p.x*SIZE,p.y*SIZE,1.8,shot.x*SIZE,shot.y*SIZE,2.9,3,.54,.83,1,.98)
     else self.shot:Hide() end
     for i,fx in ipairs(self.coreFlights) do

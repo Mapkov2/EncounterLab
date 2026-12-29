@@ -82,6 +82,12 @@ function S:Hide()
  self.frame:Hide();self.floorLayer:Hide();self.ground:Hide();self.overlay:Hide();self.active=false
 end
 local function radial(p,a,r) return {x=p.x+r*cos(a),y=p.y+r*sin(a)} end
+local function beamEnd(b,a)
+ local x,y=cos(a),sin(a)
+ local along=b.x*x+b.y*y
+ local len=sqrt(along*along+.943^2-b.x*b.x-b.y*b.y)-along
+ return {x=b.x+len*x,y=b.y+len*y}
+end
 local function hammerLight(self,z)
  -- Visible dome and descending rays are bounded to the existing hammer footprint.
  -- The scene does not create a new gameplay effect.
@@ -98,21 +104,24 @@ local function hammerLight(self,z)
  beam(self,z,z,{.39,.66,1,.68},8.0,apex*.88,apex+6.6)
  beam(self,z,z,{.88,.97,1,.96},2.8,apex*.88,apex+6.6)
 end
+local function sectorEdge(m,a)
+ return m.key=="waves" and beamEnd(m,a) or radial(m,a,m.r)
+end
 local function sector(self,m,w,c)
  local a=m.dir
- local tail=.07
+ local tail=.003
  for i=0,5 do
   self.sectorN=self.sectorN+1
   local q=self.sectors[self.sectorN]
   if not q then q=G.quad(self.ground);self.sectors[self.sectorN]=q end
   local lo,hi=a-w+2*w*i/6,a-w+2*w*(i+1)/6
-  local p0,p1=radial(m,lo,tail),radial(m,lo,m.r)
-  local p2,p3=radial(m,hi,tail),radial(m,hi,m.r)
+  local p0,p1=radial(m,lo,tail),sectorEdge(m,lo)
+  local p2,p3=radial(m,hi,tail),sectorEdge(m,hi)
   q:SetColorTexture(c[1],c[2],c[3],.28)
   G.projected(self,q,p0.x*scale,p0.y*scale,.06,p1.x*scale,p1.y*scale,.06,p2.x*scale,p2.y*scale,.06,p3.x*scale,p3.y*scale,.06)
  end
- beam(self,radial(m,a-w,tail),radial(m,a-w,m.r),c,3.8,.12)
- beam(self,radial(m,a+w,tail),radial(m,a+w,m.r),c,3.8,.12)
+ beam(self,radial(m,a-w,tail),sectorEdge(m,a-w),c,3.8,.12)
+ beam(self,radial(m,a+w,tail),sectorEdge(m,a+w),c,3.8,.12)
 end
 local keys={mind=C.cyan,atone=C.gold,waves=C.gold,hammer=C.gold,discharge=C.violet,leap=C.warn}
 local phaseLabels={"THE ORACLE","HIGH EXARCH TURALYON","ARATOR","THE ORACLE"}
@@ -200,6 +209,7 @@ function S:Draw(s,camera,paused)
   local active=s.time>=l.active
   beam(self,l.a,l.b,{.44,.32,1,active and .45 or .31},active and 16 or 4,.24)
   beam(self,l.a,l.b,{.47,.79,1,active and .97 or .71},active and 5 or 2,.30)
+  if active then beam(self,l.a,l.b,{.89,.98,1,.97},2.4,.31) end
  end end
  for _,m in ipairs(s.dangers) do
   local c=keys[m.key] or C.warn
@@ -219,12 +229,20 @@ function S:Draw(s,camera,paused)
  if s.beam then
   local q=s.beam
   local a=F.BeamAngle(q,s.time)
-  local tip=radial(b,a,1.07)
+  local tip=beamEnd(b,a)
   local active=s.time>=q.active
   beam(self,b,tip,{.23,.12,1,active and .66 or .41},active and 37 or 12,5.35,1.20)
   beam(self,b,tip,{.47,.43,1,active and .93 or .58},active and 19 or 5,5.32,1.17)
   beam(self,b,tip,{.81,.80,1,active and 1 or .66},active and 6 or 2,5.32,1.19)
   beam(self,b,tip,{.44,.33,1,active and .95 or .55},6,.10,.10)
+  beam(self,b,beamEnd(b,a-F.beamHalfAngle),C.violet,1.8,.11)
+  beam(self,b,beamEnd(b,a+F.beamHalfAngle),C.violet,1.8,.11)
+  -- Indicate sweep direction during the wind-up as well as the moving stack.
+  local edge=a+q.dir*F.beamHalfAngle
+  local tail=radial(b,edge,.43)
+  local head=radial(b,edge+q.dir*.31,.43)
+  beam(self,tail,head,C.cyan,2.6,.15)
+  for i=-1,1,2 do beam(self,head,radial(b,edge+q.dir*.20,.43+i*.045),C.cyan,2.6,.15) end
   sparkle(self,b.x,b.y,5.35,8.9,{.44,.43,1,.8},"AzhemothBloom.tga")
  end
  for i,o in ipairs(self.bosses) do if i~=s.phase then G.hideActor(o) end end
@@ -235,7 +253,13 @@ function S:Draw(s,camera,paused)
  if s.phase==1 then
   sparkle(self,b.x,b.y,5.4,15.2,{.25,.25,1,.50},"AzhemothBloom.tga")
   ring(self,b.x,b.y,.21,C.violet,4.2)
+  for i=-1,1,2 do
+   local wall={x=i*.34,y=.99}
+   beam(self,b,wall,C.violet,7,5.4,8.5)
+   beam(self,b,wall,C.cyan,2,5.4,8.5)
+  end
  end
+ if EL.WorldcoreCoop and EL.WorldcoreCoop.DrawRaid then EL.WorldcoreCoop.DrawRaid(self,s,scale,#s.raid) end
  for i,a in ipairs(s.raid) do
   a=EL.WorldcoreCoop and EL.WorldcoreCoop.Actor(s,a,i) or a
   G.figure(self,self.raid[i],a.x*scale,a.y*scale,0,a.yaw,a.moving,C[a.role],a.coop and a.label or i<=2 and ("TANK %d"):format(i) or nil,i) end
@@ -248,9 +272,9 @@ function S:Draw(s,camera,paused)
    n=n+1
    local o=self.adds[n][(a.role=="phantom" or a.role=="shade") and "void" or "unit"]
    o.tag=self.drawTag
-   local own=a.target==p or a.assigned
+   local own=a.target==p or a.assigned and a.ends and a.ends>s.time
    local c=a.role=="memory" and C.green or a.role=="mage" and C.gold or own and C.warn or C.violet
-   local name=a.role=="phantom" and (own and "YOUR KICK" or ("KICK %d"):format(a.slot))
+   local name=a.role=="phantom" and (own and "YOUR KICK" or (a.wave and "2+2 / %d" or "KICK %d"):format(a.wave or a.slot))
     or a.role=="memory" and ("HEAL / %.0f%%"):format(a.hp)
     or a.role=="mage" and (own and "YOUR KICK" or "BATTLEMAGE") or a.role=="shade" and (own and "FIXATED ON YOU" or "SHADE") or "WARRIOR"
    G.figure(self,o,a.x*scale,a.y*scale,0,a.yaw,a.moving,c,name,a.id)
@@ -267,7 +291,7 @@ function S:Draw(s,camera,paused)
   end
  end
  for _,a in ipairs(self.adds) do for _,o in pairs(a) do if o.tag~=self.drawTag then G.hideActor(o) end end end
- if s.shotAt and s.time-s.shotAt<.16 then beam(self,p,s.shotTarget or b,C.cyan,3.8,1.8,3.7) end
+ if not s.melee and s.shotAt and s.time-s.shotAt<.16 then beam(self,p,s.shotTarget or b,C.cyan,3.8,1.8,3.7) end
  for i=self.ringN+1,#self.rings do G.hideRing(self.rings[i]) end
  for i=self.discN+1,#self.discs do G.hideSurface(self.discs[i]) end
  for i=self.sparkN+1,#self.sparks do self.sparks[i]:Hide() end
