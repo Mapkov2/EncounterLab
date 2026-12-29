@@ -70,9 +70,13 @@ bosses = ('Azhemoth','Kethrezar','Eccutus','Vixilath','Gemellus','Oracle','Archa
 boss_bytes = sum(len(p.read_bytes().replace(b'\r\n', b'\n')) for p, _ in addon_files
                  if p.suffix == '.lua' and p.stem.startswith(bosses))
 shared_bytes = text_bytes - boss_bytes - lab_bytes
-assert shared_bytes <= 384 * 1024, f'Unexpected shared text size: {shared_bytes} bytes'
-# 0.26 adds bounded per-encounter movement, damage and overlap handling.
-assert boss_bytes <= 674 * 1024, f'Unexpected Worldcore boss size: {boss_bytes} bytes'
+# 0.27 carries a bounded action history in the existing position messages.
+coop_bytes = sum(len((addon / name).read_bytes().replace(b'\r\n', b'\n'))
+                 for name in ('WorldcoreCoop.lua', 'WorldcoreCoopUI.lua', 'WorldcorePings.lua'))
+assert coop_bytes <= 57 * 1024, f'Unexpected co-op text size: {coop_bytes} bytes'
+assert shared_bytes <= 388 * 1024, f'Unexpected shared text size: {shared_bytes} bytes'
+# Includes encounter-specific team reactions and alternate full pulls.
+assert boss_bytes <= 682 * 1024, f'Unexpected Worldcore boss size: {boss_bytes} bytes'
 assert lab_bytes <= 24 * 1024, f'Unexpected Worldcore lab size: {lab_bytes} bytes'
 assert all(not any(part in ('.git', 'work', 'outputs', '__pycache__') for part in p.relative_to(addon).parts) for p, _ in addon_files)
 release = output / f'EncounterLab-{version}.zip'
@@ -89,6 +93,6 @@ source_report = pack(output / f'EncounterLab-{version}-source.zip',devfiles)
 (output/'STATUS-EncounterLab.md').write_text((root/'STATUS.md').read_text(encoding='utf-8-sig'),encoding='utf-8')
 report = {'version':version,'targetInterfaces':interfaces,'luaFiles':len(loaded),'addonFiles':len(addon_files),'packages':[release_report,source_report], 'liveClientVerified':False}
 report.update(mediaBytes=media_bytes, normalizedTextBytes=text_bytes, labTextBytes=lab_bytes,
-              worldcoreBossBytes=boss_bytes, sharedTextBytes=shared_bytes)
+              worldcoreBossBytes=boss_bytes, sharedTextBytes=shared_bytes, coopTextBytes=coop_bytes)
 (output/'build-manifest.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 print(json.dumps(report,indent=2))

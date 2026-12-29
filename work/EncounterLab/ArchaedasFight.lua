@@ -707,6 +707,7 @@ local function otherRaid(s,dt)
     local m=s.phase==3 and readyMass(s)
     local assist=m and not waitingForMassHeal(s) and s.time>=m.expected-4.75
     local slot=assist and approach(s,m)
+    local committed=0
     s.activeTank=(s.phase==1 or s.phase==3) and main or nil
     s.warderTank=nil
     for i,a in ipairs(s.raid) do
@@ -778,7 +779,7 @@ local function otherRaid(s,dt)
                     break
                 end
             end
-        elseif assist and i<=6 then
+        elseif assist and committed<4 then
             if slot then
                 x,y=slot.x+.012*cos(a1),slot.y+.012*sin(a1)
                 a.task,a.soakTarget="soak",m
@@ -792,6 +793,7 @@ local function otherRaid(s,dt)
                 x,y=m.tx,m.ty;a.task,a.soakTarget,lockMark="star",nil,m;break
             end
         end
+        if a.soakTarget then committed=committed+1 end
         local linked=s.liveNetwork and i>=3 and i<=#s.liveNetwork.nodes+1
         if s.npcNetwork then
             if s.six then linked=i>=8 or i<=2 else linked=i>=3 and i<=7 end
@@ -976,8 +978,10 @@ local function resolveMasses(s,dt)
                 rate=rate+.104
                 if not playerD or d<playerD then s.playerSoak,playerD=m,d end
             end
+            local partners=active and s.team and EL.WorldcoreCoop.Count(s,m,m.radius) or 0
+            rate=rate+partners*.104
             m.playerSoaking,m.npcSoakers,m.rate=soak,bodies,active and rate or 0
-            m.soaking=soak or bodies>0
+            m.soaking=soak or bodies>0 or partners>0
             if active then
                 m.progress=min(1,m.progress+rate*dt)
                 m.eta=(1-m.progress)/rate
@@ -1307,21 +1311,40 @@ local function attackTarget(s,target,melee)
     return distant,reach
 end
 function F.MeleeTarget(s) return attackTarget(s,nil,true) end
+local function constructKey(a)
+    if a.kind=="custodian" then return 100+10*a.wave+a.formationIndex end
+    return 10*a.wave+(a.slot or 0)
+end
+local function hitConstruct(s,best,amount)
+    if best.kind=="warder" and not s.bossHidden and near(best,s.boss,.19) then amount=amount*.05 end
+    if best.shield then amount=amount*.01 end
+    local shield=min(best.absorb or 0,amount)
+    best.absorb=(best.absorb or 0)-shield
+    best.hp=max(0,best.hp-amount+shield);best.health=best.hp
+    if best.hp==0 then
+        if best.kind=="custodian" then best.status="component";best.dropAt=s.time
+        elseif best.kind=="apparatus" then killApparatus(s,best) end
+    end
+end
+local constructDamage=29
+function F.TeamHit(s,key,hits)
+    if hits%1~=0 or hits>14 then return end
+    for _,a in ipairs(s.adds) do
+        if a.hp>0 and constructKey(a)==key and a.status~="landing" then
+            hitConstruct(s,a,hits*constructDamage)
+            return true
+        end
+    end
+end
 function F:Damage(target)
     local s=self.state
     if s.result or s.time<s.nextCast or s.time<(s.stunnedUntil or 0) then return false end
     local best,reach=attackTarget(s,target,s.melee)
     if not best or s.melee and not EL.InMelee(s,best,reach) then return false end
     if best~=s.boss then
-        local amount=(best.kind=="warder" and not s.bossHidden and near(best,s.boss,.19)) and 29*.05 or 29
-        if best.shield then amount=amount*.01 end
-        local shield=min(best.absorb or 0,amount)
-        best.absorb=(best.absorb or 0)-shield
-        best.hp=max(0,best.hp-amount+shield);best.health=best.hp
-        if best.hp==0 then
-            if best.kind=="custodian" then best.status="component";best.dropAt=s.time
-            elseif best.kind=="apparatus" then killApparatus(s,best) end
-        end
+        -- Count shots on the wire. Mitigation is local to the target.
+        if s.team then EL.WorldcoreCoop.Strike(s,constructKey(best),1) end
+        hitConstruct(s,best,constructDamage)
         s.lastShot={x=best.x,y=best.y,time=s.time,target=best.kind}
     elseif s.melee or near(s.player,s.boss,reach) then
         if s.phase==1 then phaseOneDamage(s,.34)

@@ -48,7 +48,7 @@ local function coach(s)
   local stacks=F.BeamStacks(p,s.time)
   if not f.enabled then
    action=tr("Burn the boss before the final weapon is forged.","Boss umhauen, bevor die letzte Waffe fertig ist.")
-  elseif s.time<f.swapAt and stacks<F.beamSwapStacks then
+  elseif not f.reliefAt and s.time<f.swapAt and stacks<F.beamSwapStacks then
    action=tr("YOUR TURN: block the amber beam. Attack only in range.","DEIN FENSTER: Blocke den goldenen Strahl. Greif nur in Reichweite an.")
    badge=tr("YOUR BEAM","DEIN STRAHL")
   else

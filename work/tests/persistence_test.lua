@@ -104,4 +104,14 @@ current.RecordResult(result({version="rashok-lava-3"}))
 check(#current.GetBoard("reference",1)==1 and #current.GetBoard("reference",1,nil,"rashok-lava-2")==1, "old and new movement results do not mix")
 check(#current.GetHistory()==2 and current.GetHistory()[2].version=="rashok-lava-2", "upgrade retains old result in history")
 
+Store.Initialize(nil)
+for i=1,137 do
+    Store.RecordResult(result({seed=i,aliveTime=i<=10 and 200 or 100,deadTime=i<=10 and 0 or 100}))
+end
+local full=Store.db
+Store.Initialize(full)
+Store.RecordResult(result({seed=138,loop=2}))
+local kept=Store.GetBoard("reference",1)
+check(#kept==10 and kept[1].seed==1 and kept[10].seed==10,"active top ten survives reload and partition trimming")
+check(#Store.GetBoard("reference",1,11)==0,"oldest inactive partition still expires")
 print("persistence_test: " .. checks .. " checks passed")

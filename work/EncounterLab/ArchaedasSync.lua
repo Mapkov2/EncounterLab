@@ -33,7 +33,7 @@ local function unpos(s,i)
     return int(n,0,200) and (n-100)/100
 end
 local function split(message)
-    if type(message)~="string" or #message<3 or #message>240 or message:find("[%z\1-\31\127]") then return end
+    if type(message)~="string" or #message>240 or message:find("[%z\1-\31\127]") then return end
     local a={}
     for v in (message.."|"):gmatch("(.-)|") do
         a[#a+1]=v
@@ -286,7 +286,10 @@ function Session:Receive(message,channel,sender)
             end
             return true
         end
-        if not p then return false end
+        if not p then
+            if kind=="K" and #a==3 and nonce and self.phase=="lobby" then self:Send("N",sid,nonce,sender) end
+            return false
+        end
         if (kind=="K" or kind=="L") and #a==3 and nonce==p.token then
             p.seen=now
             if kind=="L" then self:Remove(p) end
@@ -326,7 +329,10 @@ function Session:Receive(message,channel,sender)
             return true
         end
         if not sid or sid~=self.sid then return false end
-        if kind=="A" and #a==6 and a[5]==c.name and number(a[3],1,limit)==self.token then
+        if kind=="N" and #a==4 and a[4]==c.name and number(a[3],1,limit)==self.token and self.phase=="lobby" then
+            self.seat,self.token,self.phase=nil,fresh(self.env),"waiting"
+            return true
+        elseif kind=="A" and #a==6 and a[5]==c.name and number(a[3],1,limit)==self.token then
             local seat,joined=number(a[4],1,1295),number(a[6],2,10)
             if not seat or not joined or self.seat and self.seat~=seat then return false end
             self.seat,self.joined,self.lastHost=seat,joined,now
@@ -364,8 +370,7 @@ function Session:Tick(dt)
         if now>=self.nextKeep then
             self.nextKeep=now+1
             if self.sid and self.seat then self:Send("K",self.sid,self.token)
-            -- An existing peer can retrieve a lost seat ACK after the round
-            -- starts; the host still rejects newcomers until the next lobby.
+            -- Also recovers a lost seat ACK during play.
             elseif self.sid then self:Send("J",self.sid,self.token)
             else self:Send("Q") end
         end

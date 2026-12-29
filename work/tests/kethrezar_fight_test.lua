@@ -107,6 +107,9 @@ local function pull(seed,mode,limit,checkpoint)
 end
 local function check(k,b) assert(b,k);print("PASS "..k) end
 for _,mode in ipairs({"ranged","melee"}) do
+    local whole=pull(7,mode,nil,"pull8").state
+    check("Eight-orb full pull goes through Domain and Echoes in "..mode,
+        whole.result=="won" and whole.orbPressure and whole.assaultCount>=7 and whole.echoClears==2 and whole.domainCount>=4)
     local f=pull(7,mode,365,"final8")
     local s=f.state
     check("Eight-orb practice ends with a playable "..mode.." kill",

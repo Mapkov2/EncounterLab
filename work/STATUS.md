@@ -1,7 +1,21 @@
 # Validation
 
+The 0.27.2 offline tests cover leaderboard eviction across reloads, custom key
+assignment and cancellation, optional camera settings, drag release, interrupted
+run metadata, replay reset and checkpoint ownership. Archaedas party exercises
+include a guest that can receive offers while its outgoing messages are lost.
+The combat-end test simulates temporarily rejected mouse setting writes and a
+subsequent manual change. Live client behavior remains unverified.
+
+The 0.27.1 regression suite adds delayed lobby joins, interrupted acknowledgements,
+multi-hit construct updates and controls kept open across a group restart.
+The UI tests also cover the shared gold phase, Collision movement, Keth'rezar's
+30% transition, shield absorption, focus loss and slash commands during replay.
+The plated Warder stress case uses an explicit target through the simulator API.
+Automatic ranged targeting normally skips that Warder when the boss is in reach.
+
 The solo lab adds one moving melee example per encounter, target and reach checks
-and a UI matrix covering 40 starting points in English and German for both roles.
+and a UI matrix covering 44 starting points in English and German for both roles.
 The contacts are simulation samples. A successful scripted pull may include mistakes
 and recovery. It demonstrates that the encounter can be finished under the tested
 conditions. It does not certify every assignment, seed or player strategy.
@@ -17,11 +31,11 @@ Xal'atath Journal preview. Each suite includes intentional mechanic or damage fa
 The group transport test uses independent Lua environments for up to 30 participants.
 It covers party, instance, raid, silent and asymmetric group delivery, throttle, version
 mismatch, staggered joins, 30 participants in a 40-member raid, roster changes,
-delayed messages, combat and lockdown. The maximum lobby vector is 182 bytes.
+delayed messages, recovery of lost actions and pools, combat and lockdown. The maximum lobby vector is 182 bytes.
 Pull updates refer to a roster revision confirmed by every guest. The UI tests cover
 two and three full UI instances and a 30-player session with UI instances for
 the leader and P30 alongside 28 simulated peers. They check
-the roster, marker reuse, group pause and all eight starts. The timing test runs 58 checks across
+the roster, marker reuse, group pause, all eight starts, paired kicks and shared wing damage. The timing test runs 58 checks across
 seven bosses. It compares casts, scheduled events, durations and phase-relative timings, including
 three different Mainframe completions. See [the pull notes](../docs/worldcore-heroic-rehearsal.md).
 
@@ -48,7 +62,7 @@ Check frame times and marker readability while moving and turning the camera.
 Compare /el coopstatus before and after each join. No live pass is recorded.
 
 The package checks the TOC, version, runtime allowlist, texture dimensions and separate
-budgets of 384 KiB for shared text, 674 KiB for the eight Worldcore bosses, 24 KiB for the two solo lab modules
+budgets of 388 KiB for shared text (including 57 KiB for co-op), 682 KiB for the eight Worldcore bosses, 24 KiB for the two solo lab modules
 and 19,616,374 bytes for 35 textures.
 The runtime archive is self-contained. Five textures were restored from the 0.20.9 runtime
 archive. The original source tools predate those changes, so rebuilding the ZIP uses

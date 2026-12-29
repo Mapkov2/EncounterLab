@@ -25,7 +25,7 @@ end
 local function fields(msg)
  if type(msg)~="string" or #msg>240 or msg:find("[%z\1-\31\127]") then return end
  local a={}
- for word in (msg.."|"):gmatch("(.-)|") do a[#a+1]=word;if #a>21 then return end end
+ for word in (msg.."|"):gmatch("(.-)|") do a[#a+1]=word;if #a>22 then return end end
  return a
 end
 local function decode(a,i)
@@ -33,18 +33,20 @@ local function decode(a,i)
  local yaw,moving=number(a[i+3],0,6284),bool(a[i+4])
  local hp,area=number(a[i+5],0,10000),number(a[i+6],0,4)
  if not (x and y and z and yaw and moving~=nil and hp and area) then return end
- return {x=x/100,y=y/100,z=z/100,yaw=yaw/1000,moving=moving,hp=hp/100,area=area}
+ local board=a[i+8] and Coop.Unpack(a[i+8])
+ if a[i+8] and not board then return end
+ return {x=x/100,y=y/100,z=z/100,yaw=yaw/1000,moving=moving,hp=hp/100,area=area,board=board}
 end
 local function encode(p,ping)
+ local board=p.team and Coop.Pack(p.team,p.time)
  return quant(p.x,100,-90,90),quant(p.y,100,-90,90),quant(p.z,100,0,16),
-  quant((p.yaw or 0)%(2*math.pi),1000,0,6.284),flag(p.moving),quant(p.hp,100,0,100),p.area or 0,ping
+  quant((p.yaw or 0)%(2*math.pi),1000,0,6.284),flag(p.moving),quant(p.hp,100,0,100),p.area or 0,ping or board and "",board
 end
 local function same(self,c)
  return c and self.channel==c.channel and self.leader==c.leader and c.roster[c.name]
 end
--- A lobby contains a sorted WoW roster checksum and six characters per
--- guest (one roster index and a 30-bit join token). Only a confirmed
--- revision travels in pull updates. No character names travel on the wire.
+-- Lobby checksum plus six characters per guest (index and 30-bit join
+-- token). Only the confirmed roster revision travels with the pull.
 Coop.limit=30
 local build=EL.VERSION or "dev"
 local alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -109,7 +111,7 @@ local function rosterRead(c,vector,group)
   members[name]={token=token,received=0,slot=#list}
   if name==group.name and token==c.token then slot=#list end
  end
- if slot then return list,members,slot end
+ return list,members,slot
 end
 local function refresh(self)
  self.confirmed=#self.names>=2
@@ -154,9 +156,8 @@ end
 function Session:Send(...)
  return self:Route(self.direct and self.peer or nil,...)
 end
--- Only the newest ping per participant is retained. It rides on the
--- sender's normal updates, including paused heartbeats. Sequence numbers
--- prevent duplicates and delayed retries from extending the marker's life.
+-- Carry the latest ping on heartbeats. Its serial prevents retries
+-- from extending the marker's lifetime.
 Coop.pingLifetime=5
 local function resetPings(self)
  self.pings,self.pingSent={},nil
@@ -194,7 +195,7 @@ function Session:Reset(reason)
  self.confirmed,self.joinBy,self.sendProblem=nil,nil,nil
  self.direct,self.tryDirect,self.queryAfter=false,false,nil
  self.names,self.members,self.slot,self.revision,self.vector={},{},nil,0,nil
- self.lastFlags,self.started,self.joinTries,self.rejectAfter=nil,nil,0,nil
+ self.lastFlags,self.started,self.joinTries,self.rejectAfter,self.rejoin=nil,nil,0,nil,nil
 end
 function Session:TransportStopped(reason) self:Reset(reason) end
 function Session:Leave()
@@ -293,7 +294,7 @@ function Session:Tick()
    self.vector=vector
    self:Send("A",self.sid,build,self.revision,vector,flag(self.confirmed))
   else self:Send("O",self.sid,build) end
- elseif self.role=="guest" and not self.peer then
+ elseif self.role=="guest" and self.phase~="running" and (not self.peer or self.rejoin) then
   local to=(self.direct or (self.tryDirect and (not self.sid or self.joinTries>=2))) and self.leader or nil
   self.tryDirect=not self.tryDirect
   if self.sid then self.joinTries=self.joinTries+1;self:Route(to,"J",self.sid,self.token,build) else self:Route(to,"Q") end
@@ -314,14 +315,13 @@ function Session:Tick()
  end
 end
 local function participant(self,a,m,now)
- if (#a~=17 and #a~=18) or self.phase~="running" or number(a[4],1,LIMIT)~=self.epoch then return end
+ if (#a<17 or #a>19) or self.phase~="running" or number(a[4],1,LIMIT)~=self.epoch then return end
  local seq=number(a[5],1,LIMIT)
  local phase,damage,raid=number(a[6],1,32),number(a[7],0,400000),number(a[8],0,10000)
  local r=decode(a,11)
  local paused=bool(a[10])
  if not (seq and seq>m.received and phase and damage and raid and r and paused~=nil and (a[9]=="p" or a[9]=="f")) then return end
- -- Allow multiple delayed hits together, but reject replayed damage totals
- -- and implausible spikes. Each sender has a separate allowance per pull.
+ -- Budget delayed hits per sender and pull.
  local previous=m.remote
  local delta=damage/1000-(previous and previous.damage or 0)
  local allowance=min(16,(m.allowance or 4)+2*max(0,now-(previous and previous.at or self.started)))
@@ -343,19 +343,32 @@ function Session:Receive(msg,channel,sender,direct)
  if op=="Q" and self.role=="host" and self.phase=="lobby" and #a==1 and direct and not self.peer and now>=(self.queryAfter or 0) then
   self.queryAfter=now+2;self:Route(sender,"O",self.sid,build);return true
  end
- if self.role=="guest" and sender==self.leader and self.phase~="running" and sid and (not self.sid or self.sid==sid)
+ if self.role=="guest" and sender==self.leader and self.phase~="running" and sid and (not self.peer or self.sid==sid)
   and (op=="O" and #a==3 or op=="A" and #a==6 and bool(a[6])~=nil) then
   if a[3]~=build then self:Reset("version");return end
-  if not self.sid then self.sid,self.nextSend,self.direct=sid,0,not not direct end
+  if self.sid~=sid then
+   self.sid,self.nextSend,self.direct,self.joinTries,self.revision=sid,0,not not direct,0,0
+  end
+  -- The leader may have aged us out after missing our acknowledgements.
+  if op=="O" and self.peer then self.rejoin=true end
   if op=="A" then
    local rev=number(a[4],1,LIMIT)
    if not rev or rev<self.revision then return end
    if self.revision~=rev then
     local names,members,slot=rosterRead(self,a[5],c)
-    if not slot then return end
+    if not names then return end
+    if not slot then
+     if self.peer then
+      self.confirmed,self.peer,self.phase,self.joinBy=false,nil,"waiting",now+18
+      self.names,self.members,self.slot,self.vector,self.revision={},{},nil,nil,rev
+      self.nextSend,self.joinTries=0,0
+     end
+     return
+    end
     self.nextSend,self.joinBy,self.confirmed=0,now+18,false
     self.revision,self.vector,self.names,self.members,self.slot=rev,a[5],names,members,slot
    elseif self.vector~=a[5] then return end
+   self.rejoin=nil
    if bool(a[6]) then self.confirmed=true end
    self.peer,self.phase,self.direct=sender,"lobby",not not direct
   end
@@ -391,8 +404,7 @@ function Session:Receive(msg,channel,sender,direct)
    if op=="K" and #a==4 and self.phase=="lobby" then
     local rev=number(a[4],1,self.revision)
     if not rev then return end
-    -- A new arrival can invalidate an ACK already in flight. Its sender
-    -- is still here, but may only become ready on the latest revision.
+    -- Older ACKs prove presence, not readiness for the latest roster.
     m.seen=now
     if not self.vector or rev~=self.revision then return end
     if m.ready~=self.revision then m.ready=self.revision;refresh(self) end
@@ -408,7 +420,7 @@ function Session:Receive(msg,channel,sender,direct)
  if self.role~="guest" or sender~=self.leader then return end
  if op=="B" and #a==4 and token==self.token and a[4]==key(c.name) and not self.peer then self:Reset("full");return true end
  if op=="X" and #a==3 and a[3]=="0" then self:Reset("left");return true end
- if op~="S" or (#a~=20 and #a~=21) or not self.peer or token~=self.revision then return end
+ if op~="S" or #a<20 or #a>22 or not self.peer or token~=self.revision then return end
  local epoch,seq,boss,seed=number(a[4],1,LIMIT),number(a[5],1,LIMIT),number(a[6],1,#Coop.order),number(a[7],1,LIMIT)
  local t,phase,bossHP,raid=number(a[8],0,180000),number(a[9],1,32),number(a[10],0,10000),number(a[11],0,10000)
  local paused,outcome,r=a[13]=="2" or bool(a[13]),a[12],decode(a,14)
@@ -444,8 +456,99 @@ function Coop.Get()
  return Coop.instance
 end
 
--- Leave NPC scripts and tank slots intact. Participant positions are
--- visual overlays, independent of each player's personal assignments.
+-- Team checks use measured positions before render interpolation.
+function Coop.Attach(s,id,slot,count)
+ local fight=({azhemoth=EL.Azhemoth,kethrezar=EL.KethrezarFight,eccutus=EL.EccutusFight,
+  vixilath=EL.VixilathFight,gemellus=EL.GemellusFight,oracle=EL.OracleFight,
+  archaedas=EL.ArchaedasFight,xalatath=EL.XalatathFight})[id]
+ s.team={fight=fight,slot=slot,count=count,peers={},sent={},recent={},received={},read={}}
+end
+-- Piggyback four cumulative hit totals and the newest ground effect.
+function Coop.Strike(s,id,amount)
+ local team=s.team
+ local n=team.sent[id]
+ if not n then n={key=id,total=0};team.sent[id]=n end
+ n.total=n.total+math.floor(amount*100+.5)
+ n.at=s.time
+ local list=team.recent
+ for i=1,#list do if list[i]==n then table.remove(list,i);break end end
+ table.insert(list,1,n)
+ list[5]=nil
+end
+function Coop.Drop(s,x,y,r,index)
+ local team=s.team
+ team.serial=index or (team.serial or 0)+1
+ team.drop={at=s.time,wire=("%d,%d,%d,%d,%d"):format(team.serial,quant(s.time,100,0,1800),
+  quant(x,1000,-1.1,1.1),quant(y,1000,-1.1,1.1),quant(r,1000,0,1))}
+end
+function Coop.Pack(team,t)
+ local wire=""
+ for _,n in ipairs(team.recent) do
+  if t-n.at<=5 then wire=wire..n.key..","..n.total..";" end
+ end
+ local drop=team.drop
+ if drop and t-drop.at<=5 then return wire.."/"..drop.wire end
+ if wire~="" then return wire.."/" end
+end
+function Coop.Unpack(wire)
+ if #wire>72 then return end
+ local actions,drop=wire:match("^([%d,;]*)/([%d,%-]*)$")
+ if not actions then return end
+ local board={}
+ local pos=1
+ while pos<=#actions do
+  local first,last,key,value=actions:find("(%d+),(%d+);",pos)
+  key,value=number(key,1,999),number(value,1,50000)
+  if not key or not value or first~=pos or #board>=4 then return end
+  board[#board+1]={key=key,total=value}
+  pos=last+1
+ end
+ if drop~="" then
+  local seq,t,x,y,r=drop:match("^(%d+),(%d+),(%-?%d+),(%-?%d+),(%d+)$")
+  seq,t,x,y,r=number(seq,1,999),number(t,0,180000),number(x,-1100,1100),number(y,-1100,1100),number(r,1,1000)
+  if not (seq and t and x and y and r) then return end
+  board.drop={seq=seq,at=t/100,x=x/1000,y=y/1000,r=r/1000}
+ end
+ return board
+end
+function Coop.ApplyBoard(s,slot,board)
+ local team=s.team
+ local seen=team.received[slot]
+ if not seen then seen={};team.received[slot]=seen end
+ local f=team.fight
+ if f.TeamHit then
+  for _,n in ipairs(board) do
+   local delta=n.total-(seen[n.key] or 0)
+   if delta>0 and delta<=12800 and f.TeamHit(s,n.key,delta/100,slot) then seen[n.key]=n.total end
+  end
+ end
+ local o=board.drop
+ if o and f.TeamDrop and o.seq>(seen.drop or 0) and math.abs(s.time-o.at)<6 and f.TeamDrop(s,o,slot) then seen.drop=o.seq end
+end
+function Coop.UpdateTeam(c,s,now)
+ local team=s.team
+ for i=1,team.count do
+  if i~=team.slot then
+   local r=c:Remote(i)
+   if r and not r.paused and r.hp>0 and now-r.at<1.7 then
+    team.peers[i]=r
+    if r.board and team.read[i]~=r then
+     Coop.ApplyBoard(s,i,r.board)
+     team.read[i]=r
+    end
+   else team.peers[i]=nil end
+  end
+ end
+end
+function Coop.Count(s,o,r)
+ local n=0
+ for _,p in pairs(s.team.peers) do
+  if (p.x-o.x)^2+(p.y-o.y)^2<=r*r then n=n+1 end
+ end
+ return n
+end
+
+-- Keep both NPC tank slots. Participant markers use smoothed positions.
 function Coop.Actor(s,a,i)
  if a and s.coopActors and s.coopActors[i] then return s.coopActors[i] end
  return a

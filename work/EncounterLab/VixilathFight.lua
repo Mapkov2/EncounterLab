@@ -151,10 +151,7 @@ local function fire(s,c,kind,own)
  end
  return true
 end
-local function prime(s,i)
- s.cycle=i;s.primes=s.primes+1
- local p=F.Timeline.prime[i]
- local upcoming=i%2==1
+local function shellPlan(s,upcoming)
  -- Plan both guns together. Missing a shot does not erase the previous
  -- shell, so the usual left/right rotation may have to be reversed.
  local special,backup=upcoming and "dome" or "clear",upcoming and "clear" or "dome"
@@ -164,6 +161,18 @@ local function prime(s,i)
   if right~=a and left~=b then left,right=right,left
   else left,right=a=="amp" and special or "amp",backup end
  end
+ return left,right
+end
+function F.PlannedOperator(s)
+ if not s.operator or s.cycle>=3 or s.time<F.Timeline.prime[3]-13 or s.soak and s.soak.own then return end
+ local left,right=shellPlan(s,true)
+ if left=="dome" then return s.cannons[1] elseif right=="dome" then return s.cannons[2] end
+end
+local function prime(s,i)
+ s.cycle=i;s.primes=s.primes+1
+ local p=F.Timeline.prime[i]
+ local upcoming=i%2==1
+ local left,right=shellPlan(s,upcoming)
  for j,c in ipairs(s.cannons) do
   if c.mode=="primed" or c.mode=="loaded" then raid(s,8,"heat") end
   c.plan=j==1 and left or right
@@ -171,7 +180,7 @@ local function prime(s,i)
   c.mode,c.open,c.deadline="primed",p,p+(i==3 and 35 or 24)
   c.ownRunner=(i+s.assignment)%2==0 and j==(s.assignment%2+1)
   c.ownGunner=(i+s.assignment)%2==1 and j==(s.assignment%2+1)
-  if s.operator and i==3 then c.ownRunner,c.ownGunner=j==1,j==1 end
+  if s.operator and i==3 then c.ownRunner,c.ownGunner=c.plan=="dome",c.plan=="dome" end
   c.aimAt=upcoming and max(p+11,(i==1 and 46.415 or 215.477)-4.8) or p+22
   c.cache=true;c.loadedBy=nil
  end
@@ -182,6 +191,15 @@ local function pickup(s,c,a,kind)
  if not c.cache or c.mode~="primed" or a.ammo or a.sick>s.time then return false end
  kind=kind or c.plan
  if kind==c.previous then return false,"repeat" end
+ -- Once cargo is in someone's hands never change its type. If the
+ -- partner has not picked up yet, preserve the shield or cleanup shot.
+ if kind~=c.plan then
+  local other=s.cannons[3-c.id]
+  local needed=s.cycle%2==1 and "dome" or "clear"
+  local partner=kind==needed and "amp" or needed
+  if other.cache and other.mode=="primed" and partner~=other.previous then other.plan=partner end
+  c.plan=kind
+ end
  c.cache=false;a.ammo={cannon=c.id,kind=kind,expires=s.time+15};return true
 end
 local function deposit(s,c,a)
@@ -257,6 +275,23 @@ function F.MeleeTarget(s)
  if nearby then return nearby,.16 end
  return s.boss,.34
 end
+function F.TeamHit(s,key,amount)
+ for _,a in ipairs(s.adds) do
+  if a.netKey==key and a.hp>0 then
+   a.hp=max(0,a.hp-amount)
+   if a.hp==0 then a.deadAt=s.time;a.ends=nil end
+   return true
+  end
+ end
+end
+function F.TeamDrop(s,o,slot)
+ local pool=s.pools[o.seq]
+ if slot==1 and pool and abs(pool.at-o.at)<3 and o.r>=.077 and o.r<=.20 then
+  pool.x,pool.y,pool.cap=o.x,o.y,o.r
+  pool.r=min(pool.r,o.r)
+  return true
+ end
+end
 function F:Damage()
  local s=self.state
  if s.result or s.time<s.nextShot or (s.player.stunnedUntil or 0)>s.time then return false end
@@ -272,7 +307,11 @@ function F:Damage()
  end
  s.nextShot=s.time+.49;s.shotAt=s.time;s.playerShots=s.playerShots+1
  s.shotTarget=target or s.boss
- if target and target~=s.boss then target.hp=max(0,target.hp-13*F.AegisMultiplier(s,target));return true end
+ if target and target~=s.boss then
+  local amount=13*F.AegisMultiplier(s,target)
+  if s.team then EL.WorldcoreCoop.Strike(s,target.netKey,amount) end
+  target.hp=max(0,target.hp-amount);return true
+ end
  local amp=s.ampUntil>s.time and titanshellAmp or 1
  local shield=F.AegisMultiplier(s,s.boss)
  -- The rear cache, cannon and Aegis assignments pull melee off the boss.
@@ -282,7 +321,7 @@ end
 local function makeAdds(s)
  s.addWaves=s.addWaves+1
  for i=1,3 do
-  s.adds[#s.adds+1]={kind="bug",x=(i-2)*.19,y=-.77,z=0,hp=i==2 and 57 or 35,next=i==2 and s.time+1 or math.huge,waitForCargo=i==2 and s.time+16 or nil}
+  s.adds[#s.adds+1]={kind="bug",netKey=s.addWaves*10+i,x=(i-2)*.19,y=-.77,z=0,hp=i==2 and 57 or 35,next=i==2 and s.time+1 or math.huge,waitForCargo=i==2 and s.time+16 or nil}
  end
 end
 local function wave(s,key,i)
@@ -292,7 +331,7 @@ local function wave(s,key,i)
   s.beam={start=s.time,ends=s.time+10,x=s.boss.x,next=s.time+.50,warned=false}
   s.omegaCount=s.omegaCount+1
  elseif key=="crystal" then
-  local own=(i+s.assignment)%3~=0 and spareRunner(s)
+  local own=(i+s.assignment)%3~=0 and spareRunner(s) and not F.PlannedOperator(s)
   for n=1,2 do
    local a=own and n==1 and p or s.raid[4+n]
    s.marks[#s.marks+1]={target=a,ends=s.time+5.5,originX=a.x,originY=a.y,own=a==p,spot=at(n==1 and -.16 or .16,.28)}
@@ -305,14 +344,14 @@ local function wave(s,key,i)
   local a=s.raid[(i-1)%2+1]
   spawnCrystal(s,cap(a.x,-.19,.19),max(.35,a.y),a)
  elseif key=="soak" then
-  local own=(i+s.assignment)%3==1 and spareRunner(s)
+  local own=(not s.team or s.team.slot==1) and (i+s.assignment)%3==1 and spareRunner(s) and not F.PlannedOperator(s)
   -- The carrier of the circle must not chase its own moving stack offset.
   local a=own and p or s.raid[3]
   s.soak={target=a,ends=s.time+8,r=10/F.scale,own=own,x=a.x,y=a.y,
    spot=at(i%2==1 and -.16 or .16,.07-.16*(math.floor((i-1)/2)%3))}
  elseif key=="add" then makeAdds(s)
  elseif key=="wing" then
-  s.adds[#s.adds+1]={kind="wing",x=i%2==1 and -.472 or .472,y=i%3==0 and -.30 or -.47,
+  s.adds[#s.adds+1]={kind="wing",netKey=100+i,x=i%2==1 and -.472 or .472,y=i%3==0 and -.30 or -.47,
    z=2.1,hp=85,next=s.time,spitNext=true,selfKick=(i+s.assignment)%3==1}
  elseif key=="finish" then wipe(s,"finish") end
 end
@@ -340,10 +379,11 @@ function F.New(seed,checkpoint)
  end
  for i,t in ipairs({58,93,136,178,226,262,309,354}) do event(s,"add",t,i) end
  event(s,"finish",440)
+ s.operator=checkpoint=="operator" or checkpoint=="pullOperator"
  if checkpoint=="omega" then s.time=17.5;s.bossHP=91
  elseif checkpoint=="operator" then
   -- The third priming has time for one operator to load, wait and fire.
-  s.time,s.bossHP,s.operator=F.Timeline.prime[3]-.5,52,true
+  s.time,s.bossHP=F.Timeline.prime[3]-.5,52
   s.cannons[1].previous,s.cannons[2].previous="amp","clear"
   s.player.x,s.player.y=s.cannons[1].crate.x,-.77
  elseif checkpoint=="cargo" then s.time=92;s.bossHP=70;s.assignment=0
@@ -550,14 +590,21 @@ local function simulate(self,c)
  for _,a in ipairs(s.raid) do if a.ammo and t>=a.ammo.expires then volatile(s,a,false,"expiry") end end
  if s.soak then
   local m=s.soak
+  -- The leader chooses the carrier. Keep the last known point through
+  -- brief loss or a resolution packet arriving before our local impact.
+  local leader=s.team and s.team.peers[1]
+  if leader and leader.area==1 then m.target=leader end
   m.x,m.y=m.target.x,m.target.y
   if t>=m.ends then
-   local n=near(p,m,m.r) and 1 or 0
-   for _,a in ipairs(s.raid) do if near(a,m,m.r) then n=n+1 end end
+   local n=(near(p,m,m.r) and 1 or 0)+(s.team and EL.WorldcoreCoop.Count(s,m,m.r) or 0)
+   for i,a in ipairs(s.raid) do
+    if not (s.coopActors and s.coopActors[i]) and near(a,m,m.r) then n=n+1 end
+   end
    if n<4 then mismatch(s,"soak","alone");raid(s,19,"soak") end
    if near(p,m,m.r) then hp(s,27/max(1,n)*2) elseif m.own then hp(s,20,"soak","missed") end
    s.soaksDone=s.soaksDone+1
    s.pools[#s.pools+1]={x=m.x,y=m.y,r=.055,cap=max(.077,.20-n*.015),at=t}
+   if s.team and s.team.slot==1 then EL.WorldcoreCoop.Drop(s,m.x,m.y,s.pools[#s.pools].cap,s.soaksDone) end
    s.soak=nil
   end
  end

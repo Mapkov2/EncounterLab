@@ -9,7 +9,7 @@ local hitNames = {["Lava pool"]=L["Lava pool"],["Lava wave"]=L["Lava wave"],["Bo
 local abilityErrors = {Unavailable=L["Player is dead or training is paused"],Cooldown=L["On cooldown"],["Set teleport first"]=L["Place a teleport point first"],["Set gateway first"]=L["Place a gateway first"],["Move within 5 of an endpoint"]=L["Move within 5 yards of a gateway endpoint"]}
 local abilityOrder = {"blink","roll","sprint","leap","teleport","gateway","immunity"}
 local bindingLabels = {forward=L["Forward"],backward=L["Backward"],left=L["Strafe left"],right=L["Strafe right"],turnLeft=L["Turn left"],turnRight=L["Turn right"],jump=L["Jump"],walk=L["Walk / run"],revive=L["Revive"],ability=L["Movement ability"],pause=L["Pause"],kick=L["Kick (Archaedas)"]}
-local bindingOrder = {"forward","backward","left","right","turnLeft","turnRight","jump","walk","revive","ability","pause","kick"}
+local bindingOrder = EL.Store.BindingOrder
 
 local function fill(frame, r, g, b, a)
     local texture = frame:CreateTexture(nil, "BACKGROUND")
@@ -356,6 +356,10 @@ end
 
 function UI:PauseForFocus(reason)
     if self.sim and self.sim.state.status=="running" then self.sim:SetPaused(true) end
+    if self.replay then self.replayPlaying,self.replayResume=false,nil end
+    if self.kethFight then self.kethPaused=true end
+    if self.wcSoloFight then self.wcSoloPaused=true end
+    if self.arFight or self.arPuzzle and self.arMode~=2 then self.arPaused=true end
     -- A focus interruption must never be auto-resumed by closing a menu.
     self.menuResume,self.modalResume=nil,nil
     if self.input then self.input:Release() end
@@ -393,11 +397,11 @@ function UI:Start(repeatRun)
     end
     self.azSeedOverride=nil
     if options.scenario~="rashok" then options.loop=1 end
-    self.lastRunOptions=options
     self.options.seed=seed
     EL.Store.SaveOptions(self.options)
     self.seedBox:SetText(tostring(seed))
     if self.sim then self:RecordAbandoned(); self.sim:Destroy() end
+    self.lastRunOptions=options
     self.sim=options.scenario=="azhemoth" and EL.Azhemoth.New(options) or options.scenario=="twinfangs" and EL.TwinFangs.New(options) or options.scenario=="sentinels" and EL.Sentinels.New(options) or options.scenario=="sszorak" and EL.Sszorak.New(options) or EL.Simulation.New(options)
     self.renderer:SetEncounter(options.scenario)
     self.rehearsal=(options.scenario=="sszorak" or options.scenario=="twinfangs" or options.scenario=="azhemoth") and EL.Rehearsal.New(self.sim) or nil
@@ -411,7 +415,7 @@ function UI:Start(repeatRun)
     self.menuResume=nil
     if self.options.fullscreen then self:SetMenuVisible(false) end
     self.input:Acquire()
-    self:Notice(EL.F("Loop %d Â· Seed %d Â· Stay inside the gold 75-yard boundary for a ranked score.",loop,seed))
+    self:Notice(EL.F("Loop %d · Seed %d · Stay inside the gold 75-yard boundary for a ranked score.",loop,seed))
 end
 
 function UI:TogglePause()
@@ -440,7 +444,7 @@ function UI:UseAbility(name,x,y)
     local success,reason=self.sim:UseAbility(name,x,y)
     if success and (name=="blink" or name=="teleport" or name=="gateway") then self.renderer:ResetMotion() end
     if not success then self:Notice(EL.F("Ability unavailable: %s",abilityErrors[reason] or L["Check your player's state"]))
-    else self:Notice(EL.F("%s Â· Practice ability",abilityNames[name] or name)) end
+    else self:Notice(EL.F("%s · Practice ability",abilityNames[name] or name)) end
 end
 
 function UI:UseSelectedAbility()
@@ -502,19 +506,19 @@ function UI:Update(elapsed)
     self.hudElapsed=(self.hudElapsed or 0)+elapsed
     if self.hudElapsed<.1 then return end
     self.hudElapsed=0
-    self.counterText:SetText(EL.F("%s Â· %d pools Â· %d waves",EL.FormatTime(state.time),#state.pools,#state.waves))
+    self.counterText:SetText(EL.F("%s · %d pools · %d waves",EL.FormatTime(state.time),#state.pools,#state.waves))
     local cast=state.frontal or state.slam
     if cast then
         local remaining=math.max(0,cast.ends-state.time)
         local duration=math.max(.01,cast.ends-cast.starts)
         self.castFill:SetWidth(math.max(1,(self.castFrame:GetWidth()-4)*EL.Clamp(remaining/duration,0,1)))
         self.castFill:SetColorTexture(state.frontal and .95 or .85,state.frontal and .13 or .34,.08,.85)
-        self.castText:SetText(EL.F("%s Â· %.1f s",state.frontal and L["Frontal"] or L["Slam"],remaining))
+        self.castText:SetText(EL.F("%s · %.1f s",state.frontal and L["Frontal"] or L["Slam"],remaining))
         self.castFrame:Show()
     else self.castFrame:Hide() end
     if self.sim then
         local mode=(state.assisted or self.lastRunOptions.mode=="practice") and L["Practice / Assisted"] or L["Normal"]
-        self.statusText:SetText(state.bonus and EL.F("Loop %d Â· %s Â· Bonus",self.lastRunOptions.loop,mode) or EL.F("Loop %d Â· %s",self.lastRunOptions.loop,mode))
+        self.statusText:SetText(state.bonus and EL.F("Loop %d · %s · Bonus",self.lastRunOptions.loop,mode) or EL.F("Loop %d · %s",self.lastRunOptions.loop,mode))
         if self.loadingScene then
             self.centerText:SetText(L["Preparing 3D scene\nOpen Diagnostics if models do not appear"])
         elseif state.status=="finished" then
@@ -534,11 +538,11 @@ function UI:Update(elapsed)
             self.statusText:SetText(state.frontal and L["Frontal - move out of its path"] or L["Slam - a lava pool is forming"])
         end
         if state.arenaExit then self.footerText:SetText(L["Outside the arena: this run is unranked. Restart for a ranked attempt."])
-        else self.footerText:SetText(EL.F("Alive: %.1f%% Â· Hits: %d Â· Seed %d",state.elapsed>0 and state.aliveTime/state.elapsed*100 or 100,state.deaths or 0,self.lastRunOptions.seed)) end
+        else self.footerText:SetText(EL.F("Alive: %.1f%% · Hits: %d · Seed %d",state.elapsed>0 and state.aliveTime/state.elapsed*100 or 100,state.deaths or 0,self.lastRunOptions.seed)) end
     else
-        self.statusText:SetText(self.options.scenario=="sszorak" and L["Sszorak - Tempest"] or L["Rashok Â· Lava waves"])
+        self.statusText:SetText(self.options.scenario=="sszorak" and L["Sszorak - Tempest"] or L["Rashok · Lava waves"])
         self.centerText:SetText(L["Choose a loop and start training"])
-        self.footerText:SetText(L["WoW movement bindings Â· Drag to look Â· Mouse wheel to zoom"])
+        self.footerText:SetText(L["WoW movement bindings · Drag to look · Mouse wheel to zoom"])
     end
     if self.noticeUntil and GetTime()>self.noticeUntil then self.noticeText:SetText(""); self.noticeUntil=nil end
 end
@@ -551,7 +555,7 @@ function UI:Finish()
     local record=EL.Store.RecordResult(result)
     self.lastRecord=record
     local percent=result.elapsed>0 and result.aliveTime/result.elapsed*100 or 0
-    self.centerText:SetText(result.perfect and EL.F("%.1f%% survived\n%d hits Â· Perfect!",percent,result.deaths or 0) or EL.F("%.1f%% survived\n%d hits",percent,result.deaths or 0))
+    self.centerText:SetText(result.perfect and EL.F("%.1f%% survived\n%d hits · Perfect!",percent,result.deaths or 0) or EL.F("%.1f%% survived\n%d hits",percent,result.deaths or 0))
     local suffix=L["Saved to history; no leaderboard rank."]
     if record.rank then suffix=record.newBest and EL.F("Rank %d - Personal best!",record.rank) or EL.F("Rank %d",record.rank) end
     self:Notice(suffix)
@@ -572,6 +576,7 @@ function UI:RecordAbandoned()
 end
 
 function UI:Modal(title)
+    self.input.bindAction=nil
     if not self.modal or not self.modal:IsShown() then
         self.modalResume=self.sim and self.sim.state.status=="running" or false
     end
@@ -708,13 +713,20 @@ end
 
 function UI:ShowScores(filter)
     self.boardFilter=filter or self.boardFilter or "reference"
-    self:Modal(self.options.scenario=="azhemoth" and EL.F("Highscores: %s",L[EL.Azhemoth.DrillName(self.options)]) or self.options.scenario=="twinfangs" and EL.F("Highscores: %s",L["Twin Fangs - Heroic"]) or self.options.scenario=="sszorak" and EL.F("Highscores: %s",self:SelectedDrillName()) or EL.F("Highscores Â· Loop %d",self.options.loop))
+    local o=self.options
+    local loop,name,version=1
+    if o.scenario=="azhemoth" then name,version=L[EL.Azhemoth.DrillName(o)],EL.Azhemoth.Version(o)
+    elseif o.scenario=="twinfangs" then name,version=L["Twin Fangs - Heroic"],EL.TwinFangs.Version()
+    elseif o.scenario=="sszorak" then name,version=self:SelectedDrillName(),EL.Sszorak.Version(o)
+    else loop,version=o.loop,EL.SCENARIO_VERSION end
+    local title=EL.F("Highscores · Loop %d",loop)
+    self:Modal(name and EL.F("Highscores: %s",name) or o.scenario=="rashok" and title or EL.F("%s: %s",L["Rashok"],title))
     self.modalBody:ClearAllPoints(); self.modalBody:SetPoint("TOPLEFT",22,-118); self.modalBody:SetHeight(370)
     local seedFilter=self.boardSeedOnly and tonumber(self.seedBox:GetText()) or nil
-    local entries=EL.Store.GetBoard(self.boardFilter,self.options.scenario~="rashok" and 1 or self.options.loop,seedFilter,self.options.scenario=="azhemoth" and EL.Azhemoth.Version(self.options) or self.options.scenario=="twinfangs" and EL.TwinFangs.Version() or self.options.scenario=="sszorak" and EL.Sszorak.Version(self.options) or EL.SCENARIO_VERSION)
+    local entries=EL.Store.GetBoard(self.boardFilter,loop,seedFilter,version)
     local lines={}
     for i,entry in ipairs(entries) do
-        lines[#lines+1]=EL.F("%d.  %.2f%% alive Â· %d hits Â· %d points Â· Seed %d",i,entry.survivalPercent or 0,entry.deaths or 0,entry.score or 0,entry.seed or 0)
+        lines[#lines+1]=EL.F("%d.  %.2f%% alive · %d hits · %d points · Seed %d",i,entry.survivalPercent or 0,entry.deaths or 0,entry.score or 0,entry.seed or 0)
     end
     if #entries==0 then lines[1]=L["No completed ranked runs yet."] end
     lines[#lines+1]="\n"..L["Ranked by survival, perfect bonus, then dead time and hits. Interrupted runs and arena exits appear in history only."]
@@ -733,24 +745,24 @@ function UI:ShowHistory()
     self:Modal(L["Recent runs"])
     local history=EL.Store.GetHistory()
     local stats=EL.Store.GetStats()
-    local lines={EL.F("%d attempts Â· %d completed Â· %d perfect",stats.attempts,stats.completed,stats.perfect)}
+    local lines={EL.F("%d attempts · %d completed · %d perfect",stats.attempts,stats.completed,stats.perfect)}
     local modeNames={reference=L["Normal"],practice=L["Practice"],assisted=L["Assisted"]}
     for i=1,math.min(10,#history) do
         local e=history[i]
-        local text=EL.F("Loop %d Â· %.1f%% Â· %d hits Â· Seed %d Â· %s",e.loop,e.survivalPercent or 0,e.deaths,e.seed,modeNames[e.mode] or "")
-        if e.version and e.version:match("^sentinels%-") then text=EL.F("Sentinels / %.2f s / Seed %d",e.matchTime or 0,e.seed) end
-        if e.version and e.version:match("^twinfangs%-") then text=EL.F("%s: %s",L["Twin Fangs - Heroic"],text)
+        local text=EL.F("Loop %d · %.1f%% · %d hits · Seed %d · %s",e.loop,e.survivalPercent or 0,e.deaths,e.seed,modeNames[e.mode] or "")
+        if e.version and e.version:match("^sentinels%-") then text=EL.F("Sentinels / %.2f s / Seed %d",e.matchTime or e.elapsed,e.seed)
+        elseif e.version and e.version:match("^twinfangs%-") then text=EL.F("%s: %s",L["Twin Fangs - Heroic"],text)
         elseif e.version and e.version:match("^azhemoth%-") then text=EL.F("%s: %s",L["Azhemoth - Worldcore"],text)
         elseif e.version and e.version:match("^sszorak%-") then text=EL.F("%s: %s",self:VersionName(e.version),text)
         else text=EL.F("%s: %s",L["Rashok"],text) end
-        lines[#lines+1]=e.interrupted and EL.F("%s Â· Interrupted",text) or text
+        lines[#lines+1]=e.interrupted and EL.F("%s · Interrupted",text) or text
     end
     if #history==0 then lines[#lines+1]=L["No runs saved yet."] end
     self.modalBody:SetText(table.concat(lines,"\n\n"))
 end
 
 function UI:ShowDiagnostics()
-    self:Modal(EL.F("Diagnostics Â· %s",EL.VERSION))
+    self:Modal(EL.F("Diagnostics · %s",EL.VERSION))
     local d=self.renderer:GetDiagnostics()
     local lines={L["Target: WoW 12.1 / Interface 120100"],EL.F("Scenario: %s",EL.SCENARIO_VERSION)}
     local names={playerModel=L["Player model"],bossModel=L["Boss model"],bossDisplayID=L["Boss display ID"],projection=L["Projection"],waves=L["Active waves"],waveCapacity=L["Wave capacity"],overflow=L["Overflow"],nativeActors=L["Native actors"],nativeFloor=L["Native terrain"],nativePools=L["Loaded pool models"],nativeWaves=L["Loaded wave models"]}

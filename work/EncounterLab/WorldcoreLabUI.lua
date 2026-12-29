@@ -69,6 +69,12 @@ local function drills(id)
     end
     return out
 end
+local variants={
+    kethrezar={"pull8","Pull / 8 orbs","Pull / 8 Orbs"},
+    eccutus={"pull4","Pull / 4 tethers","Pull / 4 Verbindungen"},
+    vixilath={"pullOperator","Pull / Load and fire","Pull / Laden und feuern"},
+    oracle={"pullPairs","Pull / Kick 2 + 2","Pull / Kick 2 + 2"},
+}
 local function launch(ui,plan,chapter)
     if InCombatLockdown() then ui:Hide();return end
     ui:SelectEncounter(plan.id)
@@ -100,12 +106,16 @@ function UI:ShowWorldcoreLab(id,plan)
     option("continuous",false,tr("Pause on mistakes","Lernstopps"),22,235,289)
     option("continuous",true,tr("Continuous","Durchlauf"),319,235,289)
     local entries=drills(id)
+    local variant=variants[id]
     for i,entry in ipairs(entries) do
         local chapter=entry[1]
         local text=i==1 and tr("Full pull","Ganzer Pull") or entry[3] and entry[3]() or entry[2]
         local x=i==1 and 22 or 22+((i-2)%2)*297
         local y=i==1 and 286 or 324+math.floor((i-2)/2)*38
-        self:ModalButton(text,x,y,i==1 and 586 or 289,function() launch(self,plan,chapter) end)
+        self:ModalButton(text,x,y,i==1 and not variant and 586 or 289,function() launch(self,plan,chapter) end)
+    end
+    if variant then
+        self:ModalButton(tr(variant[2],variant[3]),319,286,289,function() launch(self,plan,variant[1]) end)
     end
     local bottom=330+math.ceil((#entries-1)/2)*38
     self.modal:SetHeight(bottom+54)

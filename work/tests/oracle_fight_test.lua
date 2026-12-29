@@ -82,7 +82,7 @@ local function pull(seed,mode,chapter)
    local a=k.add
    if a.role=="mage" then if mode~="blind" then f:Kick() end
    elseif mode=="stack" and #s.bursts>0 then f:Kick()
-   elseif mode~="kick" and mode~="stack" and s.time>=a.kickAt and #s.bursts==0 then f:Kick() end
+   elseif mode~="kick" and mode~="stack" and F.KickWindow(s)==0 then f:Kick() end
   end
   if s.health<45 then f:Defensive() end
   if prior~=s.lastMistake then
@@ -92,6 +92,11 @@ local function pull(seed,mode,chapter)
   end
  end
  return s,seen
+end
+do
+ local s,seen=pull(8258,"standard","pullPairs")
+ assert(s.result=="won" and s.kicks>=4 and s.phase==4 and not seen.stacked and not seen.missedKick,
+  "paired pull must reach both visions and finish with coordinated interrupts")
 end
 do
  local f=F.New(41,"final")

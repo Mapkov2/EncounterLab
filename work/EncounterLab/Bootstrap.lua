@@ -50,9 +50,15 @@ events:SetScript("OnEvent",function(_,event,arg)
         SLASH_ENCOUNTERLAB2="/encounterlab"
         SlashCmdList.ENCOUNTERLAB=function(message) show((message or ""):lower():match("^%s*(.-)%s*$")) end
         EL.Print(EL.F("Ready. /el opens the training arena. Version %s", EL.VERSION))
+    elseif event=="PLAYER_REGEN_ENABLED" then
+        if InCombatLockdown() then return end
+        events:UnregisterEvent(event)
+        local mouse=EL.instance.input.mouse
+        if not mouse.active then mouse:End() end
     elseif EL.instance and EL.instance.frame:IsShown() then
         -- Close our private window on restriction transitions, before they activate.
         -- No secret values or live encounter information enter the simulation.
         EL.instance:Hide(event=="PLAYER_REGEN_DISABLED" and L["Combat started"] or L["Game state changed"])
+        if EncounterLabDB.mouseRecovery and InCombatLockdown() then events:RegisterEvent("PLAYER_REGEN_ENABLED") end
     end
 end)

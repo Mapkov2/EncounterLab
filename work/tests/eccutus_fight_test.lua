@@ -74,6 +74,9 @@ local function pull(seed,mode,limit,checkpoint)
  return f,seen
 end
 for _,mode in ipairs({"ranged","melee"}) do
+ local whole=pull(13,mode,463,"pull4").state
+ check("Four tethers after Blade and Arrow from pull with "..mode,
+    whole.result=="won" and whole.fourTethers and whole.weaponHits.blade and whole.weaponHits.arrow and whole.weaponHits.staff)
  local sim=pull(13,mode,463,"staff4")
  local s=sim.state
  check("Four tethers into the final Forge with "..mode,

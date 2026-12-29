@@ -39,7 +39,22 @@ for _,id in ipairs(W.order) do
  assert(not inject("mate",h.epoch,999,94))
  assert(not inject("mate",h.epoch,999,400000))
  assert(h.remote.outcome=="p" and h.remote.damage==.095)
+ do
+  local host,guest=h.localState,g.localState
+  for _,s in ipairs({host,guest}) do
+   s.time=1
+   W.Attach(s,id,s==host and 1 or 2,2)
+   for i=1,4 do W.Strike(s,800+i,100) end
+   W.Drop(s,-.802,.668,.095,9)
+  end
+  now=now+1;tick()
+  for _,s in ipairs({h.remote,g.remote}) do
+   assert(s.board and #s.board==4 and s.board[1].key==804 and s.board.drop.seq==9 and s.board.drop.x==-.802)
+  end
+  host.team,guest.team=nil,nil
+ end
  local function ping(epoch,seq,who,token,wire,pause)
+  seq=seq+g.sent-1
   return h:Receive(table.concat({"P",h.sid,token,epoch,seq,1,95,7500,"p",pause or 0,0,0,0,0,0,100,0,wire},"|"),"PARTY",who)
  end
  assert(not next(h.pings),"previous pull ping survived")

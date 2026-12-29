@@ -2,8 +2,8 @@
 local base=(arg and arg[1]) or 'EncounterLab/'
 local EL = { L = setmetatable({}, { __index=function(_, key) return key end }), F=string.format }
 function EL.Clamp(value, low, high) return math.max(low, math.min(high, value)) end
-local saved = 0
-EL.Store = { SaveOptions=function() saved = saved + 1 end }
+assert(loadfile(base..'Persistence.lua'))('EncounterLab',EL)
+EL.Store.Initialize()
 local keyboard, mouse, combat, focus, shift, ctrl, native, bindingReads = {}, {}, false, nil, false, false, nil, 0
 local frames = {}
 local cursorX,cursorY,cursorDX,cursorDY,deltaReads,cvars,cvarWrites,uiScale=200,100,0,0,0,{},0,1
@@ -391,8 +391,23 @@ do
  combat=false;ui.modalShown=false
  native.MOVEFORWARD={'F','UP'};input:RefreshBindings();equal(input:Binding('ability'),'F1','local action conflict receives free key')
  key(input,'F',true);equal(input:Sample().forward,1,'conflicting key remains native movement');equal(ui.calls.ability,nil,'movement never accidentally fires local ability')
- input:BeginBinding('ability');equal(ui.options.bindingPreset,'custom','editing switches to custom');equal(ui.options.bindings.forward,'F','custom snapshots effective native primary')
+ ui.options.bindings={forward='I',backward='K'}
+ EL.Store.SaveOptions(ui.options)
+ input:BeginBinding('ability');key(input,'ESCAPE',true);key(input,'ESCAPE',false)
+ equal(ui.options.bindingPreset,'wow','cancel retains native profile')
+ equal(ui.options.bindings.forward,'I','cancel preserves custom keys')
+ equal(EL.Store.GetOptions().bindings.forward,'I','cancel leaves saved keys alone')
+ input:BeginBinding('ability')
+ key(input,'F',true);key(input,'F',false)
+ equal(ui.options.bindingPreset,'wow','conflict leaves native profile intact')
  key(input,'G',true);equal(input:Binding('ability'),'G','custom replacement stored');equal(ui.options.bindings.ability,'G','stored custom replacement')
+ equal(ui.options.bindingPreset,'custom','accepting switches to custom');equal(ui.options.bindings.forward,'F','custom snapshots effective native primary')
+ for _,name in ipairs({'.','=',',',';','[',']',"'",'/'}) do
+  input:BeginBinding('ability');key(input,name,true);key(input,name,false)
+  equal(input:Binding('ability'),name,'punctuation accepted')
+  EL.Store.Initialize(EL.Store.db)
+  equal(EL.Store.GetOptions().bindings.ability,name,'punctuation survives reload')
+ end
  native.MOVEFORWARD={'W'};input:Acquire();equal(input:Binding('forward'),'F','custom remains independent of WoW updates')
  input:Destroy();equal(input.frame.events.UPDATE_BINDINGS,nil,'destroy releases event');equal(input.frame.scripts.OnEvent,nil,'destroy releases event callback')
 end

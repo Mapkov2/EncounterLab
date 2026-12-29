@@ -172,7 +172,7 @@ local function orbs(s)
     local own=available and (wave+s.orbOffset)%3~=0
     -- Maximum 46:34: seven or eight at the rear in a large raid. This
     -- optional pressure drill uses eight lanes and the existing NPC group.
-    if s.orbPressure then
+    if s.orbPressure and s.phase==2 then
         local assigned=wave%2==0 and 3 or 6
         for j=1,8 do
             spawnOrb(s,-pi/2+(j-4.5)*.29,own and j==assigned,3+(j+wave-2)%8)
@@ -241,10 +241,14 @@ local function orbStep(s)
             addMadness(s,npc)
             table.remove(s.orbs,i)
         elseif len<=.09 then
+            -- Each unresolved raid-wide application compounds the next
+            -- impact. Personal catches do not count as raid-wide stacks.
+            s.unresolved=(s.leakUntil or 0)>s.time and s.unresolved+1 or 1
+            s.leakUntil=s.time+5
             for _,a in ipairs(s.raid) do addMadness(s,a) end
             addMadness(s,p);summarize(s,"leak",o.own and "leak" or "leakOther")
             -- Four ticks before the five-second drop share the old raid hit.
-            raidHit(s,13-4*madnessTick,"leak");s.leaks=s.leaks+1
+            raidHit(s,(13-4*madnessTick)*s.unresolved,"leak");s.leaks=s.leaks+1
             table.remove(s.orbs,i)
         else
             o.x,o.y=o.x+dx/len*o.speed*dt,o.y+dy/len*o.speed*dt
@@ -254,6 +258,11 @@ end
 function F.PoolRadius(stacks)
     if stacks<=0 then return 0 end
     return min(.097,.030+.012*stacks)
+end
+function F.TeamDrop(s,o)
+    if o.r<.042 or o.r>.097 or o.x^2+o.y^2>1 then return end
+    s.pools[#s.pools+1]={x=o.x,y=o.y,r=F.PoolRadius(1),full=o.r,start=min(s.time,o.at),remote=true}
+    return true
 end
 -- Use the existing exit grace for the growth animation. The outline always
 -- shows the final footprint, including while the pool is still forming.
@@ -265,6 +274,7 @@ local function dot(s,p,own)
         s.pools[#s.pools+1]={x=p.x,y=p.y,r=smallPool,full=r,own=own,start=s.time}
         if own then
             s.playerDrops=s.playerDrops+1
+            if s.team then EL.WorldcoreCoop.Drop(s,p.x,p.y,r,s.playerDrops) end
             local bad=magnitude(p.x,p.y)<(s.phase==1 and .59 or s.radius*.53)
             if p.inside and s.domain then
                 local a=s.domain
@@ -382,6 +392,7 @@ function F.New(seed,checkpoint)
         s.raid[i]=person(x,y,i<=2 and "tank" or i<=4 and "healer" or "ranged",(i-1)%2+1)
     end
     s.echoOffset,s.orbOffset=rand(s,2),rand(s,3)
+    s.orbPressure=checkpoint=="pull8" or checkpoint=="final8"
     if checkpoint=="domain" then
         s.time=6;s.nextPulse=8;s.bossHP=99.33
     elseif checkpoint=="echo" then
@@ -389,7 +400,6 @@ function F.New(seed,checkpoint)
         s.player.tempered=140;s.pairSoaks=1
         for _,a in ipairs(s.raid) do a.tempered=140 end
     elseif checkpoint=="final" or checkpoint=="final8" then
-        s.orbPressure=checkpoint=="final8"
         s.time=245;s.nextPulse=246;s.domainCount=5;s.echoCount=2;s.bossHP=30
         s.player.y=-.36
         endOfOblivion(s)
@@ -417,8 +427,12 @@ function F:Damage()
     local scale=(s.player.boundUntil or 0)>s.time and .5 or 1
     -- The outside team loses contact during Domain, then chases the moving boss.
     local power=s.phase==1 and (s.melee and .144 or .104) or (s.melee and .185 or .167)
-    damageBoss(s,power*scale)
+    -- Crossing 30% releases the raid immediately. Split the shot first.
+    local amount=power*scale
+    if s.team then amount=amount/s.team.count end
+    damageBoss(s,amount)
     s.nextShot=s.time+.48;s.playerShots=s.playerShots+1;s.shotAt=s.time
+    if s.team then return true,nil,amount end
     return true
 end
 -- Reserve a nearby rim slot once per drop or side change. During Assault keep

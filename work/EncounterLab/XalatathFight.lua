@@ -251,6 +251,18 @@ local function schedule(s,e)
 end
 -- The assignment is a practice strategy. The runner must physically meet
 -- the fragment before it enters the expanding horizon.
+local function catchShard(s,a)
+ local v=a.runner
+ if v and inside(a,v,.083) and not inside(v,a.aim,a.aim.r) then return v end
+ if not v then return end
+ -- A nearby unassigned ally can step in. Never abandon another
+ -- fragment or a live pairing and never credit a body inside the Maw.
+ for i=3,#s.raid do
+  local other=s.raid[i]
+  if other~=v and not other.catchAt and not (other.orbit and not other.orbit.done)
+   and inside(a,other,.083) and not inside(other,a.aim,a.aim.r) then return other end
+ end
+end
 local function delegateShard(s,shard,a)
  local q=shard.aim
  local point=around(q,a,max(.49,q.r+.12))
@@ -357,6 +369,16 @@ function F.MeleeTarget(s)
  end
  return closest,addReach
 end
+function F.TeamHit(s,key,amount)
+ if key~=1 or s.phase~=2 or s.releaseAt then return end
+ if s.player.subrealm then s.memoryHP=max(0,s.memoryHP-amount) end
+ return true
+end
+function F.ApplyBossHit(s,amount)
+ local absorbed=min(amount,s.shield)
+ s.shield=s.shield-absorbed
+ s.bossHP=max(s.phase==1 and 74 or 0,s.bossHP-(amount-absorbed))
+end
 function F:Damage()
  local s=self.state
  if s.result or s.nextShot>s.time or s.silence>s.time then return false end
@@ -376,14 +398,16 @@ function F:Damage()
    endFear(s);s.clearedFears=s.clearedFears+1
   end
  elseif s.phase==2 then
+  if s.team then EL.WorldcoreCoop.Strike(s,1,2.45) end
   s.memoryHP=max(0,s.memoryHP-2.45);s.shotTarget=target or s.adds[s.gateIndex==1 and 2 or 5]
  elseif s.phase==3 then
   s.burstDamage=s.burstDamage+.16;s.bossHP=max(18,s.bossHP-.16);s.shotTarget=s.boss
  else
   -- Only Empress needs a stronger strike for the spread and crescent trips.
   local n=(s.phase==1 and .065 or s.melee and .080 or .072)*(1+s.emPower)
-  if s.shield>0 then local a=min(n,s.shield);s.shield=s.shield-a;n=n-a end
-  s.bossHP=max(s.phase==1 and 74 or 0,s.bossHP-n);s.shotTarget=s.boss
+  if s.team then n=n/s.team.count end
+  F.ApplyBossHit(s,n);s.shotTarget=s.boss
+  if s.team then return true,nil,n end
  end
  return true
 end
@@ -588,11 +612,13 @@ local function rounds(s)
    elseif inside(a,p,.083) and not inside(p,a.aim,a.aim.r) then
     a.deadAt=t;s.intercepts=s.intercepts+1;s.shredDot=s.shredDot+1;s.shredUntil=t+5
     s.shredTick=s.shredTick or t+.5
-   elseif a.runner and inside(a,a.runner,.083) and not inside(a.runner,a.aim,a.aim.r) then
-    local v=a.runner
-    a.deadAt=t;s.npcIntercepts=s.npcIntercepts+1
-    v.shredStacks=(v.shredStacks or 0)+1;v.shredUntil=t+5
-    v.shredTick=v.shredTick or t+.5
+   elseif a.runner then
+    local v=catchShard(s,a)
+    if v then
+     a.deadAt=t;s.npcIntercepts=s.npcIntercepts+1
+     v.shredStacks=(v.shredStacks or 0)+1;v.shredUntil=t+5
+     v.shredTick=v.shredTick or t+.5
+    end
    end
    if a.deadAt and a.runner then a.runner.catchAt=nil end
   end
@@ -725,8 +751,7 @@ local function step(self,c)
    s.energy=max(0,min(100,100*(t-s.energyStart)/(s.entered+nextDevour-s.energyStart)))
   end
   local amount=.101*(1+s.emPower*.28)*dt
-  if s.shield>0 then local a=min(amount,s.shield);s.shield=s.shield-a;amount=amount-a end
-  s.bossHP=max(0,s.bossHP-amount)
+  F.ApplyBossHit(s,amount)
   if s.bossHP<=0 and not s.result then s.result="won" end
   if elapsed>=207 then lose(s,"weeps") end
  end

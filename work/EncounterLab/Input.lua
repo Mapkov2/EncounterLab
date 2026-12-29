@@ -2,10 +2,8 @@ local _, EL = ...
 local L = EL.L
 local Input = {}
 EL.Input = Input
-local defaults = { forward="W", backward="S", left="Q", right="E", turnLeft="A", turnRight="D", jump="SPACE", walk="NUMPADDIVIDE", revive="R", ability="F", pause="P", kick="T" }
-local order = { "forward", "backward", "left", "right", "turnLeft", "turnRight", "jump", "walk", "revive", "ability", "pause", "kick" }
+local defaults,order,supported=EL.Store.DefaultBindings,EL.Store.BindingOrder,EL.Store.SupportsBinding
 local nativeActions = { forward="MOVEFORWARD", backward="MOVEBACKWARD", left="STRAFELEFT", right="STRAFERIGHT", turnLeft="TURNLEFT", turnRight="TURNRIGHT", jump="JUMP", walk="TOGGLERUN" }
-local reserved = { ESCAPE=true, ENTER=true, SLASH=true, TAB=true, LALT=true, RALT=true, LCTRL=true, RCTRL=true, LSHIFT=true, RSHIFT=true, F11=true }
 local mouseErrors={
     capture_busy=L["Another view is already using the mouse."],
     recovery_pending=L["The previous mouse settings could not be restored yet."],
@@ -40,14 +38,6 @@ end
 local function sampleMouseReleaseDelta(self)
     local dx, dy = self.mouse:ReleaseDelta()
     return applyMouseDelta(self, dx, dy)
-end
-
-local function supported(key)
-    if type(key) ~= "string" or #key == 0 or #key > 40 then return false end
-    local base = key:match("([^%-]+)$")
-    -- Alt releases focus for OS switching. Mouse buttons belong to scene dragging.
-    return base and not reserved[base] and not key:find("ALT%-") and
-        not base:match("^BUTTON") and not base:match("^MOUSEWHEEL") and not base:match("^PAD")
 end
 
 local function chord(key)
@@ -139,6 +129,7 @@ end
 function Input:GameplayAllowed()
     local ui = self.ui
     if ui.modal and ui.modal:IsShown() then return false end
+    if not ui.wcDuoRun and (ui.wcSoloPaused or ui.kethPaused or ui.arPaused) then return false end
     return not ui.IsGameplayInputAllowed or ui:IsGameplayInputAllowed()
 end
 
@@ -362,16 +353,17 @@ function Input:KeyDown(key)
         end
         local assigned = chord(key)
         if not supported(assigned) then return end
-        local bindings = {}
-        for action, default in pairs(defaults) do bindings[action] = self:Binding(action) ~= "" and self:Binding(action) or default end
-        for action, existing in pairs(bindings) do
+        local bindings,used = {},{}
+        for _,action in ipairs(order) do
+            local existing=freeKey(self:Binding(action),used)
+            if existing then bindings[action],used[existing]=existing,true end
             if existing == assigned and action ~= self.bindAction then
                 ui:Notice(EL.F("Key is already assigned: %s", assigned))
                 return
             end
         end
         bindings[self.bindAction] = assigned
-        ui.options.bindings = bindings
+        ui.options.bindings,ui.options.bindingPreset = bindings,"custom"
         EL.Store.SaveOptions(ui.options)
         self:RefreshBindings()
         self.bindAction = nil
@@ -426,17 +418,6 @@ end
 
 function Input:BeginBinding(action)
     if not defaults[action] or not self:Acquire() then return end
-    if self.ui.options.bindingPreset ~= "custom" then
-        local bindings, used = {}, {}
-        for _, name in ipairs(order) do
-            local key = freeKey(self:Binding(name), used)
-            bindings[name] = key
-            if key then used[key] = true end
-        end
-        self.ui.options.bindings, self.ui.options.bindingPreset = bindings, "custom"
-        EL.Store.SaveOptions(self.ui.options)
-        self:RefreshBindings()
-    end
     self.bindAction = action
     self.ui:Notice(L["Press a new key; Escape cancels."])
 end
@@ -452,7 +433,7 @@ function Input:Sample()
     local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
     if focus then
         self.ui:PauseForFocus(L["Text input: click the arena, then press Pause to resume"])
-        return out
+        return out,true
     end
     -- Only reconcile presses first received by this frame, using physical key state.
     if IsKeyDown then

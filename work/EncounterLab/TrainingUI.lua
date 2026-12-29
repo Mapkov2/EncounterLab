@@ -43,13 +43,23 @@ function UI:UpdateControls()
         self.highscoresButton:SetSize(wind and 105 or 216,26)
     end
 end
+local function trainingControls(self)
+    local show=self.rehearsal~=nil
+    if self.checkpointButton and self.trainingControlsShown~=show then
+        self.trainingControlsShown=show
+        self.checkpointButton:SetShown(show)
+        self.replayButton:SetShown(show)
+    end
+end
 function UI:SelectEncounter(id)
+    if self.replay then self:EndReplay() end
     id=(id=="sszorak" or id=="sentinels" or id=="twinfangs" or id=="azhemoth" or id=="archaedas" or id=="kethrezar" or id=="eccutus" or id=="vixilath" or id=="gemellus" or id=="oracle" or id=="xalatath") and id or "rashok"
     if self.sim and (self.sim.state.scenario or "rashok")~=id then
         self:RecordAbandoned();self.sim:Destroy();self.sim=nil;self.rehearsal=nil
         self.lastRunOptions=nil;self.recorded=false
     end
     self.options.scenario=id
+    trainingControls(self)
     self.selectingEncounter=false
     self.menuVisible=true
     self:SaveOptions();self:CloseModal();self:ApplyLayout()
@@ -364,12 +374,7 @@ function UI:Update(elapsed)
     end
     update(self,elapsed)
     if self.rehearsal then self.rehearsal:Capture(self.sim) end
-    local training=self.rehearsal~=nil
-    if self.checkpointButton and self.trainingControlsShown~=training then
-        self.trainingControlsShown=training
-        self.checkpointButton:SetShown(self.rehearsal~=nil)
-        self.replayButton:SetShown(self.rehearsal~=nil)
-    end
+    trainingControls(self)
     self.trainingHudElapsed=(self.trainingHudElapsed or 0)+elapsed
     if self.trainingHudElapsed<.1 then return end
     self.trainingHudElapsed=0

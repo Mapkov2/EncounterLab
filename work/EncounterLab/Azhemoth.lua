@@ -304,6 +304,24 @@ function A.Target(s)
     if best then return best,"shardling",index end
     return s.boss,"boss"
 end
+local function hitConstruct(s,h,i,amount)
+    for j=#s.shardlings,1,-1 do
+        local small=s.shardlings[j]
+        if d2(h.x,h.y,small.x,small.y)<=8^2 then
+            small.health=small.health-.145*amount/.095
+            if small.health<=0 then table.remove(s.shardlings,j) end
+        end
+    end
+    h.health=max(0,h.health-amount)
+    if h.health<=.01 then breakAdd(s,h,i) end
+end
+function A.TeamHit(s,key,amount)
+    local i=key-s.cycle*10
+    local h=s.aerial and s.adds[i]
+    if not h or h.broken or amount%9.5~=0 then return end
+    if not A.Bonded(s) then hitConstruct(s,h,i,amount/100) end
+    return true
+end
 function A.Shoot(sim)
     local s=sim.state
     if not s.ranged or s.player.dead or s.defeated or s.status~="running" or A.Stunned(s) then return false,"inactive" end
@@ -320,15 +338,8 @@ function A.Shoot(sim)
     if kind=="boss" then amount=damageBoss(s,amount)
     elseif kind=="add" then
         if A.Bonded(s) then return false,"bond" end
-        for j=#s.shardlings,1,-1 do
-            local small=s.shardlings[j]
-            if d2(h.x,h.y,small.x,small.y)<=8^2 then
-                small.health=small.health-.145
-                if small.health<=0 then table.remove(s.shardlings,j) end
-            end
-        end
-        h.health=max(0,h.health-amount)
-        if h.health<=.01 then breakAdd(s,h,i) end
+        if s.team then EL.WorldcoreCoop.Strike(s,s.cycle*10+i,amount*100) end
+        hitConstruct(s,h,i,amount)
     else
         h.health=h.health-amount
         if h.health<=0 then table.remove(s.shardlings,i) end
@@ -489,7 +500,7 @@ local function event(self,id)
         for sign=-1,1,2 do
             local angle=s.airAnchor+(sign==1 and pi or 0)
             local x,y=cos(angle),sin(angle)
-            s.adds[#s.adds+1]={x=x*24,y=y*24,angle=angle,health=1,nextBlast=s.time+(sign==1 and 9 or 6)}
+            s.adds[#s.adds+1]={x=x*21,y=y*21,angle=angle,tank=sign==1 and 1 or 2,health=1,nextBlast=s.time+(sign==1 and 9 or 6)}
         end
         local targets=s.assignments.shardlings[s.cycle]
         for i=1,3 do
@@ -557,7 +568,18 @@ local function stepMechanics(self,dt)
         end
         local living=0
         for _,h in ipairs(s.adds) do
-            if not h.broken then living=living+1 end
+            if not h.broken then
+                living=living+1
+                -- Move to the tank's outward station. Keep the actual centre
+                -- for Bond, frontal checks and the position of the final husk.
+                if h.tank and not h.settled then
+                    local dx,dy=24*cos(h.angle)-h.x,24*sin(h.angle)-h.y
+                    local length=sqrt(dx*dx+dy*dy)
+                    local part=length<=dt*4 and 1 or dt*4/length
+                    h.x,h.y=h.x+dx*part,h.y+dy*part
+                    h.settled=part==1
+                end
+            end
         end
         local echoes=living==1 and s.firstCrustAt and (1+math.floor((t-s.firstCrustAt)/5)) or 0
         s.airPressure=echoes>0 and echoes or nil

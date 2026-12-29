@@ -6,7 +6,7 @@ EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PT
 
 ## Worldcore solo lab
 
-Four additional drills keep the regular training roster. Catch one of eight orbs per wave in Keth'rezar's final phase. Balance four Staff tethers at Eccutus and continue into the final Forge. At Vixilath, carry Aegis ammunition to the cannon, load it yourself, then fire before Omega. At The Oracle, interrupt Devour Soul in two pairs. The standard pulls keep their usual assignments.
+The solo lab has 44 starts. Four assignments can be played from the pull or from a checkpoint. Catch one of eight orbs per wave in Keth'rezar's final phase. Balance four Staff tethers at Eccutus and continue into the final Forge. At Vixilath, carry Aegis ammunition to the cannon, load it yourself, then fire before Omega. At The Oracle, interrupt Devour Soul in two pairs. The standard pulls keep their usual assignments.
 
 At an active Vixilath cache, use **1** for Titanshell, **2** for Realmbreaker or **3** for Aegis. Your own bindings take priority. At Gemellus, move before the empowered Gravity Pulse and keep your landing clear. Group nearby star adds for cleave.
 
@@ -43,7 +43,7 @@ Anyone can ping during play or a leader pause. Markers show the sender's P-numbe
 
 Extra players appear as lightweight numbered figures so the scene keeps its existing 3D model count. Two tank slots remain reserved for the simulation. A participant leaving or timing out ends the shared session. A player entering combat immediately stops training on that client.
 
-The leader shares the pull, clock, boss health and result. The HUD shows the lowest reported raid health. Movement is interpolated between updates. Player boss hits share the damage budget of one ranged player. Target assignments, adds and ground effects run locally. The separate Archaedas network puzzle is unchanged. Xal'atath remains a Journal preview.
+The leader shares the pull, clock, boss health and result. The HUD shows the lowest reported raid health. Movement is interpolated between updates. Player boss hits share the damage budget of one ranged player. Player actions can also affect the group. Help break Azhemoth’s constructs, avoid a partner’s Keth’rezar puddles, steer Eccutus’s Staff together and share Vixilath’s soak. Gemellus shares add damage and Rip drops. The Oracle assigns linked kicks in pairs. Help lower Archaedas’s Masses and damage Xal’atath’s memories from inside. Updates carry recent actions. NPCs, personal checks and some hazards still run locally, so screens can differ. The separate Archaedas network puzzle is unchanged. Xal'atath remains a Journal preview.
 
 If a join stalls, compare `/el coopstatus` on both clients. It reports the build, route, state, reason and packet counters. With two players, a silent group channel can fall back to direct addon messages inside the group. Combat or chat lockdown stops practice.
 

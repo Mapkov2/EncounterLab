@@ -53,6 +53,7 @@ local function clear(self)
 end
 local select=UI.SelectEncounter
 function UI:SelectEncounter(id)
+ if id~=self.options.scenario then self.wcSoloCheckpoint,self.wcSoloSeed=nil,nil end
  clear(self);select(self,id)
  if selected(self) then self.camera.yaw,self.camera.pitch,self.camera.distance=math.pi/2,.50,39 end
 end
@@ -105,7 +106,7 @@ local help,practice=UI.ShowHelp,UI.ShowTrainingTools
 function UI:ShowHelp() if selected(self) then self:ShowWorldcoreSoloPractice() else help(self) end end
 function UI:ShowTrainingTools() if selected(self) then self:ShowWorldcoreSoloPractice() else practice(self) end end
 local pause=UI.TogglePause
-function UI:TogglePause() if selected(self) then self.wcSoloPaused=not self.wcSoloPaused else pause(self) end end
+function UI:TogglePause() if selected(self) then self.input:Clear();self.wcSoloPaused=not self.wcSoloPaused else pause(self) end end
 local escape=UI.HandleEscape
 function UI:HandleEscape()
  if selected(self) and self.wcSoloFight and self.options.fullscreen and not self.selectingEncounter
@@ -171,7 +172,8 @@ function UI:Update(elapsed)
  local s=(fight or self.wcSoloPreview).state
  local modal=self.modal and self.modal:IsShown()
  if fight and not s.result and not modal and not inMenu and not self.wcSoloPaused then
-  local c=self.input:Sample()
+  local c,interrupted=self.input:Sample()
+  if interrupted then return end
   c.strafe=(c.strafe or 0)*(g.scene.lateralInputSign or 1)
   local oldYaw=s.player.yaw
   self:KeepWorldcoreCheckpoint(fight)
@@ -181,7 +183,7 @@ function UI:Update(elapsed)
   if not self.input.buttons.LeftButton and not self.input.buttons.RightButton then
    self.camera.yaw=(self.camera.yaw+s.player.yaw-oldYaw)%(2*math.pi)
   end
- end
+ elseif self.input.mouse.active then self.input:Clear() end
  if fight and not modal and not inMenu then
   local miss=s.lastMistake
   if s.result=="failed" then self:ExplainWorldcoreFailure(fight,s,s.reason,cfg.why(s.failKey),true,9)

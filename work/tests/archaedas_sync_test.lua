@@ -165,6 +165,23 @@ test("Departures and timeouts return remaining peers to lobby; leader departure 
     f:step(.10)
     assert(host:View().phase=="lost" and guest:View().phase=="lost")
 end)
+test("A pruned guest rejoins the next lobby even if it kept receiving offers",function()
+    for _,playing in ipairs({true,false}) do
+        local f=rig(2)
+        local host=f:join(2)
+        local guest=f.sessions[2]
+        assert(host:Receive("Q",f.channel,"p2-realm"))
+        if playing then assert(host:Start(80));f:step(.3) end
+        local old=guest.seat
+        f.drop=function(i,m) return i==1 and m[3]=="p2-realm" end
+        f:step(6.6)
+        assert(host.joined==1 and guest.phase=="lobby")
+        f.drop=nil;f:step(3)
+        assert(host.joined==2 and guest.seat~=old and guest.seat==host.peers[2].seat)
+        assert(host:Start(81));f:step(.3)
+        assert(guest.slot==2 and guest.snapshot.seed==81)
+    end
+end)
 test("Lost seat ACK is recovered after start, while new peers wait for the next lobby",function()
     local f=rig(3)
     local host=f:join(1)

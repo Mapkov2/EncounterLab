@@ -212,6 +212,12 @@ local function run(seed,mode,chapter)
   local x,y=.17,.21
   if s.melee then x,y=.12,.48 end
   local override,task=nil,nil
+   local staging=F.PlannedOperator(s)
+   if staging then
+    x,y=staging.crate.x,staging.crate.y
+    if abs(p.x-x)>.04 and p.y>-.55 then y=p.y end
+    override=true
+   end
   if s.dome and (s.beam or s.time>s.dome.at and s.time-s.dome.at<15) and mode~="no-cover" then x,y=s.dome.x+.06,s.dome.y-.07;override=true end
   if not override then
    for _,c in ipairs(s.cannons) do
@@ -265,6 +271,9 @@ local function run(seed,mode,chapter)
  return f,seen,loaded,fired
 end
 for _,mode in ipairs({"ranged","melee"}) do
+ local whole,_,carried,shot=run(4,mode,"pullOperator")
+ check("Operator from pull participates in both Omegas, "..mode,
+  whole.state.result=="won" and whole.state.omegaCount>=2 and whole.state.primes==4 and carried and shot and shot>=carried+20 and shot<F.Timeline.beam[2])
  local sim,_,loaded,fired=run(4,mode,"operator")
  local s=sim.state
  check("Heroic solo operator loads and fires Aegis before Omega, "..mode,

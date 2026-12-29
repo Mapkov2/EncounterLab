@@ -1318,10 +1318,11 @@ test("Worldcore lab rewinds the same simulation, discards future events and resp
  assert(ui.wcSoloCheckpoint=="arrow" and ui.labRun.model~=sim and not ui.labRun.model.state.melee)
  ui:SelectEncounter("rashok");assert(not ui.labRun and not ui.labPlan)
 end)
-test("Worldcore lab opens all 40 starts in both languages and both roles",function()
+test("Worldcore lab opens all 44 starts in both languages and both roles",function()
  local old=GetLocale
  local ok,err=pcall(function()
-  local counts={1,5,6,5,4,5,6,8}
+  local counts={1,6,7,6,4,6,6,8}
+  local variants={kethrezar="orbPressure",eccutus="fourTethers",vixilath="operator",oracle="paired"}
   local rows={"Attacks","Your soaks","Matrices cleared","Your cannon shots","Interrupts","Rifts closed","Networks solved","Nightmares cleared"}
   for _,locale in ipairs({"deDE","enUS"}) do
    GetLocale=function() return locale end
@@ -1341,7 +1342,13 @@ test("Worldcore lab opens all 40 starts in both languages and both roles",functi
       fire(ui.modalWidgets[6+chapter],"OnClick")
       local d=assert(ui.labRun)
       assert(d.id==id and (not not d.model.state.melee)==melee)
-       if id=="kethrezar" and chapter==5 then
+       if variants[id] and chapter==counts[i] then
+        local s=d.model.state
+        assert(s.time==0 and s.phase==1 and s[variants[id]] and s.bossHP==100,id.." variant must start at pull")
+        ui:Start(true)
+        d=assert(ui.labRun)
+        assert(d.model.state.seed==s.seed and d.model.state[variants[id]],"lost full-pull variant on retry")
+       elseif id=="kethrezar" and chapter==5 then
         assert(ui.kethCheckpoint=="final8" and d.model.state.phase==2)
         for i=1,21 do ui:Update(.20) end
         assert(d.model.state.orbCount==8)
@@ -1362,7 +1369,7 @@ test("Worldcore lab opens all 40 starts in both languages and both roles",functi
       total=total+1
      end
     end
-    assert(total==40)
+    assert(total==44)
    end
   end
  end)
@@ -1893,8 +1900,11 @@ test("Azhemoth pauses, explains the failure and rewinds without rerolling",funct
  s.failure={time=s.time,reason="Shattering Descent: no cover"};s.lastHit=s.failure.reason
  s.status="wiped";s.player.dead=true
  tick();assert(ui.modal:IsShown() and not clickReview("Continue pull"))
+ local discarded=ui.rehearsal
  assert(clickReview("Retry from here"))
  assert(ui.sim==sim and not sim.state.player.dead and sim.state.time<frozen and sim.rewound)
+ local first,last=ui.rehearsal:Bounds()
+ assert(ui.rehearsal~=discarded and not ui.rehearsal.frozen and first==sim.state.time and last==first)
  assert(sim.state.assignments.sling[1]==assignment)
  ui:SelectEncounter("rashok")
 end)
@@ -2623,6 +2633,58 @@ for _,scenario in ipairs({"kethrezar","eccutus","vixilath","gemellus","oracle","
  test("/el cold start with saved "..scenario,function() testSavedWorldcoreStartup(scenario) end)
 end
 
+test("Chat, Alt and keyboard focus stop all eight labs on the input frame",function()
+ ui:Show()
+ for _,id in ipairs(EL.WorldcoreCoop.order) do
+  ui:ShowEncounters("worldcore");ui:ShowWorldcoreLab(id)
+  clickText(ui,"Full pull")
+  local s=assert(ui.labRun).model.state
+  for k=1,10 do now=now+.10;ui:Update(.1) end
+  for _,key in ipairs({"ENTER","LALT","text"}) do
+   local before=s.time
+   if key=="text" then focus={};ui:Update(.1);focus=nil else ui.input:KeyDown(key) end
+   ui:Update(.2)
+   assert(not ui.input.active and s.time==before,id.." ran during "..key)
+   ui.input:Acquire();ui:TogglePause();ui:Update(.1)
+   assert(s.time>before,id.." did not resume")
+  end
+ end
+ ui:Hide()
+end)
+test("Focus pauses the replay and its source, slash navigation closes playback",function()
+ ui:Show();ui:SelectEncounter("sszorak");ui:Start()
+ for n=1,16 do ui:Update(.1) end
+ ui.sim.state.failureSerial=1
+ ui.sim.state.failure={serial=1,reason="Tempest tornado",time=ui.sim.state.time,x=0,y=-8}
+ ui.sim:_kill("Tempest tornado");ui:Update(0);ui:BeginReplay();assert(ui.replay)
+ local before=ui.replayTime
+ ui.input:KeyDown("ENTER");ui:Update(.25)
+ assert(not ui.replayPlaying and ui.replayTime==before)
+ ui:EndReplay();assert(ui.sim.state.status=="paused")
+ ui:BeginReplay();ui.input:KeyDown("SLASH")
+ SlashCmdList.ENCOUNTERLAB("oracle")
+ assert(not ui.replay and not ui.rehearsal and not ui.replayBar:IsShown() and not ui.renderer.replayTrail)
+ ui:SeekReplay(1);ui:Hide()
+end)
+test("Xal'atath applies co-op hits to the shield before boss health",function()
+ local w=EL.WorldcoreCoop
+ local f=EL.XalatathFight.New(8,"empress")
+ local s=f.state
+ local hp=s.bossHP
+ s.shield=1.9
+ w.ApplyDamage(s,"xalatath",.04)
+ assert(s.bossHP==hp and math.abs(s.shield-1.86)<.00001)
+ w.ApplyDamage(s,"xalatath",2)
+ assert(math.abs(s.bossHP-hp+.14)<.00001 and s.shield==0)
+ w.Attach(s,"xalatath",1,2)
+ local d={id="xalatath",players=2,out="p",damage=0}
+ w.controls[s]=d
+ s.shield=.3;hp=s.bossHP
+ assert(f:Damage() and s.bossHP==hp)
+ local share=.072*(1+s.emPower)/2
+ assert(math.abs(s.shield-.3+share)<.00001 and math.abs(d.damage-share)<.00001)
+ w.controls[s]=nil
+end)
 test("Worldcore co-op beta: both clients can start all bosses, move, pause and share boss damage",function()
  local lead=ui
  local guest=EL.UI.New()
@@ -2670,8 +2732,40 @@ test("Worldcore co-op beta: both clients can start all bosses, move, pause and s
     local t=sa.time;frames(6);assert(sa.time==t,"focus pause did not freeze host")
     guest:TogglePause();frames(12)
     assert(sa.time>t and sb.status=="running","focus pause could not resume after one click")
+    for _,s in ipairs({sa,sb}) do
+     s.burnStart=s.time;s.crust={{x=sb.player.x,y=sb.player.y,radius=2}}
+    end
+    frames(3)
+    assert(sb.burnActive and not sa.burnActive and EL.Azhemoth.Shoot(b.model))
+    frames(17)
+    assert(h.remote.mechanic==3 and g.remote.mechanic==3 and b.healthPacket.mechanic==3 and a.applied>0,
+     "a personal gold buff split the group's phase")
    end
    if id=="kethrezar" then assert(sa.player.group~=sb.player.group,"expected opposite Domain teams") end
+   if id=="oracle" then
+    for _,s in ipairs({sa,sb}) do
+     s.events={{key="phantom",at=s.time+.1,n=1}};s.index=1
+    end
+    frames(4)
+    local left,right=assert(sa.devourLink),assert(sb.devourLink)
+    assert(left.linkSlot==1 and right.linkSlot==2 and left.wave==right.wave)
+    sb.player.x,sb.player.y=right.x,right.y
+    assert(b.model:Kick() and not sb.devourLink)
+    frames(13)
+    assert(sa.adds[right.slot].hp==0 and sa.devourLink==left and #sa.bursts==1,"partner kick was not shared")
+    sa.player.x,sa.player.y=left.x,left.y
+    assert(a.model:Kick())
+    frames(13)
+    assert(sb.adds[left.slot].hp==0 and #sb.bursts==2,"host kick not received or counted twice")
+   elseif id=="vixilath" then
+    for _,s in ipairs({sa,sb}) do s.events={{key="wing",index=2,at=s.time+.05}} end
+    frames(3)
+    local other=sb.adds[1]
+    sb.player.x,sb.player.y=other.x,other.y
+    assert(b.model:Damage() and sb.shotTarget==other)
+    frames(14)
+    assert(sa.team.received[2][102]==1300 and math.abs(sa.adds[1].hp-other.hp)<2,"wing damage not shared")
+   end
    if id=="eccutus" then
     local x=sb.player.x;sb.player.x=x+.14;frames(9)
     assert(math.abs(sa.coopActor.x-sb.player.x)<.09,"mate position was not shared")
@@ -2684,6 +2778,45 @@ test("Worldcore co-op beta: both clients can start all bosses, move, pause and s
     assert(a.out=="f" and b.out=="f","mate wipe did not end both attempts")
    end
   end
+   local function swap(id)
+    lead:ShowWorldcoreCoop()
+    clickText(lead,w.names[w.index[id]])
+    frames(31)
+    local a,b=lead.wcDuoRun,guest.wcDuoRun
+    assert(a.id==id and b.id==id and a.epoch==b.epoch)
+    return a,b,a.model.state,b.model.state
+   end
+   guest:ShowWorldcoreCoop();frames(16)
+   local a,b,sa,sb=swap("oracle")
+   assert(guest.modal:IsShown() and guest.modalPage=="wcDuo" and a.blocked and b.blocked
+      and sa.time==0 and sb.time==0,"boss change must preserve the guest's menu hold")
+   clickText(guest,"Back to pull");frames(24)
+   assert(sa.time>0 and sb.time>0)
+   guest:ShowSettings();frames(16)
+   a,b,sa,sb=swap("eccutus")
+   assert(guest.modalPage=="settings" and guest.modal:IsShown() and a.blocked and b.blocked
+      and sa.time==0 and sb.time==0,"closed the guest's controls during a boss change")
+   guest:CloseModal();frames(24)
+   assert(sa.time>0 and sb.time>0)
+   guest:PauseForFocus("keyboard");frames(15)
+   a,b,sa,sb=swap("kethrezar")
+   assert(a.blocked and b.focusPause and sa.time==0 and sb.time==0,"focus pause lost on restart")
+   guest:TogglePause();frames(25)
+   assert(not a.blocked and not b.blocked and sb.time>0)
+   sa.bossHP=30.09
+   assert(a.model:Damage() and sa.phase==1 and math.abs(sa.bossHP-30.038)<.00001,"threshold crossed before splitting damage")
+   w.ApplyDamage(sa,"kethrezar",.052)
+   assert(sa.phase==2 and sa.bossHP==30)
+   a,b,sa,sb=swap("vixilath")
+   for _,s in ipairs({sa,sb}) do
+    s.assignment=0;s.events={{key="soak",index=1,at=s.time+.1}}
+   end
+   sa.player.x,sb.player.x=-.19,.19
+   frames(17)
+   assert(sa.soak.own and not sb.soak.own and math.abs(sa.soak.x-sb.soak.x)<.01,"two different Collision carriers")
+   sa.player.x=.03
+   frames(16)
+   assert(math.abs(sa.soak.x-sb.soak.x)<.01,"Collision must follow its carrier")
  end)
  w.Get=prior
  guest:Hide();lead:Hide()
@@ -2944,6 +3077,8 @@ test("Worldcore raid: 30 sessions, all eight boards, pooled markers, pause and c
   assert(first==scene("azhemoth").coopMarkers[31] and first:IsShown(),"repeat did not reuse markers")
   ui:ShowWorldcoreCoop();clickText(ui,"Leave co-op")
   assert(not ui.wcDuoRun and not ui.wcRosterLabels[30]:IsShown())
+  ui:CloseModal();ui:SelectEncounter("sszorak");ui:Start(true)
+  assert(ui.sim.state.scenario=="sszorak","repeat after co-op resurrected the previous boss")
  end)
  w.Get=original
  cursorX,cursorY,IsShiftKeyDown=oldX,oldY,oldShift
@@ -2953,5 +3088,99 @@ test("Worldcore raid: 30 sessions, all eight boards, pooled markers, pause and c
  assert(ok,err)
 end)
 
+local function restartArena(id)
+ ui:Hide();ui:Show();ui:SelectEncounter(id);ui:Start()
+ now=now+.10;ui:Update(.10)
+end
+test("Solo pause releases drag and discards buffered jumps across all Worldcore fights",function()
+ for _,id in ipairs(EL.WorldcoreCoop.order) do
+  restartArena(id)
+  local f=ui.input.frame
+  local function tap(k) fire(f,"OnKeyDown",k);fire(f,"OnKeyUp",k) end
+  mouse.RightButton=true;fire(f,"OnMouseDown","RightButton")
+  assert(ui.input.mouse.active,id)
+  tap("P");mouse.RightButton=nil
+  assert(not ui.input.mouse.active,id.." retained mouse")
+  if id~="azhemoth" then
+   mouse.RightButton=true;fire(f,"OnMouseDown","RightButton");mouse.RightButton=nil
+   assert(not ui.input.mouse.active,id.." started another drag while paused")
+  end
+  tap("SPACE");tap("P");now=now+.1;ui:Update(.1)
+  assert(ui:WorldcoreModel(id).state.player.z==0,id.." buffered a jump")
+ end
+end)
+test("Repeat preserves only checkpoints belonging to the selected fight",function()
+ restartArena("eccutus");ui:Start(false,"staff");ui:Start(true)
+ assert(ui.wcSoloCheckpoint=="staff" and ui.wcSoloFight.state.phase==3)
+ ui:SelectEncounter("oracle");ui:Start(true)
+ assert(ui.wcSoloCheckpoint=="pull" and ui.wcSoloFight.state.chapter=="pull")
+end)
+test("Restart stores the abandoned run with its original settings",function()
+ restartArena("rashok")
+ ui.seedBox:SetText("111");ui.options.mode="reference";ui.options.loop=1;ui:Start()
+ for i=1,7 do now=now+.1;ui:Update(.1) end
+ ui.seedBox:SetText("222");ui.options.mode="practice";ui.options.loop=3;ui:Start()
+ local h=EL.Store.GetHistory()[1]
+ assert(h.interrupted and h.seed==111 and h.mode=="reference" and h.loop==1)
+end)
+test("A finished fight releases a drag even if the mouse-up event is lost",function()
+ for _,id in ipairs(EL.WorldcoreCoop.order) do
+  if id~="azhemoth" then
+   restartArena(id)
+   mouse.RightButton=true;fire(ui.input.frame,"OnMouseDown","RightButton")
+   assert(ui.input.mouse.active)
+   ui:WorldcoreModel(id).state.result="won"
+   mouse.RightButton=nil;now=now+.10;ui:Update(.10)
+   assert(not ui.input.mouse.active and not EncounterLabDB.mouseRecovery,id)
+  end
+ end
+end)
+test("Interrupted Sentinels history reports its own elapsed time",function()
+ restartArena("sentinels");now=now+.5;ui:Update(.5);ui:SelectEncounter("rashok");ui:ShowHistory()
+ local h=EL.Store.GetHistory()[1]
+ local body=ui.modalBody:GetText()
+ assert(h.interrupted and body:find(("Sentinels / %.2f s"):format(h.elapsed),1,true) and not body:find("Rashok: Sentinels",1,true))
+ ui:CloseModal()
+end)
+test("Standalone fights clear replay controls left by the preceding encounter",function()
+ restartArena("sszorak");assert(ui.checkpointButton:IsShown())
+ ui:SelectEncounter("oracle");ui:Start();now=now+.1;ui:Update(.1)
+ assert(not ui.checkpointButton:IsShown() and not ui.replayButton:IsShown())
+ ui:ShowScores();assert(ui.modalTitle:GetText():find("Rashok",1,true));ui:CloseModal()
+end)
+test("Reopening Archaedas preserves an active puzzle or party and the correct controls",function()
+ restartArena("archaedas");ui:SelectDrill(1);ui:Start();local puzzle=ui.arPuzzle
+ SlashCmdList.ENCOUNTERLAB("archaedas")
+ assert(ui.arMode==1 and ui.arPuzzle==puzzle and puzzle)
+ ui:SelectDrill(2)
+ local ticks=0
+ ui.arGroup={Tick=function() ticks=ticks+1 end,Leave=function() end,View=function() return {role="client",phase="lobby",joined=2} end}
+ ui:ShowEncounters();ui:Update(.1)
+ assert(ticks==1,"the selector stopped party synchronization")
+ SlashCmdList.ENCOUNTERLAB("archaedas");ui:Update(.1)
+ assert(ui.arMode==2 and ui.arBoard.leave:IsShown() and not ui.arBoard.shot:IsShown())
+ ui:Hide()
+end)
+test("Changing pages cancels a pending key assignment",function()
+ restartArena("rashok");ui:ShowSettings();ui.input:BeginBinding("ability")
+ local before=ui.input:Binding("ability")
+ ui:ShowDiagnostics();ui.input:KeyDown("M")
+ assert(not ui.input.bindAction and ui.input:Binding("ability")==before)
+ ui:CloseModal()
+end)
+test("Combat end restores only pending mouse settings still owned by the addon",function()
+ restartArena("rashok")
+ local write=C_CVar.SetCVar
+ mouse.RightButton=true;fire(ui.input.frame,"OnMouseDown","RightButton")
+ assert(ui.input.mouse.active)
+ C_CVar.SetCVar=function() return false end
+ combat=true;fire(events,"OnEvent","PLAYER_REGEN_DISABLED")
+ combat=false;mouse.RightButton=nil;C_CVar.SetCVar=write
+ assert(EncounterLabDB.mouseRecovery and events.events.PLAYER_REGEN_ENABLED)
+ cvars.mouseSpeed="0.85"
+ fire(events,"OnEvent","PLAYER_REGEN_ENABLED")
+ assert(not EncounterLabDB.mouseRecovery and not events.events.PLAYER_REGEN_ENABLED)
+ assert(cvars.enableMouseSpeed=="0" and cvars.mouseSpeed=="0.85")
+end)
 print(string.format('INTEGRATION %d checks; %d failed. Mock/static proof only; no live WoW proof.',checks,failures))
 os.exit(failures==0 and 0 or 1)

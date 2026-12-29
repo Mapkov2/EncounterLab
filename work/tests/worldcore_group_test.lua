@@ -182,6 +182,10 @@ local function exercise(count,channel,loss)
   assert(not p.c:Ping(1,0/0,0) and not p.c:Ping(2,121,0) and not p.c:Ping(6,0,0))
   assert(p.c:Ping(i%5+1,i+.25,-i-.5))
   assert(not p.c:Ping(1,0,0),"repeated ping escaped the cooldown")
+  local state=p.c.localState
+  p.W.Attach(state,"oracle",p.c.slot,count)
+  p.W.Strike(state,710+i,1)
+  p.W.Drop(state,-.3,.25,.095,9)
  end
  tick(36)
  assert(coachLoss==count)
@@ -190,6 +194,11 @@ local function exercise(count,channel,loss)
   for j,q in ipairs(participants) do
    local ping=assert(p.c.pings[q.c.slot],"missing retry")
    assert(ping.serial==1 and ping.slot==q.c.slot and ping.kind==j%5+1 and ping.x==j+.25 and ping.y==-j-.5)
+   if i~=j then
+    local board=assert(p.c:Remote(q.c.slot).board,"lost group action")
+    assert(board[1].key==710+j and board[1].total==100)
+    assert(board.drop.seq==9 and board.drop.x==-.3 and board.drop.r==.095)
+   end
   end
  end
  host.localState.paused,host.localState.leadPaused=false,false

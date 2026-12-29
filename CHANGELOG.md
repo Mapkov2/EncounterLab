@@ -1,3 +1,26 @@
+## 0.27.2-worldcore-lab
+
+- Reloading a full set of leaderboards preserves recently played categories, even when the latest result fell below the top ten. Interrupted runs keep their original seed and settings. Sentinels shows elapsed time on interruption.
+- Pausing a solo Worldcore fight releases mouse look and clears pending movement. Finishing a fight also releases the mouse if a button-up event was missed. Missing optional camera settings use defaults. A pending combat restore respects later user changes.
+- Opening another settings page or cancelling a key assignment preserves the previous profile. Punctuation keys survive reloads.
+- Repeat stays on the selected boss after co-op. Practice checkpoints and replay controls stay with their own encounter. Retrying an Azhemoth mistake starts a fresh recording at the restored point.
+- The Archaedas puzzle keeps its mode and connection while the encounter selector is open. A guest removed after a temporary interruption can regain a seat in the lobby. Use the same build throughout the group.
+
+## 0.27.1-worldcore-lab
+
+- Rejoining a lobby now recovers from delayed invitations and roster changes. Guests keep local menu and focus pauses when the leader restarts or changes fights.
+- Azhemoth’s gold buff no longer separates the group into different phases. Keth’rezar applies each player's share before checking 30%. Vixilath uses one moving Collision carrier. Archaedas transmits construct hits as shot counts. Xal’atath's shield absorbs shared hits before boss health drops.
+- Chat, Alt and keyboard focus pause solo fights and mistake playback. Switching encounters by slash command closes the old replay before the new fight replaces it.
+- Everyone in a co-op session needs this version because the data sent for Archaedas and Vixilath has changed.
+
+## 0.27.0-worldcore-lab
+
+- Start four additional assignments from the pull or at the existing checkpoints. Practice eight orbs at Keth'rezar, four tethers at Eccutus, loading and firing Aegis at Vixilath, and paired interrupts at The Oracle. The solo lab now offers 44 starts.
+- Azhemoth's constructs move into position and leave cover where they break. Successive orbs reaching Keth'rezar within five seconds hit harder. Eccutus sends in a substitute after two missed opening ticks.
+- At Vixilath the coach allows time for the cache run after your soak. The second carrier can adjust an unclaimed round. Gemellus moves between empowered Rip impacts, changing melee reach.
+- Oracle helpers delay conflicting interrupts within the cast window. An unhealed spirit can stop raid damage. Free helpers can cover a marked runner at Archaedas or intercept a missed fragment at Xal'atath.
+- Co-op shares selected hits, ground effects, soaks and assignments through the existing movement updates. Use the same version on every client. Personal feedback and NPC simulation remain local.
+
 ## 0.26.1-worldcore-lab
 
 - Choose ammunition at an active Vixilath cache with 1 (Titanshell), 2 (Realmbreaker) or 3 (Aegis). Existing bindings take priority. Loading and firing still require separate actions.

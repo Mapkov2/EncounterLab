@@ -63,6 +63,7 @@ function UI:RestoreWorldcorePoint(sim,point)
     for k in pairs(sim) do if fresh[k]==nil then sim[k]=nil end end
     for k,v in pairs(fresh) do sim[k]=v end
     sim.rewound=true;sim.state.assisted=true
+    if self.sim==sim and self.rehearsal then self.rehearsal=EL.Rehearsal.New(sim) end
     history.seen=sim.state.failure or sim.state.coachError or sim.state.lastMistake
     history.lastName,history.lastTime=nil,nil
     while #history>0 and history[#history].at>=point.at do history[#history]=nil end

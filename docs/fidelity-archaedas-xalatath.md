@@ -4,7 +4,7 @@
 
 Der volle Pull im Solo-Labor bildet die [bei 1:33:36 beschriebene Zwölfergruppe](https://youtu.be/MSpqQfHG07Q?t=5616) mit zwei Sechsergruppen ab. Das ältere Netz ist unter **10 Spieler / Fünfernetz** erreichbar. Beim [Warder ab 1:27:16](https://youtu.be/MSpqQfHG07Q?t=5236) entscheidet die Energie über den Wechsel. Die NPC-Tanks drehen bei 62 Richtung Dunkelheit und bei 38 Richtung Licht. Diese beiden Ansagen sind eine Trainingsstrategie. Die Grenzen des Gegners bleiben 0 und 100. Der von Max erklärte PTR-Fehler, bei dem ein toter Warder weiter Energie verlor, gehört nicht zum Training.
 
-Darkened Cosmos bleibt bis zum Einschlag am Träger. Die Helfer steuern die beleuchtete Außenkante an. Bei einer Überlagerung mit Corrupted Mass suchen sie einen freien Teil des Kreises. Ist die gesamte Fläche durch Eradicate oder Sternenlinien blockiert, warten sie. Wer selbst Cosmos trägt, bekommt währenddessen keine gegensätzliche Aufforderung zum Beschleunigen. Die fallenden Stränge zeigen die verbleibende Höhe der Masse an.
+Darkened Cosmos bleibt bis zum Einschlag am Träger. Die Helfer steuern die beleuchtete Außenkante an. Bei einer Überlagerung mit Corrupted Mass suchen sie einen freien Teil des Kreises. Ist die gesamte Fläche durch Eradicate oder Sternenlinien blockiert, warten sie. Wer selbst Cosmos trägt, bekommt währenddessen keine gegensätzliche Aufforderung zum Beschleunigen. Ist ein Helfer selbst markiert, kann ein freier Helfer seinen Platz übernehmen. Im Koop beschleunigt ein Mitspieler die Landung nur, solange er im Kreis steht. Gemeinsame Treffer auf Konstrukte berücksichtigen den Schild des Ziels. Die fallenden Stränge zeigen die verbleibende Höhe der Masse an.
 
 | Quelle | Was im Trainer passiert |
 |---|---|
@@ -31,7 +31,7 @@ Die Werte stammen aus den [lokal dokumentierten Auswertungen](archaedas.md). Im 
 
 ## Xal’atath
 
-In der Vorschau laufen freie Helfer einzelnen Fragmenten entgegen. Auf dem Rückweg von der Sichel umgehen sie den Ereignishorizont. Nur eine echte Berührung vor der Grenze fängt ein Fragment ab. Der Fänger nimmt fünf Sekunden lang alle 0,5 Sekunden Schaden. Verfehlte Fragmente vergrößern den Horizont und stärken den Schild. Die Auswahl der Läufer ist eine Übungsstrategie.
+In der Vorschau laufen freie Helfer einzelnen Fragmenten entgegen. Auf dem Rückweg von der Sichel umgehen sie den Ereignishorizont. Nur eine echte Berührung vor der Grenze fängt ein Fragment ab. Der Fänger nimmt fünf Sekunden lang alle 0,5 Sekunden Schaden. Verfehlte Fragmente vergrößern den Horizont und stärken den Schild. Ein freier Ersatz kann auch dein Fragment retten, wenn er es rechtzeitig erreicht. Spieler mit einer laufenden Paaraufgabe bleiben gebunden. Im Koop zählt gemeinsamer Schaden an Erinnerungen erst nach deinem Eintritt. Die Auswahl der Läufer ist eine Übungsstrategie.
 
 [Blizzards Testplan](https://us.forums.blizzard.com/en/wow/t/midnight-eclipse-raid-testing-schedule/2434846) nahm den Endboss aus. [Whispyr ab 51:07](https://youtu.be/oWNsluNM3FA?t=3067) bespricht die Erinnerungen im Journal. Beide vorgegebenen Reviews enthalten keinen spielbaren Testpull dieses Bosses. Die Vorschau folgt der [12.2-Fähigkeitenliste](https://www.wowhead.com/ptr-2/news/patch-12-2-dungeon-journal-for-the-worldcore-raid-and-the-gearhold-lair-384106) und bleibt als solche gekennzeichnet.
 

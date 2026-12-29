@@ -31,6 +31,13 @@ local function setFrameDelta(dx, dy, move)
     if move then x, y = x + dx, y - dy end
 end
 
+for _,name in ipairs({'cameraYawMoveSpeed','cameraPitchMoveSpeed','mouseInvertYaw','mouseInvertPitch'}) do
+    for _,throws in ipairs({false,true}) do
+        capture=reset();values[name]=nil;fail['read:'..name]=throws
+        check(capture:Begin(),name..' optional')
+        check(capture:End() and values.mouseSpeed=='.700' and values.enableMouseSpeed=='0','fallback restores mouse')
+    end
+end
 capture=reset();setFrameDelta(90,40,false)
 check(capture:Begin(),'cursor capture begins');equal(capture.inputMode,'absolute','one coordinate space selected')
 equal(deltaReads,0,'capture never reads relative input')

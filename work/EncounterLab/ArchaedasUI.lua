@@ -215,7 +215,7 @@ function UI:SelectEncounter(id)
             self.arBoard.frame:Hide()
         end
     end
-    if id=="archaedas" then self.arMode=3 end
+    if id=="archaedas" and not (self.arPuzzle or self.arGroup) then self.arMode=3 end
     return selectEncounter(self,id)
 end
 local selectDrill=UI.SelectDrill
@@ -328,7 +328,7 @@ function UI:HandleEscape()
 end
 local pause=UI.TogglePause
 function UI:TogglePause()
-    if selected(self) then if self.arMode~=2 then self.arPaused=not self.arPaused end
+    if selected(self) then if self.arMode~=2 then self.input:Clear();self.arPaused=not self.arPaused end
     else pause(self) end
 end
 local revive=UI.Revive
@@ -650,6 +650,7 @@ end
 local update=UI.Update
 function UI:Update(dt)
     if not selected(self) or self.selectingEncounter then
+        if self.arGroup then self.arGroup:Tick(dt) end
         arMusic(self,false)
         if self.arBoard then
             if self.arBoard.scene then self.arBoard.scene:Hide() end
@@ -658,8 +659,7 @@ function UI:Update(dt)
         return update(self,dt)
     end
     if InCombatLockdown() then self:Hide();return end
-    -- This encounter owns Update instead of calling the other encounter's
-    -- refresh path. Explicitly clear any visible Azhemoth overlay on switch.
+    -- This update bypasses the Azhemoth overlay cleanup.
     if self.azGuide and (self.azGuide.panel:IsShown() or self.azGuide.boss:IsShown()) then
         self.azGuide.panel:Hide();self.azGuide.boss:Hide();self.azGuide.feedback:Hide()
     end
@@ -679,7 +679,8 @@ function UI:Update(dt)
         local node=s and s.player or p and p.nodes[slot]
         local running=node and not (p and p.result or s and s.result)
         if running then
-            local controls=self.input:Sample()
+            local controls,interrupted=self.input:Sample()
+            if interrupted then return end
             controls.strafe=(controls.strafe or 0)*(g.scene and g.scene.lateralInputSign or 1)
             local cameraActor=node
             if self.arGroup then
@@ -717,7 +718,7 @@ function UI:Update(dt)
                 local delta=((cameraActor.yaw or oldYaw)-oldYaw+math.pi)%(2*math.pi)-math.pi
                 self.camera.yaw=(self.camera.yaw+delta)%(2*math.pi)
             end
-        end
+        elseif self.input.mouse.active then self.input:Clear() end
     end
     if self.arGroup then
         self.arGroup:Tick(dt)

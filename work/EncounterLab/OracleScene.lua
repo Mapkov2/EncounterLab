@@ -282,8 +282,9 @@ function S:Draw(s,camera,paused)
    if a.healer and a.role=="memory" then beam(self,a.healer,a,{.55,1,.65,.76},3.0,2.1,1.6) end
    if a.target and (a.role=="phantom" or a.role=="shade") then
     if a.role=="phantom" then
-     beam(self,a,a.target,{.14,.11,.46,own and .98 or .81},own and 7 or 5,1.2,1.6)
-     beam(self,a,a.target,{.22,.42,1,own and .98 or .71},own and 2.7 or 1.6,1.2,1.6)
+     local linked=a.linkSlot and s.team and s.team.peers[a.linkSlot] or a.target
+     beam(self,a,linked,{.14,.11,.46,own and .98 or .81},own and 7 or 5,1.2,1.6)
+     beam(self,a,linked,{.22,.42,1,own and .98 or .71},own and 2.7 or 1.6,1.2,1.6)
     else beam(self,a,a.target,{c[1],c[2],c[3],own and 1 or .40},own and 4.2 or 2,1.2,1.6) end
    end
   elseif a.deadAt and s.time-a.deadAt<.5 then

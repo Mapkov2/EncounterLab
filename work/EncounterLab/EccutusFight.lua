@@ -178,13 +178,27 @@ local function beginWeapon(s,ordinal)
  if kind=="staff" then
   q.station=idealTarget(s,q.lane,"staff")
   q.people={own and s.player or s.raid[5],s.raid[6],s.raid[7]}
-  if s.fourTethers then q.people[4]=s.raid[8] end
+  if s.fourTethers or s.team and s.team.count>=4 then q.people[4]=s.raid[8] end
+  if s.team then
+   -- Rotate the live slots on each cast. All clients use the same order.
+   q.slots={}
+   own=false
+   for j=1,#q.people do
+    q.people[j]=s.raid[j+4]
+    if j<=s.team.count then
+     local slot=1+((ordinal-1)*#q.people+j-1)%s.team.count
+     q.slots[j]=slot
+     if slot==s.team.slot then q.personal=j;own=true;q.people[j]=s.player end
+    end
+   end
+   q.nextTether=own and s.time+1 or nil
+  end
   q.goals={}
   for j=1,#q.people do
    local a=pi/2+(j-1)*2*pi/#q.people
    q.goals[j]=point(q.station.x+cos(a)*.265,q.station.y+sin(a)*.265)
   end
-  q.goal=q.goals[1]
+  q.goal=q.goals[q.personal or 1]
   q.own=own
  else
   local nodes=kind=="arrow" and arrowNodes(s.mirror)
@@ -286,10 +300,11 @@ local bossHome,bossForge=point(0,-.20),point(0,.66)
 local function moveNPCs(s)
  local q,m,h,f=s.weapon,s.matrixCast,s.hammer,s.forge
  move(s.boss,f and bossForge or bossHome,.23)
- local shift
+ local shift,ownTurn
  if f and f.enabled then
   shift=math.max(0,1+math.floor((s.time-f.swapAt)/F.beamSwapStacks))
-  f.helper=s.raid[shifts[f.own][1+max(0,shift-1)%3]]
+  ownTurn=f.reliefAt and math.floor((s.time-f.reliefAt)/F.beamSwapStacks) or shift-1
+  f.helper=s.raid[shifts[f.own][1+max(0,ownTurn)%3]]
  end
  for i,a in ipairs(s.raid) do
   local go=s.lens and a.spread or a.home
@@ -316,7 +331,7 @@ local function moveNPCs(s)
   end
   if shift then
    local duty=f.duty[i]
-   local turn=duty.lane==f.own and shift-1 or shift
+    local turn=duty.lane==f.own and ownTurn or shift
    go=turn>=0 and turn%3==duty.turn and duty.stand or duty.wait
   end
   move(a,go,i<3 and .36 or .34)
@@ -332,7 +347,13 @@ local function calcWeapon(s)
  if q.kind=="staff" then
   if not q.locked then
    local x,y=0,0
-   for _,a in ipairs(q.people) do x,y=x+a.x,y+a.y end
+   for j,a in ipairs(q.people) do
+    if s.team and q.slots and q.slots[j] and j~=q.personal then
+     a=s.team.peers[q.slots[j]] or s.raid[j+4]
+     q.people[j]=a
+    end
+    x,y=x+a.x,y+a.y
+   end
    q.center=point(x/#q.people,y/#q.people)
    if q.ends-s.time<=1.05 then q.locked=true end
   end
@@ -477,6 +498,10 @@ local function stepBeams(s)
    end
   else
    f.charge=f.charge+1;s.forgeLeaks=s.forgeLeaks+1
+   if l.i==f.own and s.time<f.swapAt then
+    f.missed=(f.missed or 0)+1
+    if f.missed==2 then f.reliefAt=s.time end
+   end
    raidHit(s,1.9,"forge")
   end
  end
@@ -513,8 +538,8 @@ function F.New(seed,checkpoint)
   s.raid[i]=a
  end
  for i=1,3 do s.skipOwn[i]=rnd(s,3)%3 end
- s.fourTethers=checkpoint=="staff4"
- local p=checkpoint=="arrow" and 2 or (checkpoint=="staff" or s.fourTethers) and 3 or 1
+ s.fourTethers=checkpoint=="staff4" or checkpoint=="pull4"
+ local p=checkpoint=="arrow" and 2 or (checkpoint=="staff" or checkpoint=="staff4") and 3 or 1
  if checkpoint=="lastForge" then p=3;s.time,s.bossHP=F.forgeAt[3]-.5,6.5
  -- Match the upper end of measured melee entries to Staff (30.0–32.1%).
  -- The old 33% start cost more health than a complete run could carry here.

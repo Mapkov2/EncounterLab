@@ -1,6 +1,6 @@
 # EncounterLab · Worldcore Heroic
 
-**0.26.1-worldcore-lab · 29. Dezember 2026 · Nahkampf und Fernkampf**
+**0.27.0-worldcore-lab · 29. Dezember 2026 · Nahkampf und Fernkampf**
 
 ## Wie die Reviews in den Ablauf einfließen
 
@@ -46,15 +46,15 @@ Die Zeitangaben springen in die Videos. Der Timer im Spiel läuft ab Pull. Die Z
 | Archaedas | [1:23:49](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=5029s) | [44:30](https://www.youtube.com/watch?v=oWNsluNM3FA&t=2670s) | Übernimm den Apparat per Kick, zieh ihn ins Dunkel und kehre erst danach an den Boss zurück. |
 | Xal’atath | Kein Pull | [51:07](https://www.youtube.com/watch?v=oWNsluNM3FA&t=3067s) | Journal-Vorschau ohne bestätigten Testpull. Übe Ausrichtung, Paarbildung und das Abfangen von Fragmenten. |
 
-Die 40 Einstiege umfassen acht Vollpulls, Phasen und einzelne Mechaniken. Für die Nahkampfvariante sind Reichweiten einschließlich der Bossgröße und die Schlagstärke je Kampf kalibriert. Die Zahlen bilden keine Klassenrotation ab. Whispyrs separater Exkurs zu Noctinaxx gehört zu einem anderen Raid.
+Die 44 Einstiege umfassen acht normale Vollpulls, vier weitere Vollpulls und 32 Übungen ab einer bestimmten Phase oder Mechanik. Neben **Ganzer Pull** findest du je nach Boss **Pull / 8 Orbs**, **Pull / 4 Verbindungen**, **Pull / Laden und feuern** oder **Pull / Kick 2 + 2**. Diese Varianten starten bei Sekunde null und behalten die geänderte Aufgabe im Kampf bei. Für die Nahkampfvariante sind Reichweiten einschließlich der Bossgröße und die Schlagstärke je Kampf kalibriert. Die Zahlen bilden keine Klassenrotation ab. Whispyrs separater Exkurs zu Noctinaxx gehört zu einem anderen Raid.
 
 ### Vier Übungen aus den Reviews
 
-**Keth’rezar · 30 % / Acht Orbs pro Welle.** [Bei 46:34](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=2794s) beschreibt Max für einen großen Raid sieben bis acht Orbs von hinten. Übe erst die normale Schlussphase und dann diese dichtere Welle. Warte nah an der Trennlinie, fang deinen Orb ab und trage die Pfütze auf der sicheren Hälfte weg. Die NPCs haben eigene Bahnen. Durchgelassene Orbs treffen die ganze Gruppe. Der kleine Seitenschritt und die begrenzte Stellfläche sind hier wichtiger als dauerhafter Bosskontakt.
+**Keth’rezar · 30 % / Acht Orbs pro Welle.** [Bei 46:34](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=2794s) beschreibt Max für einen großen Raid sieben bis acht Orbs von hinten. Übe erst die normale Schlussphase und dann diese dichtere Welle. Warte nah an der Trennlinie, fang deinen Orb ab und trage die Pfütze auf der sicheren Hälfte weg. Die NPCs haben eigene Bahnen. Durchgelassene Orbs treffen die ganze Gruppe. Der nächste Treffer innerhalb von fünf Sekunden fällt stärker aus. Der kleine Seitenschritt und die begrenzte Stellfläche sind hier wichtiger als dauerhafter Bosskontakt.
 
-**Eccutus · Staff / 4 Verbindungen.** [Ab 52:46](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=3166s) bespricht Max drei sichtbare Spieler und vier Verbindungen bei größerer Gruppe. Die normale Übung nutzt drei, die Variante vier. Wenn nur du dich um vier Meter verschiebst, bewegt sich der Mittelpunkt bei vier gleichen Anteilen um einen Meter. Stell dich gegenüber deiner Gruppe so auf, dass der Kreis auf den Matrizen liegt und alle vier draußen bleiben. Die Übung geht bis zur letzten Schmiede weiter.
+**Eccutus · Staff / 4 Verbindungen.** [Ab 52:46](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=3166s) bespricht Max drei sichtbare Spieler und vier Verbindungen bei größerer Gruppe. Die normale Übung nutzt drei, die Variante vier. Wenn nur du dich um vier Meter verschiebst, bewegt sich der Mittelpunkt bei vier gleichen Anteilen um einen Meter. Stell dich gegenüber deiner Gruppe so auf, dass der Kreis auf den Matrizen liegt und alle vier draußen bleiben. Die Übung geht bis zur letzten Schmiede weiter. Verpasst du die ersten beiden Strahlticks, läuft die Ablösung vorzeitig los.
 
-**Vixilath · Aegis selbst laden und feuern.** [Bei 1:01:11](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=3671s) erklärt Max, wie ein Spieler auf Heroisch beide Aufgaben übernehmen kann. Hol die Munition links, lade die zugehörige Kanone und warte auf die Freigabe. Setz die Kuppel vor dem zweiten Omega über die Gruppe, ohne den Boss zu schützen. Weiche auch in der Kuppel der Frontale aus. Wenn du nicht schießt, springt kein NPC ein.
+**Vixilath · Aegis selbst laden und feuern.** [Bei 1:01:11](https://www.youtube.com/watch?v=MSpqQfHG07Q&t=3671s) erklärt Max, wie ein Spieler auf Heroisch beide Aufgaben übernehmen kann. In der Einzelübung startest du an der linken Kiste. Im Vollpull beendest du zuerst deinen eigenen Soak. Lauf dann schon vor der dritten Freigabe zur markierten Kiste, lade die Kanone und warte die Gerätesperre ab. Setz die Kuppel vor dem zweiten Omega über die Gruppe, ohne den Boss zu schützen. Weiche auch in der Kuppel der Frontale aus. Wenn du nicht schießt, springt kein NPC ein.
 
 **The Oracle · Devour Soul: Kicks zu zweit.** [Bei 1:18:17](https://youtu.be/MSpqQfHG07Q?t=4697) erklärt Max die Entscheidung zwischen gestaffelten Kicks und gemeinsamem Raidschaden. [Whispyrs Gruppe](https://youtu.be/oWNsluNM3FA?t=2235) nutzt Paare. Im normalen Pull kickt ihr einzeln. Im Extra-Einstieg bekommst du eines von zwei Paaren zugeteilt. Warte auf die Ansage und kicke dein verbundenes Add gemeinsam mit deinem Partner. Beide Effekte ticken. Wer zur falschen Gruppe kickt, kann drei Effekte überlagern.
 
@@ -69,7 +69,14 @@ Zwei bis 30 Spieler können außerhalb des Kampfes gemeinsam üben. Alle brauche
 3. Im Kampftraining zeigt eine Nummer über der Figur den Platz an. Für zusätzliche Spieler verwendet das Addon vereinfachte Figuren. Beide simulierten Tanks behalten ihre Plätze.
 4. Wer das Koop-Menü öffnet, pausiert die Gruppe. Die Leitung sieht im Statusfeld, auf welchen Platz sie wartet. Bei einem echten Kampf endet das Training auf dem betroffenen Client sofort. Verlässt jemand die Sitzung oder bricht die Verbindung länger ab, endet die gemeinsame Übung.
 
-Ihr teilt Start, Zeit, Bewegung, Bossschaden und Ergebnis. Die Spieler teilen sich den Schaden eines Fernkämpfers, damit die Übungsphasen erhalten bleiben. Persönliche Aufgaben, Adds und Bodenflächen werden auf jedem Client einzeln simuliert. Bei Verbindungsproblemen zeigt `/el coopstatus` Version, Kanal, Status und Nachrichtenanzahl.
+Ihr teilt Start, Zeit, Bewegung, Bossschaden und Ergebnis. Die Spieler teilen sich den Schaden eines Fernkämpfers, damit die Übungsphasen erhalten bleiben. Je nach Boss teilt ihr weitere Aufgaben. Die Simulation überträgt die letzten Treffer und Flächen mit den Positionsmeldungen. NPCs, persönliche Fehler und Teile des Kampfes laufen weiter lokal. Bei Verzögerungen können sich die Ansichten unterscheiden.
+
+- **Azhemoth und Keth’rezar** – Zerbrecht Konstrukte gemeinsam, nutzt ihre tatsächliche Endposition als Deckung und weicht den Pfützen anderer Spieler aus.
+- **Eccutus und Vixilath** – Lenkt den Stab gemeinsam. Bei Vixilath könnt ihr beim Töten der Adds und im Soak helfen. Die Leitung übermittelt die Position und Größe der resultierenden Fläche.
+- **Gemellus und The Oracle** – Teilt den Schaden auf Kopien, haltet Rip-Flächen frei und kickt die euch zugewiesenen Verbindungen in zwei Paaren. Ihr könnt auch Risse abdecken und Mind Crush teilen.
+- **Archaedas und Xal’atath** – Beschleunigt Massen durch eure Position. Bei Xal’atath zählt der Schaden anderer Spieler an den Erinnerungen nach eurem Eintritt.
+
+Bei Verbindungsproblemen zeigt `/el coopstatus` Version, Kanal, Status und Nachrichtenanzahl.
 
 ### Anhalten und Positionen zeigen
 

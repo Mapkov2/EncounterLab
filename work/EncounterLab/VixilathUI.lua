@@ -55,6 +55,7 @@ local function coach(s,bound)
   if m.own then mark=m;event(F.names.crystal,m.ends);break end
  end
  local gunner,runner
+ local staging=F.PlannedOperator(s)
  for _,c in ipairs(s.cannons) do
   if c.ownGunner and c.mode=="loaded" then gunner=c;event(F.names[c.plan],math.max(p.sick or 0,c.aimAt)) end
   if c.ownRunner and c.mode=="primed" then runner=c end
@@ -118,6 +119,11 @@ local function coach(s,bound)
     (bound and bound["3"] and "" or "[3] ").."Aegis"
   end
   badge=tr("YOUR CARGO","DEINE MUNITION")
+ elseif staging and not mark then
+  name=F.names.dome
+  action=tr("Go to rear cache %d now.","Jetzt zur hinteren Kiste %d."):format(staging.id)
+  detail=tr("Take Aegis when it opens. Load immediately to fire before Omega.","Nimm Aegis beim Öffnen. Lade sofort, damit du vor Omega feuern kannst.")
+  badge=tr("LOAD AND FIRE","LADEN UND FEUERN")
  elseif mark and (not s.soak or mark.ends<=s.soak.ends) then
   name=F.names.crystal
   action=tr("Your crystal: drop at the green spot by the cluster.","Dein Kristall: Leg ihn am grünen Punkt beim Pulk ab.")

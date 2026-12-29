@@ -42,13 +42,20 @@ end
 local abilities = { blink=true, roll=true, sprint=true, leap=true, teleport_set=true, teleport=true, gateway_set=true, gateway=true, immunity=true }
 local bindingOrder = { "forward", "backward", "left", "right", "turnLeft", "turnRight", "jump", "walk", "revive", "ability", "pause", "kick" }
 local defaultBindings = { forward="W", backward="S", left="Q", right="E", turnLeft="A", turnRight="D", jump="SPACE", walk="NUMPADDIVIDE", revive="R", ability="F", pause="P", kick="T" }
+Store.DefaultBindings,Store.BindingOrder=defaultBindings,bindingOrder
+local reserved = { ESCAPE=true, ENTER=true, SLASH=true, TAB=true, LALT=true, RALT=true, LCTRL=true, RCTRL=true, LSHIFT=true, RSHIFT=true, F11=true }
+function Store.SupportsBinding(key)
+    if type(key)~="string" or #key>40 then return false end
+    local base=key:gsub("^CTRL%-",""):gsub("^SHIFT%-","")
+    return (base:match("^[A-Z0-9]+$") or (base:match("^%p$") and base~="|" and base~="-"))
+        and not reserved[base] and not base:match("^BUTTON") and not base:match("^MOUSEWHEEL") and not base:match("^PAD")
+end
 local function bindings(input)
     input = type(input) == "table" and input or {}
     local result, used = {}, {}
     for _, action in ipairs(bindingOrder) do
         local key = input[action]
-        if type(key) == "string" and #key >= 1 and #key <= 20 and key:match("^[A-Z0-9%-]+$") and
-            key ~= "ESCAPE" and key ~= "F11" and key ~= "ENTER" and key ~= "SLASH" and key ~= "TAB" and key ~= "LALT" and key ~= "RALT" and not used[key] then
+        if Store.SupportsBinding(key) and not used[key] then
             result[action], used[key] = key, true
         end
     end
@@ -170,7 +177,7 @@ local function normalizeResult(input)
         timestamp = integer(input.timestamp, 0, 0, MAX_TOTAL),
     }
     if entry.version:match("^sentinels%-") then
-        entry.matchTime = number(input.matchTime, 30, 0, 30)
+        entry.matchTime = not entry.interrupted and number(input.matchTime, 30, 0, 30) or nil
         entry.highscoreEligible = entry.highscoreEligible and entry.perfect and finiteTime(input.matchTime) and input.matchTime<=30
     end
     if entry.arenaExit then entry.reason = "arena_exit"
@@ -241,7 +248,8 @@ function Store.Initialize(saved)
                         local ver, bucket = version(board.version), mode(board.mode)
                         local loop = integer(board.loop, 1, 1, 3)
                         local seed = board.seed and integer(board.seed, 1, 1, MAX_SEED) or nil
-                        local clean = { version = ver, mode = bucket, loop = loop, seed = seed, entries = {}, updatedSerial = 0 }
+                        local clean = { version = ver, mode = bucket, loop = loop, seed = seed, entries = {},
+                            updatedSerial = integer(board.updatedSerial, 0, 0, db.serial) }
                         for index = 1, BOARD_LIMIT do
                             local entry = normalizeResult(board.entries[index])
                             if entry and entry.highscoreEligible and entry.version == ver and entry.mode == bucket and

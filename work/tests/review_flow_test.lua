@@ -89,6 +89,23 @@ local function step(f,seconds)
     end
 end
 local F=EL.KethrezarFight
+do
+    local f=F.New(17,"pull8")
+    local s=f.state
+    step(f,18.1)
+    assert(s.phase==1 and s.orbCount==4,"eight lanes only after the shift")
+    F.ApplyCoopBossDamage(s,80)
+    step(f,3.9)
+    assert(#s.orbs==8,"eight waves from full pull")
+    local o=O.New(2,"pullPairs")
+    assert(o.state.time==0)
+    step(o,27.2)
+    assert(o.state.devourLink.wave,"pairs from first Invocation")
+    local e=EL.EccutusFight.New(8,"pull4")
+    assert(e.state.time==0 and e.state.phase==1 and e.state.fourTethers)
+    local v=EL.VixilathFight.New(2,"pullOperator")
+    assert(v.state.time==0 and v.state.operator)
+end
 for _,mode in ipairs({"final","final8"}) do
     local f=F.New(17,mode)
     local s=f.state

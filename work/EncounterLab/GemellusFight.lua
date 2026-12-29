@@ -185,13 +185,14 @@ local function finishProliferate(s)
  for _,g in ipairs(groups) do
   if g.size>=4 then large[#large+1]=g else small[#small+1]=g end
  end
- for i,g in ipairs(large) do spawn(s,"major",g.x,g.y,86,s.time+4+i*.52) end
+ local groupKey=s.wave*100+(k=="invaders" and 10 or k=="swarm" and 40 or 70)
+ for i,g in ipairs(large) do spawn(s,"major",g.x,g.y,86,s.time+4+i*.52).netKey=groupKey+i end
  -- Each isolated star produces a Minoris at the actual player's location.
  -- On the reference pull the first four-second casts completed 9.68 s
  -- and 9.26 s after Proliferate. Later casts depend on interrupts.
  local first=k=="invaders" and 5.68 or 5.26
- for _,g in ipairs(small) do
-  spawn(s,"minor",g.x,g.y,25,s.time+first)
+ for i,g in ipairs(small) do
+  spawn(s,"minor",g.x,g.y,25,s.time+first).netKey=groupKey+3+i
  end
  s.constellation={name=k,start=s.time,ends=s.time+20}
  hurtRaid(s,12,"stars")
@@ -281,7 +282,7 @@ local function process(s,e)
  elseif name=="mercurial" then
   local q=point(math.atan2(s.boss.y,s.boss.x)+pi,.42)
   local a=spawn(s,"mercurial",q.x,q.y,128,s.time+.84)
-  a.pool={hp=a.hp,max=a.max,members={a}}
+  a.pool={hp=a.hp,max=a.max,members={a},netKey=s.wave+1}
  end
 end
 local function seal(s)
@@ -344,6 +345,39 @@ local function attackTarget(s,melee)
  return s.boss,bossReach
 end
 function F.MeleeTarget(s) return attackTarget(s,true) end
+local function hurtStar(s,a,amount)
+ a.hp=max(0,a.hp-amount)
+ if a.hp==0 then a.deadAt=s.time;a.ends=nil end
+end
+-- One attack may cleave more stars than fit in an update. Share the
+-- primary and resolve the nearby stars at the attacker's last position.
+local function hitStars(s,primary,amount,attacker,reach)
+ hurtStar(s,primary,amount)
+ if not attacker then return end
+ for _,a in ipairs(s.adds) do
+  if a~=primary and a.hp>0 and not a.pool and hit(a,primary,cleaveRadius) and d(a,attacker)<=reach^2 then
+   hurtStar(s,a,amount*cleaveBonus)
+  end
+ end
+end
+function F.TeamHit(s,key,amount,slot)
+ local melee=key>=500
+ if melee then key=key-500 end
+ for _,a in ipairs(s.adds) do
+  if a.hp>0 then
+   if a.pool and a.pool.netKey==key then poolDamage(s,a.pool,amount);return true end
+   if a.netKey==key and amount%12==0 then
+    hitStars(s,a,amount,s.team.peers[slot],melee and addReach or .86)
+    return true
+   end
+  end
+ end
+end
+function F.TeamDrop(s,o)
+ if o.r~=.095 or o.x^2+o.y^2>1 then return end
+ s.zones[#s.zones+1]={x=o.x,y=o.y,r=o.r,at=o.at,ends=o.at+120,remote=true}
+ return true
+end
 function F:Damage()
  local s=self.state
  if s.result or s.nextShot>s.time or s.silenced>s.time then return false end
@@ -353,14 +387,11 @@ function F:Damage()
  if nearest~=s.boss then
   if nearest.pool then
    local factor=hit(nearest,s.boss,cleaveRadius) and cleaveFactor(s,nearest.pool) or 1
+   if s.team then EL.WorldcoreCoop.Strike(s,nearest.pool.netKey,12*factor) end
    poolDamage(s,nearest.pool,12*factor)
   else
-   for _,a in ipairs(s.adds) do
-    if a.hp>0 and not a.pool and hit(a,nearest,cleaveRadius) and d(a,s.player)<=(s.melee and addReach or .86)^2 then
-     a.hp=max(0,a.hp-(a==nearest and 12 or 12*cleaveBonus))
-     if a.hp==0 then a.deadAt=s.time;a.ends=nil end
-    end
-   end
+   if s.team then EL.WorldcoreCoop.Strike(s,nearest.netKey+(s.melee and 500 or 0),12) end
+   hitStars(s,nearest,12,s.player,s.melee and addReach or .86)
   end
   s.shotTarget=nearest
  else
@@ -494,7 +525,14 @@ local function run(self,control)
    end
   elseif t>=m.at then
    if m.key=="rip" then
-    s.zones[#s.zones+1]={x=m.x,y=m.y,r=.095,at=t,ends=t+120,split=m.split}
+    local zone={x=m.x,y=m.y,r=.095,at=t,ends=t+120,split=m.split}
+    s.zones[#s.zones+1]=zone
+    if s.team and m.from==p then EL.WorldcoreCoop.Drop(s,m.x,m.y,zone.r) end
+    if m.split then
+     local visits=s.ripVisits or {start=t,x=s.boss.x,y=s.boss.y}
+     visits[#visits+1]=zone
+     s.ripVisits=visits
+    end
     if m.from==p or hit(p,m,m.r) then
      if m.from~=p then damage(s,14,"rip","clipped")
      elseif len(p.x,p.y)<.51 then mistake(s,"rip","ripSpot") end
@@ -536,6 +574,16 @@ local function run(self,control)
  if s.dispelAt>0 and t>=s.dispelAt then
   s.cindersUntil=0;s.dispelAt=0;s.cinderTargets=nil
   if s.shattered.invaders then s.wrack=s.wrack+14;s.wrackHealer=s.dispeller end
+ end
+ -- Use the real boss for each stop, then return to the tank. The visual
+ -- afterimages persist independently. Order and dwell time are rehearsal values.
+ local visits=s.ripVisits
+ if visits then
+  local at=visits[1+math.floor((t-visits.start)*#visits/.85)]
+  local dest=at or visits
+  s.boss.x,s.boss.y=dest.x,dest.y
+  s.ripStop=at
+  if not at then s.ripVisits=nil end
  end
  if s.ripNext and t+1e-8>=s.ripNext then
   damage(s,2.5*s.ripStacks)

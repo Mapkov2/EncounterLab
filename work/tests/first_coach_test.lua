@@ -23,7 +23,10 @@ local function kethAction(fight)
     local widgets={__index=function() return widget end}
     local card=setmetatable({action={SetText=function(_,text) action=text end}},widgets)
     local board=setmetatable({card=card},widgets)
-    EL.UI.Update({options={scenario="kethrezar"},kethBoard=board,kethFight=fight,kethPaused=true},0)
+    local input={mouse={active=true}}
+    function input:Clear() self.mouse.active=false end
+    EL.UI.Update({options={scenario="kethrezar"},kethBoard=board,kethFight=fight,kethPaused=true,input=input},0)
+    assert(not input.mouse.active,"paused coach retained mouse capture")
     return assert(action)
 end
 

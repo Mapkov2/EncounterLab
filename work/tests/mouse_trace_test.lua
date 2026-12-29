@@ -1,6 +1,7 @@
 -- Verify the bounded diagnostic cannot alter controls or sample when unarmed.
 local EL={VERSION="test",L=setmetatable({},{__index=function(_,key) return key end})}
 assert(loadfile("EncounterLab/MouseCapture.lua"))("EncounterLab",EL)
+assert(loadfile("EncounterLab/Persistence.lua"))("EncounterLab",EL)
 assert(loadfile("EncounterLab/Input.lua"))("EncounterLab",EL)
 local now,reads,checks=0,0,0
 function GetTime() return now end

@@ -242,7 +242,7 @@ local help,practice=UI.ShowHelp,UI.ShowTrainingTools
 function UI:ShowHelp() if selected(self) then self:ShowKethrezarPractice() else help(self) end end
 function UI:ShowTrainingTools() if selected(self) then self:ShowKethrezarPractice() else practice(self) end end
 local pause=UI.TogglePause
-function UI:TogglePause() if selected(self) then self.kethPaused=not self.kethPaused else pause(self) end end
+function UI:TogglePause() if selected(self) then self.input:Clear();self.kethPaused=not self.kethPaused else pause(self) end end
 local escape=UI.HandleEscape
 function UI:HandleEscape()
  if selected(self) and self.kethFight and self.options.fullscreen and not self.selectingEncounter
@@ -278,7 +278,8 @@ function UI:Update(elapsed)
  local s=(fight or self.kethPreview).state
  local modal=self.modal and self.modal:IsShown()
  if fight and not s.result and not modal and not inMenu and not self.kethPaused then
-  local c=self.input:Sample()
+  local c,interrupted=self.input:Sample()
+  if interrupted then return end
   c.strafe=(c.strafe or 0)*(g.scene.lateralInputSign or 1)
   local oldYaw=s.player.yaw
   self:KeepWorldcoreCheckpoint(fight)
@@ -287,7 +288,7 @@ function UI:Update(elapsed)
   if not self.input.buttons.LeftButton and not self.input.buttons.RightButton then
    self.camera.yaw=(self.camera.yaw+s.player.yaw-oldYaw)%(2*math.pi)
   end
- end
+ elseif self.input.mouse.active then self.input:Clear() end
  if fight and not modal and not inMenu then
   local miss=s.lastMistake
   if s.result=="failed" then self:ExplainWorldcoreFailure(fight,s,s.reason,why(s.failKey),true,9)

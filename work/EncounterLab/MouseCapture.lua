@@ -29,6 +29,7 @@ local function read(name)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, name)
     if ok and (type(value) == "string" or type(value) == "number") then return tostring(value) end
+    return nil
 end
 
 local function write(name, value)

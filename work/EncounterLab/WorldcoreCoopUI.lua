@@ -27,7 +27,7 @@ end
 local function raidKey(id) return id=="archaedas" and "raidHealth" or "raidHP" end
 local function hp(s,id) return (s[bossKey(id)] or 100)*(id=="azhemoth" and 100 or 1) end
 local function phase(s,id)
- if id=="azhemoth" then return s.aerial and 2 or s.burnActive and 3 or 1 end
+ if id=="azhemoth" then return s.aerial and 2 or s.burnStart and 3 or 1 end
  return tonumber(s.phase) or 1
 end
 local function outcome(s,id)
@@ -39,13 +39,13 @@ local function publish(s,id,damage,paused,raid,out)
  local p=s.player
  local area=0
  if id=="kethrezar" then area=p.group+(p.inside and 2 or 0)
+ elseif id=="vixilath" and s.soak and s.soak.own then area=1
  elseif id=="xalatath" and p.subrealm then area=s.gateIndex end
  return {x=p.x,y=p.y,z=p.z,yaw=p.displayYaw or p.yaw,moving=p.moving or math.abs((p.x or 0)-(p.previousX or p.x or 0))>.002
   or math.abs((p.y or 0)-(p.previousY or p.y or 0))>.002,hp=s.health or 100,time=s.time or 0,mechanic=phase(s,id),
-  boss=hp(s,id),raid=raid,outcome=out,damage=damage,paused=paused,area=area}
+  boss=hp(s,id),raid=raid,outcome=out,damage=damage,paused=paused,area=area,team=s.team}
 end
--- Damage from the other player's accepted boss hits goes through the host's
--- health gates. NPC and add damage is not transmitted as player boss damage.
+-- Apply player boss hits through the host's health gates.
 function W.ApplyDamage(s,id,amount)
  if amount<=0 or outcome(s,id)~="p" then return end
  if id=="kethrezar" then EL.KethrezarFight.ApplyCoopBossDamage(s,amount);return end
@@ -61,6 +61,7 @@ function W.ApplyDamage(s,id,amount)
   if s.nextVision then return end
  elseif id=="xalatath" then
   if s.phase==2 or s.fear then return end
+  if s.phase==4 then return EL.XalatathFight.ApplyBossHit(s,amount) end
   if s.phase==1 then lower=74 elseif s.phase==3 then
    lower=18
    s.burstDamage=s.burstDamage+math.min(amount,math.max(0,s[key]-lower))
@@ -86,12 +87,11 @@ local function hookDamage(f,key)
   if duo.blocked or duo.out~="p" then return false end
   local before=hp(s,duo.id)
   local p=phase(s,duo.id)
-  local success,reason=damage(sim,...)
+  local success,reason,share=damage(sim,...)
   if success then
-   local delta=math.max(0,before-hp(s,duo.id))
-   -- The solo timeline budgets one ranged player's damage. Average player
-   -- contributions so a larger group cannot burn through the rehearsal.
-   if delta>0 and duo.players and p==phase(s,duo.id) then
+   local delta=share or math.max(0,before-hp(s,duo.id))
+   -- Some fights split hits before checking shields or phase thresholds.
+   if not share and delta>0 and duo.players and p==phase(s,duo.id) then
     local refund=delta*(1-1/duo.players)
     local key=bossKey(duo.id)
     s[key]=s[key]+refund*(duo.id=="azhemoth" and .01 or 1)
@@ -116,14 +116,14 @@ local function clearRun(self)
  local m=duo.model
  if m and m.state then
   local s=m.state
-  s.coopActor,s.coopActors,s.coopFollower,s.coopLast,s.coopFrozen=nil,nil,nil,nil,nil;W.controls[s]=nil
+  s.coopActor,s.coopActors,s.coopFollower,s.coopLast,s.coopFrozen=nil,nil,nil,nil,nil;s.team=nil;W.controls[s]=nil
   if duo.id=="azhemoth" and self.sim==m and s.status~="finished" then m:SetPaused(true) end
  end
  if self.arFight==m then self.arFight=nil end
  if self.kethFight==m then self.kethFight=nil end
  if self.wcSoloFight==m then self.wcSoloFight=nil end
  if duo.id=="azhemoth" and self.sim==m then
-  m:Destroy();self.sim,self.rehearsal=nil,nil
+  m:Destroy();self.sim,self.rehearsal,self.lastRunOptions=nil,nil,nil
  end
  EL.WorldcorePings.Hide(self)
  self.wcDuoRun=nil
@@ -135,6 +135,11 @@ local function endSession(self,send)
  if self.wcDuoHud then self.wcDuoHud:Hide() end
 end
 local function resetLocal(self,c)
+ local old=c.role=="guest" and self.wcDuoRun
+ local focus=old and old.focusPause
+ local window=old and old.out=="p" and self.modal:IsShown() and self.modalPage~="wcDuoHint"
+ local settings=window and self.modalPage=="settings"
+ local menu=window or old and old.out=="p" and self.options.fullscreen and self.menuVisible
  clearRun(self)
  self:EndReplay()
  rawSelect(self,c.boss)
@@ -156,6 +161,7 @@ local function resetLocal(self,c)
  self.wcDuoRun=d
  local s=m.state
  W.controls[s]=d
+ W.Attach(s,c.boss,c.slot,d.players)
  if az then s.assisted=true;self.recorded=true;self.rehearsal=nil end
  -- Fan out from the normal start and alternate Keth'rezar's Domain teams.
  if c.role=="guest" then
@@ -178,6 +184,8 @@ local function resetLocal(self,c)
   end
  end
  self:SetMenuVisible(false)
+ if settings then self:ShowSettings() elseif menu then self:ShowWorldcoreCoop() end
+ if focus then d.pause,d.focusPause=true,true;self.input:Release() end
  return true
 end
 local function makeHud(self)
@@ -216,8 +224,7 @@ local function showHud(self,c,d)
  local boss=c.role=="guest" and r and r.boss or hp(d.model.state,d.id)
  hud.text:SetText(("%s  |  Boss %.0f%%  |  Raid %.0f%%%s"):format(status,boss,d.raid or 100,mate))
 end
--- Additional participants are projected into the same camera as the fight.
--- Reserve native actor slots for tanks and the existing encounter models.
+-- Project overflow markers in the fight camera. Keep both tank actors.
 local function createMarker(parent)
  local f=CreateFrame("Frame",nil,parent)
  f:SetSize(14,24);f:EnableMouse(false)
@@ -379,8 +386,7 @@ function UI:Update(dt)
  d.stale=d.players>8 and 4 or 2.8
  local now=GetTime()
  d.leadPaused=c.role=="host" and d.pause or c.role=="guest" and r and r.leadPaused
- -- A leader hold supersedes a manual guest pause. Never release a local
- -- text-focus, loading or menu stop on another player's command.
+ -- Leaders override manual pauses only. Focus and menus are local.
  if c.role=="guest" and d.leadPaused and not d.focusPause then d.pause=nil end
  local mine=localPause(self,d,s)
  d.blocked=mine or d.out~="p"
@@ -411,8 +417,7 @@ function UI:Update(dt)
  -- Do not advance ahead of guests while a resume is still throttled.
  if c.role=="host" and c.lastFlags~="p0" then d.blocked=true end
  shareActors(c,s,d,dt,now)
- -- Render even when frozen, but never let a paused co-op view advance,
- -- fire held shots, or mutate movement state (not even on accumulated ticks).
+ -- Keep rendering during a hold, with movement and held shots frozen.
  local step=math.min(.1,dt)
  if c.role=="guest" and r then
   local lead=r.time+(r.paused and 0 or math.min(now-r.at,1.15))
@@ -420,6 +425,7 @@ function UI:Update(dt)
   step=math.max(0,math.min(.20,step+math.min(step,correction)))
  end
  s.coopFrozen=d.blocked or nil
+ if not d.blocked then W.UpdateTeam(c,s,now) end
  rawUpdate(self,d.blocked and 0 or step)
  if self.wcDuoRun~=d then return end
  local current=outcome(s,id)
@@ -427,8 +433,7 @@ function UI:Update(dt)
   if current=="f" or failed then d.out="f"
   elseif current=="w" then d.out="w" end
  end
- -- Guests advertise only their own pause intent. Echoing the host's shared
- -- pause here would deadlock the group on resume.
+ -- Echoing the leader's pause would deadlock resume.
  c.localState=publish(s,id,d.damage,(c.role=="host" and broadcastPause) or localPause(self,d,s),c.role=="host" and d.raid or s[raidKey(id)] or 100,
   c.role=="host" and d.out or current)
  c.localState.leadPaused=c.role=="host" and d.pause and d.out=="p"
@@ -468,8 +473,8 @@ function UI:ShowWorldcoreCoop(notice)
  local leave=top+(c and c.role=="host" and ready and 170 or 0)
  self.modal:SetHeight(c and leave+92 or 298)
  self.modalBody:SetHeight(c and 40 or 100)
- local info=notice or tr("2–30 players out of combat. Use the same build and WoW group. The leader hosts, everyone else joins. Shared timing, movement and boss progress. Personal mechanics run locally.",
-  "2–30 Spieler außerhalb des Kampfes, gleiche Version und WoW-Gruppe. Die Leitung hostet, alle anderen treten bei. Zeit, Bewegung und Bossfortschritt sind gemeinsam. Persönliche Mechaniken laufen lokal.")
+ local info=notice or tr("2–30 players out of combat. Same build and WoW group. Leader hosts, others join. Selected hits, soaks and assignments are shared. Personal checks run locally.",
+  "2–30 Spieler außerhalb des Kampfes, gleiche Version und WoW-Gruppe. Die Leitung hostet, der Rest tritt bei. Ihr teilt ausgewählte Treffer, Soaks und Aufgaben. Eigene Fehler zählen lokal.")
  if c then
   local link=ready and ((c.direct and tr("Direct pair","Direktes Duo") or tr("Group","Gruppe"))..("  %d/%d  ·  P%d"):format(#c.names,c.direct and 2 or W.limit,c.slot))
    or c.role=="guest" and c.sid and tr("Host found. Confirming join.","Host gefunden. Warte auf Bestätigung.")
@@ -530,7 +535,7 @@ local rawHide,rawPause,rawRevive,rawFocus=UI.OnHide,UI.TogglePause,UI.Revive,UI.
 function UI:PauseForFocus(reason)
  local d=self.wcDuoRun
  if not d then return rawFocus(self,reason) end
- d.pause,d.focusPause=true,true;self.input:Release();self:Notice(reason)
+ d.pause,d.focusPause,d.blocked=true,true,true;self.input:Release();self:Notice(reason)
 end
 function UI:OnHide() endSession(self,true);return rawHide(self) end
 function UI:TogglePause()
@@ -571,6 +576,7 @@ function UI:ExplainWorldcoreFailure(sim,token,name,detail,wipe,lookback)
  if d.seen==token or self.modal and self.modal:IsShown() or d.out~="p" then return end
  d.seen=token
  self:Modal(tr("Co-op: ","Koop: ")..(name or tr("Mechanic","Mechanik")))
+ self.modalPage="wcDuoHint"
  self.modal:SetHeight(282);self.modalBody:SetHeight(140);self.modalBody:SetText(detail or "")
  local label=tr("Continue together","Gemeinsam weiterspielen")
  self:ModalButton(label,22,195,286,function()

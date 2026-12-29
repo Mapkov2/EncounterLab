@@ -233,8 +233,8 @@ function S:Draw(s,camera,paused)
  -- Reuse idle Gemellus actors for the fleeting empowered Rip copies.
  for i=#s.zones,1,-1 do
   local z=s.zones[i]
-  if large>=largeSlots or s.time-z.at>.85 then break end
-  if z.split then
+  if large>=largeSlots or not z.remote and s.time-z.at>.85 then break end
+  if z.split and z~=s.ripStop then
    large=large+1
    local o=self.adds[large].large
    o.tag=self.drawTag

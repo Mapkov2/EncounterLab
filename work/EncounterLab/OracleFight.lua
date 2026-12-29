@@ -80,7 +80,7 @@ local function enter(s,phase)
   s.boss.yaw=-pi/2
   for i=1,2 do s.raid[i].x,s.raid[i].y=(i==1 and .11 or -.11),s.boss.y-.15 end
  end
- s.controlLoss=nil;s.consumed=nil;s.bleed=nil;s.activeHoles=0;s.nextCare=0
+ s.controlLoss=nil;s.consumed=nil;s.bleed=nil;s.activeHoles=0;s.nextCare=0;s.raidStun=0
  s.bossHP=phase==1 and 100 or phase==4 and (s.oracleHP or 62) or 100
  if phase==2 or phase==3 then s.deadline=s.time+(phase==2 and 66.8 or 59) end
  s.history[#s.history+1]={phase=phase,at=s.time,hp=s.bossHP}
@@ -97,6 +97,7 @@ function F.New(seed,chapter)
   local q=point(i*2*pi/10,i<3 and .20 or .53)
   s.raid[i]=unit(q.x,q.y,i<3 and "tank" or i<5 and "healer" or "ranged")
  end
+ s.paired=chapter=="pairs" or chapter=="pullPairs"
  enter(s,phase)
  if chapter=="pairs" then
   s.time=schedules[1].phantom[1]-1
@@ -125,13 +126,19 @@ local function newRifts(s,n)
 end
 local function invocation(s,k,n)
  local ph=k=="phantom"
- local paired=ph and s.chapter=="pairs"
+ local paired=ph and (s.paired or s.team)
+ if ph then s.linkWave=(s.linkWave or 0)+1 end
  local player=paired or assignment(s,n+1)
  local spot=rand(s,4)
  for i=1,(ph and 4 or 3) do
   local a=spawn(s,k,point((i-.7)*2*pi/4+.12*rand(s,4),.79),ph and 1000 or 51)
   a.target=player and i==(ph and spot or ((spot-1)%3+1)) and s.player or s.raid[i+4]
   a.slot=i
+  if ph and s.team then
+   a.linkSlot=i<=s.team.count and 1+((s.linkWave-1)*4+i-1)%s.team.count or nil
+   a.target=a.linkSlot==s.team.slot and s.player or s.raid[i+4]
+   a.linkKey=700+10*s.linkWave+i
+  end
   a.wave=paired and (i<=2 and 1 or 2) or nil
   a.kickAt=s.time+(paired and (a.wave==1 and 4 or 9) or ph and (4+(i-1)*3.35) or 0)
   a.ends=s.time+(ph and 18.2 or 25)
@@ -207,6 +214,11 @@ function F.ActiveCast(s)
  return s.currentCast
 end
 local function conflicting(a,b) return not a.wave or a.wave~=b.wave end
+local function safeKick(s,a)
+ local ready=a.kickAt
+ for _,b in ipairs(s.bursts) do if conflicting(a,b) then ready=max(ready,b.ends) end end
+ return min(ready,a.ends-.35)
+end
 local function snap(s,a,npc)
  local t=s.time
  for _,o in ipairs(s.bursts) do
@@ -219,6 +231,20 @@ end
 local function abilitiesBlocked(s)
  return s.silenced>s.time or (s.disorientedUntil or 0)>s.time or (s.mistSilence or 0)>s.time
 end
+function F.TeamHit(s,key,amount,slot)
+ for _,a in ipairs(s.adds) do
+  if a.hp>0 then
+   if a.linkKey==key and a.linkSlot==slot and amount==1 then
+    snap(s,a,true)
+    return true
+   elseif a.id==key and (a.role=="mage" or a.role=="warrior" or a.role=="shade") and amount%12==0 then
+    a.hp=max(0,a.hp-amount)
+    if a.hp==0 then remove(a,s.time) end
+    return true
+   end
+  end
+ end
+end
 function F:Kick()
  local s=self.state
  if s.result or s.nextKick>s.time or abilitiesBlocked(s) then return false,"unavailable" end
@@ -226,7 +252,9 @@ function F:Kick()
  if not q or not q.add or not inside(s.player,q.add,1.35) then return false,"noCast" end
  local a=q.add
  s.kicks=s.kicks+1;s.nextKick=s.time+14
- if a.role=="phantom" then snap(s,a,false)
+ if a.role=="phantom" then
+  if s.team then EL.WorldcoreCoop.Strike(s,a.linkKey,1) end
+  snap(s,a,false)
  else a.castStart,a.ends=nil,nil;a.kicked=true end
  return true
 end
@@ -260,6 +288,7 @@ function F:Damage()
  if not nearest or s.melee and not EL.InMelee(s,nearest,reach) then return false end
  s.nextShot=s.time+.47;s.shots=s.shots+1;s.shotAt=s.time
  if nearest~=s.boss then
+  if s.team then EL.WorldcoreCoop.Strike(s,nearest.id,12) end
   nearest.hp=max(0,nearest.hp-12)
   if nearest.hp==0 then nearest.deadAt=s.time end
  else
@@ -359,9 +388,10 @@ local function adds(s)
  for _,a in ipairs(s.adds) do
   if a.hp>0 then
    if a.role=="phantom" then
-    if a.target~=p and t>=a.kickAt then snap(s,a,true)
+    if a.target~=p and not a.linkSlot and t>=safeKick(s,a) then snap(s,a,true)
     elseif t>=a.ends then
-     snap(s,a,true);record(s,"phantom","missedKick")
+     if a.target==p then record(s,"phantom","missedKick") end
+     snap(s,a,true)
     elseif a.target==p and t>=a.nextDevour then
      a.nextDevour=a.nextDevour+1;hurt(s,4)
     end
@@ -398,12 +428,12 @@ local function adds(s)
     if a.hp<=0 then remove(a,t) end
    elseif a.role=="memory" then
     move(a,s.boss,.115)
-    if a.healer then a.heal=a.heal+dt*46 end
+    if a.healer and t>=s.raidStun then a.heal=a.heal+dt*46 end
     a.hp=max(1,min(100,a.heal))
     if a.heal>=100 then s.memoriesSaved=s.memoriesSaved+1;remove(a,t)
     elseif inside(a,s.boss,.035) then
      raidHit(s,42,"memory");hurt(s,27,"memory");remove(a,t)
-     s.disorientedUntil=t+20;s.controlLoss="memory"
+     s.disorientedUntil=t+20;s.raidStun=t+20;s.controlLoss="memory"
     end
    end
   end
@@ -415,8 +445,13 @@ local function ground(s)
   if r.mass>0 and t>=r.active then
    local own=max(abs(p.x-r.x),abs(p.y-r.y))<r.r*.85
    local soaked=own
-   if not soaked then for _,a in ipairs(s.raid) do
-    if max(abs(a.x-r.x),abs(a.y-r.y))<r.r*.85 then soaked=true;break end
+    if not soaked and s.team then
+     for _,v in pairs(s.team.peers) do
+      if max(abs(v.x-r.x),abs(v.y-r.y))<r.r*.85 then soaked=true;break end
+     end
+    end
+   if not soaked then for i,a in ipairs(s.raid) do
+    if not (s.coopActors and s.coopActors[i]) and max(abs(a.x-r.x),abs(a.y-r.y))<r.r*.85 then soaked=true;break end
    end end
    if not r.hole then
     r.mass=max(0,min(1,r.mass+dt*(soaked and -.26 or growth)))
@@ -454,8 +489,10 @@ local function ground(s)
     s.zones[#s.zones+1]={key=k,x=m.x,y=m.y,r=m.r,ends=t+25,nextHeal=t+5.2,grace=t+1.25}
     if m.target==p and inside(m,s.boss,m.r+.055) then record(s,k,"healBoss") end
    elseif k=="mind" then
-    local count=hit and 1 or 0
-    for _,a in ipairs(s.raid) do if inside(a,m,m.r) then count=count+1 end end
+    local count=(hit and 1 or 0)+(s.team and EL.WorldcoreCoop.Count(s,m,m.r) or 0)
+    for i,a in ipairs(s.raid) do
+     if not (s.coopActors and s.coopActors[i]) and inside(a,m,m.r) then count=count+1 end
+    end
     if not hit then record(s,k,"missedSoak");s.disorientedUntil=t+10;s.controlLoss="shatteredMind"
     else hurt(s,110/count);s.mindSoaks=s.mindSoaks+1 end
     local mist={key="mist",x=m.x,y=m.y,r=m.r,ends=t+18,grace=t+1.6}
@@ -505,9 +542,7 @@ end
 function F.KickWindow(s)
  local a=s.devourLink
  if not a then return end
- local ready=a.kickAt
- for _,b in ipairs(s.bursts) do if conflicting(a,b) then ready=max(ready,b.ends) end end
- return max(0,min(ready,a.ends-.35)-s.time),a.slot
+ return max(0,safeKick(s,a)-s.time),a.slot
 end
 function F.Focus(s)
  local t=s.time
@@ -569,7 +604,8 @@ local function step(self,c)
   if s.reposition and t>=s.reposition.ends then s.reposition=nil end
   move(s.boss,s.reposition or point((t-s.entered)*.026,.24),s.reposition and .085 or .036)
  end
- raidMove(s);adds(s);ground(s)
+ if t>=s.raidStun then raidMove(s) end
+ adds(s);ground(s)
  for i=#s.bursts,1,-1 do
   local b=s.bursts[i]
   if t>=b.next then
@@ -593,6 +629,7 @@ local function step(self,c)
   hurt(s,5+ramp*2.15)
   raidHit(s,7+ramp*4.7,s.activeHoles>0 and "hole" or "enrage")
  end
+ if t<s.raidStun then return end
  local healing=6.4*dt
  -- While Devour Soul channels, its target cannot heal through the tether.
  -- Track time left on the absorb, independent of the healing rate.
