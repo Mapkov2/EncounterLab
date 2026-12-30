@@ -1,6 +1,6 @@
 local root=(arg and arg[1] or "EncounterLab").."/"
 local EL={WorldcoreSoloSpecs={},UI={}}
-for _,name in ipairs({"Simulation","WorldcoreMelee","GemellusFight","GemellusUI","OracleFight","OracleUI"}) do
+for _,name in ipairs({"Simulation","WorldcoreMelee","WorldcoreArt","GemellusFight","GemellusUI","OracleFight","OracleUI"}) do
  assert(loadfile(root..name..".lua"))("EncounterLab",EL)
 end
 local G,O=EL.GemellusFight,EL.OracleFight
@@ -267,18 +267,24 @@ end)
 -- Exercise real scene geometry without asking the client for any models.
 local function noOp() end
 local function node()
- return {Show=noOp,Hide=noOp,SetTexture=noOp,SetColorTexture=noOp,SetVertexColor=noOp,SetBlendMode=noOp}
+ return {Show=noOp,Hide=noOp,SetTexture=noOp,SetColorTexture=noOp,SetVertexColor=noOp,SetBlendMode=noOp,
+  SetAlpha=noOp,SetPoint=noOp,SetSize=noOp,SetTexCoord=noOp,SetLightAmbientColor=noOp,SetLightDiffuseColor=noOp,
+  CreateTexture=function(_,_,layer) local t=node();t.layer=layer;return t end}
 end
-local lines,quads={},{}
+local lines,quads,scenery={},{},{}
 EL.WorldcoreProjection={line=node,quad=node,ringPool=node,ring=noOp,figure=noOp,hideActor=noOp,pin=noOp,
  hideRing=noOp,hideSurface=noOp,groundPatch=noOp,
  surface=function() return {tex=node(),split={node(),node()}} end,
- projected=function(_,_,...) quads[#quads+1]={...} end,
+ projected=function(_,tex,...)
+  local dst=tex.layer=="BACKGROUND" and scenery or quads
+  dst[#dst+1]={...}
+ end,
  wave=function(_,_,...) lines[#lines+1]={...} end}
 local function scene(name)
  assert(loadfile(root..name..".lua"))("EncounterLab",EL)
  return setmetatable({frame=node(),floorLayer=node(),ground=node(),overlay=node(),
   board={GetWidth=function() return 800 end,GetHeight=function() return 500 end},
+  cx=0,cy=-32,cz=16,fx=0,fy=1,fz=0,rx=1,ry=0,
   ConfigureCamera=function() return true end,bands={},tiles={},sectors={},rings={},discs={},
   labels={},lines={},adds={},raid={},bosses={},sparks={}},EL[name])
 end
@@ -287,6 +293,7 @@ test("Each projected Waves of Agony sector ends at the actual circular boundary"
  tick(f,1)
  local draw=scene("OracleScene")
  assert(draw:Draw(f.state,{}))
+ assert(#scenery>0 and #scenery<=12)
  assert(#quads==12)
  for _,q in ipairs(quads) do
   for _,j in ipairs({4,10}) do assert(math.abs(q[j]^2+q[j+1]^2-(O.scale*.943)^2)<1e-6) end

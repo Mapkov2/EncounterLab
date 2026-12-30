@@ -128,7 +128,7 @@ function GetLocale() return 'enUS' end
 function GetBindingKey(action) bindingReads=bindingReads+1;return unpack(nativeBindings[action] or {}) end
 function SetBinding() error('training must never modify native bindings') end
 function SaveBindings() error('training must never save native bindings') end
-local EL={};for _,f in ipairs({'Namespace.lua','WorldcoreMelee.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcorePings.lua','WorldcoreCoopUI.lua','WorldcoreLabUI.lua','Bootstrap.lua'}) do assert(loadfile(base..f))('EncounterLab',EL) end
+local EL={};for _,f in ipairs({'Namespace.lua','WorldcoreMelee.lua','Locale.lua','Theme.lua','MouseCapture.lua','Persistence.lua','Simulation.lua','Sszorak.lua','Sentinels.lua','TwinFangs.lua','Azhemoth.lua','AzhemothRaid.lua','AzhemothGuide.lua','Rehearsal.lua','SceneAssets.lua','WorldcoreArt.lua','ArenaRoom.lua','ViewMotion.lua','Renderer.lua','TempestRenderer.lua','TwinFangsRenderer.lua','AzhemothRenderer.lua','SentinelsRenderer.lua','SentinelsArena.lua','Input.lua','Interface.lua','TrainingUI.lua','SentinelsUI.lua','TwinFangsUI.lua','AzhemothUI.lua','ArchaedasPuzzle.lua','ArchaedasSync.lua','ArchaedasFight.lua','ArchaedasCoach.lua','ArchaedasScene.lua','ArchaedasUI.lua','KethrezarFight.lua','KethrezarScene.lua','KethrezarUI.lua','EccutusFight.lua','EccutusScene.lua','WorldcoreSoloUI.lua','EccutusUI.lua','VixilathFight.lua','VixilathScene.lua','VixilathUI.lua','GemellusFight.lua','GemellusScene.lua','GemellusUI.lua','OracleFight.lua','OracleScene.lua','OracleUI.lua','XalatathFight.lua','XalatathScene.lua','XalatathUI.lua','WorldcoreCoop.lua','WorldcorePings.lua','WorldcoreCoopUI.lua','WorldcoreLabUI.lua','Bootstrap.lua'}) do assert(loadfile(base..f))('EncounterLab',EL) end
 local failures,checks=0,0
 local function test(name,fn) checks=checks+1;local ok,err=pcall(fn);if ok then print('PASS '..name) else failures=failures+1;print('FAIL '..name..': '..tostring(err)) end end
 local function fire(frame,event,...) assert(frame.scripts[event],'missing '..event);return frame.scripts[event](frame,...) end
@@ -3181,6 +3181,99 @@ test("Combat end restores only pending mouse settings still owned by the addon",
  fire(events,"OnEvent","PLAYER_REGEN_ENABLED")
  assert(not EncounterLabDB.mouseRecovery and not events.events.PLAYER_REGEN_ENABLED)
  assert(cvars.enableMouseSpeed=="0" and cvars.mouseSpeed=="0.85")
+end)
+test("Worldcore scenic layers, distinct stand-ins and effects survive pause, resize and reset",function()
+ local A=EL.WorldcoreArt
+ local example={
+  azhemoth={descentFX={time=.5,x=0,y=0}},
+  kethrezar={orbs={{x=.03,y=.12,portalX=.13,portalY=.40}},slam={ends=3}},
+  eccutus={weapon={kind="staff",center={x=0,y=0},people={{x=.04,y=.10}},ends=3}},
+  vixilath={beam={x=.05,ends=3}},
+  gemellus={stars={{x=.10,y=0},{x=.20,y=.25}},starUntil=4,proliferate={ends=3}},
+  oracle={beam={base=1.2,dir=1,active=.4,ends=3}},
+  archaedas={phase=1,eclipse=.17,cosmos={ends=3}},
+  xalatath={crescent={dir=.1,start=.1,ends=3}},
+ }
+ for _,id in ipairs(EL.WorldcoreCoop.order) do
+  restartArena(id)
+  local az=id=="azhemoth"
+  local scene=az and ui.renderer.azhemothRenderer or id=="archaedas" and ui.arBoard.scene
+      or id=="kethrezar" and ui.kethBoard.scene or ui.wcSoloBoard.scene
+  local view=az and ui.renderer or scene
+  local state=ui:WorldcoreModel(id).state
+  local art=assert(scene.art,id)
+  local native=scene.boss or scene.bosses[1]
+  assert(native.light and native.shadow,id.." missing boss lighting")
+  local player=az and scene or scene.player
+  assert(player.shadow and player.shadow:IsShown(),id.." player contact")
+  local seen={}
+  for _,o in ipairs(scene.raid or scene.raiders) do
+   local display=assert((o.a or o.actor).displayID,id.." missing outfit")
+   assert(not seen[display],id.." duplicate outfit")
+   seen[display]=true
+  end
+  local scale=az and 1 or id=="archaedas" and 28 or EL[id:sub(1,1):upper()..id:sub(2).."Fight"].scale
+  local s=assert(example[id])
+  s.time,s.boss,s.player=1,{x=0,y=0},{x=0,y=0}
+  local function render() A.Update(scene,id,s,scale,view) end
+  local n=#frames
+  render()
+  assert(art.used>0 and art.cast,id.." cue missing")
+  local first=art.motes[1]
+  local visible=first:IsShown()
+  local pos=first.points.CENTER
+  local x,y=pos and pos[3],pos and pos[4]
+  local light=art.light
+  render()
+  assert(first:IsShown()==visible and (not visible or first.points.CENTER[3]==x and first.points.CENTER[4]==y),id.." effect drift")
+  assert(not art.reproject and light==art.light and #frames==n,id.." recreated resources")
+  local prior=view.calibration
+  view.calibration={}
+  render()
+  assert(art.reproject,id.." stale viewport")
+  view.calibration=prior
+  s.result="won";render()
+  assert(art.used==0 and not first:IsShown() and not art.cast,id.." residue")
+  s.result=nil;s.time=0;render()
+  assert(art.used==0,id.." rewind")
+  if az then
+   state.boss.x=4;state.boss.y=1
+   local function draw()
+    state.time=state.time+.1
+    scene:Draw(view,state)
+   end
+   draw();draw()
+   assert(scene.boss.anim==0,"stationary boss ran in place")
+   state.boss.x=4.5;draw();assert(scene.boss.anim==5)
+   scene:Hide()
+   assert(not player.shadow:IsShown() and not native.shadow:IsShown() and not native.light:IsShown())
+   for _,post in ipairs(art.posts) do assert(not post.tex:IsShown()) end
+   draw();assert(art.reproject and player.shadow:IsShown())
+  else
+   local cam={distance=6,pitch=.38,yaw=.64}
+   if id=="archaedas" then assert(scene:Draw(state,cam,1,true))
+   else assert(scene:Draw(state,cam,true)) end
+   assert(scene.clipInput and scene.player.animRate==0,id.." near view")
+   EL.WorldcoreProjection.hideActor(native)
+   assert(not native.shadow:IsShown() and not native.light:IsShown(),id.." hidden boss")
+  end
+ end
+end)
+test("Worldcore clipped surfaces restore full UVs after a split, cull and eclipse seam",function()
+ local G=EL.WorldcoreProjection
+ local o=G.surface(UIParent,"ArchaedasFloor.tga")
+ local v={cx=0,cy=0,cz=0,fx=1,fy=1,fz=0,Project=function(_,x,y) return x*25,y*25 end}
+ local uv
+ function o.tex:SetTexCoord(...) uv={...} end
+ local function draw() G.groundPatch(v,o,0,0,2,2,0) end
+ draw()
+ assert(#uv==8 and o.split[2]:IsShown(),"five-vertex clip")
+ local scratch=v.clipOutput
+ v.cx=1;draw();assert(#uv==8 and not o.split[1]:IsShown(),"three-vertex clip")
+ v.cx=10;draw();assert(not o.tex:IsShown() and not o.split[2]:IsShown(),"fully behind")
+ v.cx=-4;draw();assert(#uv==4 and uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]==1)
+ o.u=.32;draw();assert(uv[1]==.32)
+ o.u=0;draw();assert(uv[1]==0 and v.clipOutput==scratch)
 end)
 print(string.format('INTEGRATION %d checks; %d failed. Mock/static proof only; no live WoW proof.',checks,failures))
 os.exit(failures==0 and 0 or 1)

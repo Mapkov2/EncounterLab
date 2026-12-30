@@ -225,21 +225,15 @@ local function showHud(self,c,d)
  hud.text:SetText(("%s  |  Boss %.0f%%  |  Raid %.0f%%%s"):format(status,boss,d.raid or 100,mate))
 end
 -- Project overflow markers in the fight camera. Keep both tank actors.
-local function createMarker(parent)
+local function createMarker(parent,index)
  local f=CreateFrame("Frame",nil,parent)
- f:SetSize(14,24);f:EnableMouse(false)
- local function part(x,y,w,h,r,g,b)
-  local t=f:CreateTexture(nil,"ARTWORK")
-  t:SetTexture("Interface\\AddOns\\EncounterLab\\Media\\RoundedMask.tga")
-  t:SetVertexColor(r,g,b,1)
-  t:SetSize(w,h);t:SetPoint("BOTTOM",f,"BOTTOM",x,y)
-  return t
- end
- part(0,0,14,4,.05,.12,.19)
- part(-2,2,3,8,.28,.66,.92)
- part(2,2,3,8,.28,.66,.92)
- f.body=part(0,8,11,10,.31,.89,1)
- part(0,18,6,6,.86,.97,1)
+ f:SetSize(24,24);f:EnableMouse(false)
+ local body=f:CreateTexture(nil,"ARTWORK")
+ body:SetTexture("Interface\\AddOns\\EncounterLab\\Media\\WorldcoreCompany.tga")
+ local u=index%4*.25
+ body:SetTexCoord(u,u+.25,0,1)
+ body:SetSize(27,27);body:SetPoint("BOTTOM",f,"BOTTOM",0,-1.25)
+ f.body=body
  local label=f:CreateFontString(nil,"OVERLAY")
  EL.Theme.Font(label,11,true)
  label:SetPoint("BOTTOM",f,"TOP",0,1)
@@ -271,7 +265,7 @@ function W.DrawRaid(scene,s,scale,capacity,renderer)
    x,y,z=r:Project(a.x*scale,a.y*scale,a.z or 0)
   end
   if x and x>=6 and x<=r.width-6 and y>=0 and y<=r.height-8 then
-   if not f then f=createMarker(r.overlay);pool[i]=f end
+   if not f then f=createMarker(r.overlay,i);pool[i]=f end
    local size=math.floor(math.min(1.35,math.max(.78,2.4*math.abs(r.ky)/(24*z)))*10+.5)/10
    if f.size~=size then f:SetScale(size);f.size=size end
    local px,py=math.floor(x+.5),math.floor(y+.5)

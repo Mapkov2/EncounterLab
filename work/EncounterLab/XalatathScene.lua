@@ -108,10 +108,7 @@ end
 local function floor(self,s)
  local inside=s.player.subrealm or s.fear
  local star=s.phase==4
- for _,o in ipairs(self.tiles) do
-  for _,p in ipairs({o.tex,o.split[1],o.split[2]}) do p:SetVertexColor(inside and .54 or star and 1 or .91,inside and .49 or .76,1,1) end
-  G.groundPatch(self,o,o.x,o.y,o.x+scale/4,o.y+scale/4,.01)
- end
+ EL.WorldcoreArt.Floor(self,scale,inside and .54 or star and 1 or .91,inside and .49 or .76,1)
  for i,q in ipairs(self.bands) do
   local a,b=(i-1)*pi/18,i*pi/18
   q.lip:SetColorTexture(.15,.12,.26,1);q.edge:SetVertexColor(.36,.25,.58,1)
@@ -224,17 +221,8 @@ local function special(self,s)
  end
 end
 function S:Draw(s,camera,paused)
- if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
- self.frame:Show()
+ if not EL.WorldcoreArt.Begin(self,"xalatath",s,camera,paused,scale) then return false end
  local p,b,t=s.player,s.boss,s.time
- local cfg=self.cfg or {};self.cfg=cfg
- cfg.yaw=camera.renderYaw or camera.yaw or p.yaw;cfg.pitch=camera.pitch or .50;cfg.distance=camera.distance or 42
- cfg.targetX,cfg.targetY,cfg.targetZ=p.x*scale,p.y*scale,(p.z or 0)+1.2
- if not self:ConfigureCamera(cfg,{x=p.x*scale,y=p.y*scale,z=p.z or 0}) then self:Hide();return false end
- self.floorLayer:Show();self.ground:Show();self.overlay:Show();self.active=true
- self.actorTime,self.actorPaused=t,paused
- if self.actorState~=s or t<(self.actorLast or 0) then self.actorEpoch=(self.actorEpoch or 0)+1 end
- self.actorState,self.actorLast=s,t
  self.discN,self.ringN,self.sparkN,self.lineN,self.sectorN=0,0,0,0,0
  floor(self,s);special(self,s)
  local heaven

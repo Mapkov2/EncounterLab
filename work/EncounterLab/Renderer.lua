@@ -637,6 +637,9 @@ function Renderer:Render(state, camera, alpha, elapsed)
     local sourcePlayer = renderPose(self.sourcePlayer,state.player,alpha)
     self.viewMotion:Update(sourcePlayer,camera or {},elapsed,self.renderPlayer,self.renderCamera)
     local p = self.renderPlayer
+    if self.encounter=="azhemoth" and not (camera and camera.targetZ) then
+        self.renderCamera.targetZ=EL.WorldcoreArt.Lift(p.z or 0,self.renderCamera.distance or 60)+1.2
+    end
     camera = self.renderCamera
     local boss = state.boss and renderPose(self.renderBoss,state.boss,alpha)
     if not self:ConfigureCamera(camera or {}, p) then
@@ -688,7 +691,11 @@ function Renderer:Render(state, camera, alpha, elapsed)
     elseif self.landingAt and state.time-self.landingAt<1.134 then anim=39
     elseif (source.displayTurn or 0)>.0001 then anim=11
     elseif (source.displayTurn or 0)<-.0001 then anim=12 end
-    if anim ~= self.playerAnimation then self.playerActor:SetAnimation(anim, 0, 1); self.playerAnimation = anim end
+    if az and anim==0 and state.status=="running" then anim=EL.WorldcoreArt.PlayerPose(state,false,0) end
+    local rate=az and (state.coopFrozen or state.status=="paused") and 0 or 1
+    if anim~=self.playerAnimation or rate~=self.playerRate then
+        self.playerActor:SetAnimation(anim,0,rate);self.playerAnimation,self.playerRate=anim,rate
+    end
     self.prevPX, self.prevPY = p.x, p.y
     self:DrawRing(self.playerRing, p.x, p.y, 0.6)
     self:DrawWorldLine(self.heading, p.x, p.y, 0, p.x + cos(p.yaw or 0) * 2, p.y + sin(p.yaw or 0) * 2, 0)
@@ -776,7 +783,7 @@ function Renderer:Render(state, camera, alpha, elapsed)
     if self.tempestRenderer and state.scenario=="sszorak" then self.tempestRenderer:Draw(self,state,self.replayTrail) end
     if self.sentinelsRenderer and state.scenario=="sentinels" then self.sentinelsRenderer:Draw(self,state) end
     if self.twinFangsRenderer and state.scenario=="twinfangs" then self.twinFangsRenderer:Draw(self,state,self.replayTrail) end
-    if self.azhemothRenderer and state.scenario=="azhemoth" then self.azhemothRenderer:Draw(self,state) end
+    if self.azhemothRenderer and state.scenario=="azhemoth" then self.azhemothRenderer:Draw(self,state,p,boss) end
     self:CheckAssets(now)
 end
 

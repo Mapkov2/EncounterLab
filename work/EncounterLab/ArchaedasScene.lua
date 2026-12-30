@@ -45,35 +45,52 @@ local function floor(self,t,x,y,u,v,z)
 end
 -- The over-the-shoulder camera can pass through platform quads. Clip in
 -- world space, carrying UVs to the new vertices instead of dropping a tile.
+local function vertex(p,x,y,u,v,d)
+    p[1],p[2],p[3],p[4],p[5]=x,y,u,v,d
+end
 local function groundPatch(self,o,x,y,u,v,z)
     local ax,ay,bx,by=o.u or 0,o.v or 0,o.u2 or 1,o.v2 or 1
-    local function depth(a,b) return (a-self.cx)*self.fx+(b-self.cy)*self.fy+(z-self.cz)*self.fz end
-    local da,db,dc,dd=depth(x,v),depth(x,y),depth(u,v),depth(u,y)
+    local dz=(z-self.cz)*self.fz
+    local left,right=(x-self.cx)*self.fx,(u-self.cx)*self.fx
+    local top,bottom=(v-self.cy)*self.fy+dz,(y-self.cy)*self.fy+dz
+    local da,db,dc,dd=left+top,left+bottom,right+top,right+bottom
     local near=1.5
     if da>=near and db>=near and dc>=near and dd>=near then
-        if o.split then for _,f in ipairs(o.split) do f:Hide() end end
-        o.tex:SetTexCoord(ax,bx,ay,by)
+        if o.clipped then o.split[1]:Hide();o.split[2]:Hide();o.clipped=nil end
+        if o.ua~=ax or o.va~=ay or o.ub~=bx or o.vb~=by then
+            o.tex:SetTexCoord(ax,bx,ay,by)
+            o.ua,o.va,o.ub,o.vb=ax,ay,bx,by
+        end
         floor(self,o.tex,x,y,u,v,z)
         return
     end
     if da<near and db<near and dc<near and dd<near then
-        o.tex:Hide();for _,f in ipairs(o.split) do f:Hide() end;return
+        o.tex:Hide()
+        if o.clipped then o.split[1]:Hide();o.split[2]:Hide();o.clipped=nil end
+        return
     end
-    local vin={{x,v,ax,ay,da},{x,y,ax,by,db},{u,y,bx,by,dd},{u,v,bx,ay,dc}}
-    local poly={}
-    local a=vin[#vin]
-    for _,b in ipairs(vin) do
+    -- A quad clipped by one plane has at most five vertices. The next
+    -- patch reuses both scratch buffers after these triangles are painted.
+    o.ua,o.clipped=nil,true
+    if not self.clipInput then self.clipInput={{},{},{},{}};self.clipOutput={{},{},{},{},{}} end
+    local vin,poly=self.clipInput,self.clipOutput
+    vertex(vin[1],x,v,ax,ay,da);vertex(vin[2],x,y,ax,by,db)
+    vertex(vin[3],u,y,bx,by,dd);vertex(vin[4],u,v,bx,ay,dc)
+    local a,n=vin[4],0
+    for i=1,4 do
+        local b=vin[i]
         if (a[5]>=near)~=(b[5]>=near) then
             local q=(near-a[5])/(b[5]-a[5])
-            poly[#poly+1]={a[1]+(b[1]-a[1])*q,a[2]+(b[2]-a[2])*q,a[3]+(b[3]-a[3])*q,a[4]+(b[4]-a[4])*q}
+            n=n+1
+            vertex(poly[n],a[1]+(b[1]-a[1])*q,a[2]+(b[2]-a[2])*q,a[3]+(b[3]-a[3])*q,a[4]+(b[4]-a[4])*q)
         end
-        if b[5]>=near then poly[#poly+1]=b end
+        if b[5]>=near then n=n+1;vertex(poly[n],b[1],b[2],b[3],b[4]) end
         a=b
     end
-    local faces={o.tex,o.split[1],o.split[2]}
-    for i,f in ipairs(faces) do
-        local a,b,c=poly[1],poly[i+1],poly[i+2]
-        if a and b and c then
+    for i=1,3 do
+        local f=i==1 and o.tex or o.split[i-1]
+        if i+2<=n then
+            local a,b,c=poly[1],poly[i+1],poly[i+2]
             f:SetTexCoord(a[3],a[4],b[3],b[4],c[3],c[4],c[3],c[4])
             projected(self,f,a[1],a[2],z,b[1],b[2],z,c[1],c[2],z,c[1],c[2],z)
         else f:Hide() end
@@ -269,7 +286,9 @@ local function actor(self,id,kind,readyUnit)
     o.a=a
     a:Hide();o.visible=false;a:SetUseCenterForOrigin(true,true,false)
     local request,res
-    if readyUnit then request,res=pcall(a.SetModelByUnit,a,"player",true,true)
+    o.raidIndex=readyUnit and tonumber(id:match("^Raid(%d+)$") or "")
+    if o.raidIndex then request,res=EL.WorldcoreArt.Outfit(a,o.raidIndex)
+    elseif readyUnit then request,res=pcall(a.SetModelByUnit,a,"player",true,true)
     elseif cfg.fileID then request,res=pcall(a.SetModelByFileID,a,cfg.fileID)
     else request,res=pcall(a.SetModelByCreatureDisplayID,a,cfg[1]) end
     o.requested=request and res~=false
@@ -283,6 +302,8 @@ local function showNative(o,visible)
 end
 local function hideActor(o)
     showNative(o,false)
+    if o.shadow then o.shadow:Hide() end
+    if o.light then o.light:Hide() end
     o.track=nil;o.anim=nil;o.animRate=nil
     o.icon:Hide();o.plate:Hide()
     if o.energy then o.energy:Hide() end
@@ -330,6 +351,11 @@ local function claimActor(self,pool,key)
     end
 end
 local function figure(self,o,x,y,z,yaw,moving,tint,name,owner)
+    local boss=o==self.boss or owner=="boss"
+    if boss and self.art then EL.WorldcoreArt.Backlight(self,o,self.art,x,y,z,o.height) end
+    if boss or o==self.player or o.raidIndex then
+        EL.WorldcoreArt.Shadow(self,o,x,y,z,boss and o.height*.38 or 1.65)
+    end
     local a=o.a
     if o.requested and not o.scale and (GetTime and GetTime() or 0)>=(o.check or 0) then
         o.check=(GetTime and GetTime() or 0)+.35
@@ -345,7 +371,12 @@ local function figure(self,o,x,y,z,yaw,moving,tint,name,owner)
             rate=moving and .82 or 1
         else rate=1 end
         a:SetPosition(x/o.scale,y/o.scale,z/o.scale+o.base);a:SetYaw(yaw)
-        local anim=z>.10 and (o==self.player and 38 or 0) or moving and 5 or 0
+        local anim
+        if o==self.player then anim=EL.WorldcoreArt.PlayerPose(self.actorState or self.lastActorState,moving,z)
+        elseif o.raidIndex then anim=EL.WorldcoreArt.RaidPose(self.art,o.raidIndex,moving)
+        elseif z>.10 then anim=0
+        elseif moving then anim=5
+        else anim=boss and self.art and self.art.cast or 0 end
         if self.actorPaused then rate=0 end
         if o.anim~=anim or o.animRate~=rate then
             a:SetAnimation(anim,0,rate);o.anim,o.animRate=anim,rate
@@ -847,8 +878,8 @@ function S:Draw(s,camera,slot,paused,kickCast)
     cfg.yaw=camera.renderYaw or camera.yaw or p.displayYaw or p.yaw or pi/2
     cfg.pitch=camera.pitch or .48
     cfg.distance=camera.distance or 34
-    cfg.targetX,cfg.targetY,cfg.targetZ=p.x*SIZE,p.y*SIZE,(p.z or 0)+1.2
-    if not self:ConfigureCamera(cfg,{x=p.x*SIZE,y=p.y*SIZE,z=p.z or 0}) then self:Hide();return false end
+    cfg.targetX,cfg.targetY,cfg.targetZ=p.x*SIZE,p.y*SIZE,EL.WorldcoreArt.Lift(p.z or 0,cfg.distance)+1.2
+    if not self:ConfigureCamera(cfg,p) then self:Hide();return false end
     if not self.active then self.floorLayer:Show();self.overlay:Show() end
     self.active=true
     local t=s.time or 0
@@ -865,6 +896,7 @@ function S:Draw(s,camera,slot,paused,kickCast)
     self.lastActorState,self.lastActorTime=s,t
     self.drawSerial=(self.drawSerial or 0)+1
     local shadowEdge=limit(s.eclipse or -1,-1,1)*SIZE
+    EL.WorldcoreArt.Update(self,"archaedas",s,SIZE)
     roomFloor(self,shadowEdge)
     ring(self,self.border,0,0,SIZE*.99,1.4,self.statics.boundary)
     room(self,shadowEdge,t)

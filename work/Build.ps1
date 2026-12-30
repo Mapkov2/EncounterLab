@@ -56,6 +56,8 @@ try {
         & lua "tests\$test.lua" 'EncounterLab'
         if ($LASTEXITCODE -ne 0) { throw "Worldcore lab test failed: $test" }
     }
+    & lua 'tests\worldcore_art_test.lua'
+    if ($LASTEXITCODE -ne 0) { throw 'Worldcore visual state test failed' }
     & lua 'tests\integration_test.lua'
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
     & lua 'tests\worldcore_coop_test.lua' 'EncounterLab'

@@ -145,17 +145,8 @@ local function lattice(self,o,t)
  spark(self,x,y,2,4.0,o.marked and matrixHit or {.12,.54,1,.61})
 end
 function S:Draw(s,camera,paused)
- if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
- self.frame:Show()
+ if not EL.WorldcoreArt.Begin(self,"eccutus",s,camera,paused,scale) then return false end
  local p=s.player
- local cfg=self.cfg or {};self.cfg=cfg
- cfg.yaw=camera.renderYaw or camera.yaw or p.yaw;cfg.pitch=camera.pitch or .50;cfg.distance=camera.distance or 39
- cfg.targetX,cfg.targetY,cfg.targetZ=p.x*scale,p.y*scale,(p.z or 0)+1.2
- if not self:ConfigureCamera(cfg,{x=p.x*scale,y=p.y*scale,z=p.z or 0}) then self:Hide();return false end
- self.floorLayer:Show();self.ground:Show();self.overlay:Show();self.active=true
- self.actorTime,self.actorPaused=s.time,paused
- if self.actorState~=s or s.time<(self.actorLast or 0) then self.actorEpoch=(self.actorEpoch or 0)+1 end
- self.actorState,self.actorLast=s,s.time
  self.patchN,self.ringN,self.lineN,self.sparkN=0,0,0,0
  for _,o in ipairs(self.tiles) do G.groundPatch(self,o,o.x,o.y,o.x+scale/4,o.y+scale/4,.01) end
  architecture(self)

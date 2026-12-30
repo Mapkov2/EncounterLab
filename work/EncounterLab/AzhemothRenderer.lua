@@ -58,7 +58,8 @@ local function slot(self,name,display,file,h,player)
     local a=self.renderer.frame:CreateActor(self.prefix..name,"ModelSceneActorTemplate")
     a:Hide();a:SetUseCenterForOrigin(true,true,false)
     local ok,result
-    if player then ok,result=pcall(a.SetModelByUnit,a,"player",true,true)
+    if type(player)=="number" then ok,result=EL.WorldcoreArt.Outfit(a,player)
+    elseif player then ok,result=pcall(a.SetModelByUnit,a,"player",true,true)
     elseif display then ok,result=pcall(a.SetModelByCreatureDisplayID,a,display)
     elseif file then ok,result=pcall(a.SetModelByFileID,a,file) end
     local s={actor=a,requested=ok and result~=false,display=display,desired=h,scale=1,z=0}
@@ -224,7 +225,7 @@ function R.New(renderer)
     self.boss=slot(self,"Boss",ptr and R.display.boss or R.retailDisplay,nil,ptr and 19.5 or 15.5)
     for i=1,2 do self.adds[i]=slot(self,"Add"..i,ptr and R.display.unbound or R.retailDisplay,nil,8.5) end
     for i=1,3 do self.pursuers[i]=slot(self,"Pursuer"..i,R.display.shardling,nil,3.8) end
-    for i=1,9 do self.raiders[i]=slot(self,"Raid"..i,nil,nil,2.65,true) end
+    for i=1,9 do self.raiders[i]=slot(self,"Raid"..i,nil,nil,2.65,i) end
     local function formation(x,y,yaw,w,h,kind)
         local m={faces=mesh(floorLayer),x=x,y=y,t=yaw,w=w,height=h,palette=kind and gold or rock}
         self.walls[#self.walls+1]=m
@@ -359,7 +360,14 @@ end
 function R:Hide()
     if EL.WorldcoreCoop and EL.WorldcoreCoop.HideRaid then EL.WorldcoreCoop.HideRaid(self) end
     self.burnGlow:Hide()
-    for _,s in ipairs(self.actors) do s.actor:Hide() end
+    EL.WorldcoreArt.Hide(self)
+    if self.shadow then self.shadow:Hide() end
+    self.bossTime,self.bossState=nil,nil
+    for _,s in ipairs(self.actors) do
+        s.actor:Hide()
+        if s.shadow then s.shadow:Hide() end
+        if s.light then s.light:Hide() end
+    end
     for _,s in ipairs(self.walls) do hidemesh(s.faces) end
     for _,v in ipairs(self.cliffs) do v.tex:Hide() end
     for _,v in ipairs(self.pursuit) do v:Hide() end
@@ -383,23 +391,27 @@ function R:Destroy()
     self:Hide()
     for _,s in ipairs(self.actors) do s.actor:ClearModel() end
 end
-function R:Draw(r,s)
+function R:Draw(r,s,playerPose,bossPose)
     self:Check(GetTime())
     local t=s.time or 0
     local paused=s.coopFrozen or s.status~="running"
     local speed=paused and 0 or s.playbackSpeed or s.speed or 1
     local p, b=s.player,s.boss
+    local art=EL.WorldcoreArt.Update(self,"azhemoth",s,1,r)
+    local center=playerPose or p
+    EL.WorldcoreArt.Shadow(r,self,center.x,center.y,center.z or 0,1.65)
     local w=s.wallCrystals or {}
     local lines=s.lines or {}
     local active=s.status~="ready" and not s.defeated
     r.diagnostics.azhemothBossDisplay=self.boss.display
     r.diagnostics.azhemothNative=self.worldcoreAssets and self.boss.ready or false
     r.diagnostics.azhemothArt=self.worldcoreAssets and "12.2 PTR" or "Retail-safe"
-    for _,v in ipairs(self.cliffs) do
-        local a,b,c,d=v.a,v.b,v.c,v.d
-        local p1,p2=project(r,a[1],a[2],a[3]),project(r,b[1],b[2],b[3])
-        local p3,p4=project(r,c[1],c[2],c[3]),project(r,d[1],d[2],d[3])
-        if p1 and p2 and p3 and p4 then setQuad(v.tex,p1,p2,p3,p4) else v.tex:Hide() end
+    if art.reproject then
+        local draw=EL.WorldcoreProjection.projected
+        for _,v in ipairs(self.cliffs) do
+            local a,b,c,d=v.a,v.b,v.c,v.d
+            draw(r,v.tex,a[1],a[2],a[3],b[1],b[2],b[3],c[1],c[2],c[3],d[1],d[2],d[3])
+        end
     end
     for _,m in ipairs(self.walls) do
         if m.crystal and pose(m.crystal,m.x,m.y,-.25,m.t+.25,0,1) then hidemesh(m.faces)
@@ -589,14 +601,29 @@ function R:Draw(r,s)
                 label:SetText(bot.label);label:Show()
             end
         end
-        if active and bot then pose(n,bot.x,bot.y,bot.z or 0,bot.yaw,bot.moving and 5 or 0,speed)
-        else n.actor:Hide() end
+        if active and bot then
+            EL.WorldcoreArt.Shadow(r,n,bot.x,bot.y,bot.z or 0,1.55)
+            pose(n,bot.x,bot.y,bot.z or 0,bot.yaw,EL.WorldcoreArt.RaidPose(art,i,bot.moving),speed)
+        else
+            n.actor:Hide()
+            if n.shadow then n.shadow:Hide() end
+        end
     end
     if b and not s.defeated then
-        local bx,by,bz=b.x or 0,b.y or 0,b.z or 0
+        local body=bossPose or b
+        local bx,by,bz=body.x or 0,body.y or 0,body.z or 0
         local tank=s.ranged and s.raid and s.raid[s.tank] or p
         local byaw=math.atan2(tank.y-by,tank.x-bx)
-        local move=(abs(b.x or 0)+abs(b.y or 0))>1 and 5 or 0
+        EL.WorldcoreArt.Shadow(r,self.boss,bx,by,bz,self.boss.desired*.38)
+        EL.WorldcoreArt.Backlight(r,self.boss,art,bx,by,bz,self.boss.desired)
+        if self.bossState~=s or not self.bossTime or t<self.bossTime then
+            self.walking=false
+        elseif t>self.bossTime then
+            local dx,dy,dt=bx-self.bossX,by-self.bossY,t-self.bossTime
+            self.walking=dx*dx+dy*dy>(dt*.82)^2
+        end
+        self.bossX,self.bossY,self.bossTime,self.bossState=bx,by,t,s
+        local move=self.walking and 5 or art.cast or 0
         if s.aerial then move=0 elseif s.phase=="Crystalline Sling: aim at a free wall" then move=125 end
         if pose(self.boss,bx,by,bz,byaw,move,speed) then
             for i=1,6 do hidemesh(self.fallback[i]) end
@@ -609,6 +636,9 @@ function R:Draw(r,s)
         end
         pin(r,self.bossGlow,bx,by,bz+8,15.2,s.aerial and .78 or .26)
     else
+        self.bossTime=nil
+        if self.boss.shadow then self.boss.shadow:Hide() end
+        if self.boss.light then self.boss.light:Hide() end
         self.boss.actor:Hide();self.bossGlow:Hide()
         for i=1,6 do hidemesh(self.fallback[i]) end
     end

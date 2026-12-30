@@ -1,3 +1,12 @@
+## 0.28.0-worldcore-lab
+
+- All eight Worldcore training rooms have new 1024 × 1024 surfaces. Each room has its own skyline, model lighting and highlights tied to the encounter clock.
+- Follow the moving light along current staff tethers, forge lanes, cannon beams, star connections and the eclipse front. The underlying timing, target selection and damage boundaries are unchanged.
+- Bosses, trainees and the local player cast soft contact shadows. Stationary bosses can use cast poses. Azhemoth no longer runs in place when standing away from the origin. Longer camera distances damp small jumps.
+- Training slots use a varied set of client-side outfits. Up to 30 co-op participants remain visible through the existing combination of actors and numbered markers. Compact markers now use four armored silhouettes.
+- The floor renderer reuses near-plane clipping buffers and avoids reapplying unchanged tile colors and UVs. Fixed viewpoints reuse projected scenery.
+- Install the entire folder, then restart the client so it can discover the new textures. Everyone in a co-op session should use the same build.
+
 ## 0.27.2-worldcore-lab
 
 - Reloading a full set of leaderboards preserves recently played categories, even when the latest result fell below the top ten. Interrupted runs keep their original seed and settings. Sentinels shows elapsed time on interruption.

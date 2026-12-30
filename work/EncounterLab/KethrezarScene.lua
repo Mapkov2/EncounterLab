@@ -87,23 +87,11 @@ function K:Hide()
     self.active=false
 end
 function K:Draw(s,camera,paused)
-    if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
-    self.frame:Show()
+    if not EL.WorldcoreArt.Begin(self,"kethrezar",s,camera,paused,scale) then return false end
     local p=s.player
-    local cfg=self.cfg or {};self.cfg=cfg
-    cfg.yaw=camera.renderYaw or camera.yaw or p.yaw;cfg.pitch=camera.pitch or .50;cfg.distance=camera.distance or 39
-    cfg.targetX,cfg.targetY,cfg.targetZ=p.x*scale,p.y*scale,(p.z or 0)+1.2
-    if not self:ConfigureCamera(cfg,{x=p.x*scale,y=p.y*scale,z=p.z or 0}) then self:Hide();return false end
-    self.floorLayer:Show();self.drawLayer:Show();self.overlay:Show();self.active=true
-    self.actorTime,self.actorPaused=s.time,paused
-    if self.actorState~=s or s.time<(self.actorLast or 0) then self.actorEpoch=(self.actorEpoch or 0)+1 end
-    self.actorState,self.actorLast=s,s.time
     local domain=s.domain
-    for _,o in ipairs(self.tiles) do
-        local ink=p.inside and .68 or 1
-        for _,v in ipairs({o.tex,o.split[1],o.split[2]}) do v:SetVertexColor(ink,.94*ink,1,1) end
-        G.groundPatch(self,o,o.x,o.y,o.x+scale/4,o.y+scale/4,.01)
-    end
+    local ink=p.inside and .68 or 1
+    EL.WorldcoreArt.Floor(self,scale,ink,.94*ink,1)
     for i,o in ipairs(self.trim) do
         local a,b=(i-1)*pi/16,i*pi/16
         local facing=(self.cx*cos((a+b)/2)+self.cy*sin((a+b)/2))<scale*.93

@@ -40,7 +40,7 @@ try {
         # package.py budgets the room textures separately from Lua and text.
         if ($name.StartsWith('EncounterLab/Media/',[StringComparison]::Ordinal)) {
             $mediaBytes+=$entry.Length
-            if ($mediaBytes -gt 19616374 -or $mediaBytes -gt [long]$manifest.mediaBytes) { throw 'Unexpected texture size' }
+            if ($mediaBytes -gt 40915628 -or $mediaBytes -gt [long]$manifest.mediaBytes) { throw 'Unexpected texture size' }
         } else {
             $textBytes+=$entry.Length
             if ($textBytes -gt 2MB) { throw 'Package exceeds the 2 MiB text size gate' }

@@ -82,12 +82,15 @@ function S:Hide()
  self.frame:Hide();self.floorLayer:Hide();self.ground:Hide();self.overlay:Hide();self.active=false
 end
 local function radial(p,a,r) return {x=p.x+r*cos(a),y=p.y+r*sin(a)} end
-local function beamEnd(b,a)
+local function beamEnd(b,a,tip)
  local x,y=cos(a),sin(a)
  local along=b.x*x+b.y*y
  local len=sqrt(along*along+.943^2-b.x*b.x-b.y*b.y)-along
- return {x=b.x+len*x,y=b.y+len*y}
+ tip=tip or {}
+ tip.x,tip.y=b.x+len*x,b.y+len*y
+ return tip
 end
+S.BeamEnd=beamEnd
 local function hammerLight(self,z)
  -- Visible dome and descending rays are bounded to the existing hammer footprint.
  -- The scene does not create a new gameplay effect.
@@ -127,10 +130,7 @@ local keys={mind=C.cyan,atone=C.gold,waves=C.gold,hammer=C.gold,discharge=C.viol
 local phaseLabels={"THE ORACLE","HIGH EXARCH TURALYON","ARATOR","THE ORACLE"}
 local function floor(self,s)
  local vision=s.phase==2 or s.phase==3
- for _,o in ipairs(self.tiles) do
-  for _,p in ipairs({o.tex,o.split[1],o.split[2]}) do p:SetVertexColor(vision and 1 or .95,vision and .96 or .92,1,1) end
-  G.groundPatch(self,o,o.x,o.y,o.x+scale/4,o.y+scale/4,.01)
- end
+ EL.WorldcoreArt.Floor(self,scale,vision and 1 or .95,vision and .96 or .92,1)
  for i,q in ipairs(self.bands) do
   local a,b=(i-1)*pi/18,i*pi/18
   q.lip:SetColorTexture(.16,.25,.33,1)
@@ -153,17 +153,8 @@ local function floor(self,s)
  end
 end
 function S:Draw(s,camera,paused)
- if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
- self.frame:Show()
+ if not EL.WorldcoreArt.Begin(self,"oracle",s,camera,paused,scale) then return false end
  local p,b=s.player,s.boss
- local cfg=self.cfg or {};self.cfg=cfg
- cfg.yaw=camera.renderYaw or camera.yaw or p.yaw;cfg.pitch=camera.pitch or .50;cfg.distance=camera.distance or 42
- cfg.targetX,cfg.targetY,cfg.targetZ=p.x*scale,p.y*scale,(p.z or 0)+1.2
- if not self:ConfigureCamera(cfg,{x=p.x*scale,y=p.y*scale,z=p.z or 0}) then self:Hide();return false end
- self.floorLayer:Show();self.ground:Show();self.overlay:Show();self.active=true
- self.actorTime,self.actorPaused=s.time,paused
- if self.actorState~=s or s.time<(self.actorLast or 0) then self.actorEpoch=(self.actorEpoch or 0)+1 end
- self.actorState,self.actorLast=s,s.time
  self.discN,self.ringN,self.sparkN,self.lineN,self.sectorN=0,0,0,0,0
  floor(self,s)
  for _,z in ipairs(s.zones) do

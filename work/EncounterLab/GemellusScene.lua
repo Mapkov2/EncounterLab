@@ -92,11 +92,7 @@ function S:Hide()
 end
 local function floor(self,s)
  local star=s.proliferate and s.proliferate.goals or s.constellation
- local c=star and {1,.79,1,1} or {.98,.93,1,1}
- for _,o in ipairs(self.tiles) do
-  for _,p in ipairs({o.tex,o.split[1],o.split[2]}) do p:SetVertexColor(c[1],c[2],c[3],c[4]) end
-  G.groundPatch(self,o,o.x,o.y,o.x+scale/4,o.y+scale/4,.01)
- end
+ EL.WorldcoreArt.Floor(self,scale,star and 1 or .98,star and .79 or .93,1)
  for i,q in ipairs(self.bands) do
   local a,b=(i-1)*pi/18,i*pi/18
   q.lip:SetColorTexture(.27,star and .11 or .16,.44,1)
@@ -148,17 +144,8 @@ local function constellation(self,s)
  elseif self.labels[1] then self.labels[1]:Hide() end
 end
 function S:Draw(s,camera,paused)
- if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
- self.frame:Show()
+ if not EL.WorldcoreArt.Begin(self,"gemellus",s,camera,paused,scale) then return false end
  local p=s.player
- local cfg=self.cfg or {};self.cfg=cfg
- cfg.yaw=camera.renderYaw or camera.yaw or p.yaw;cfg.pitch=camera.pitch or .50;cfg.distance=camera.distance or 42
- cfg.targetX,cfg.targetY,cfg.targetZ=p.x*scale,p.y*scale,(p.z or 0)+1.2
- if not self:ConfigureCamera(cfg,{x=p.x*scale,y=p.y*scale,z=p.z or 0}) then self:Hide();return false end
- self.floorLayer:Show();self.ground:Show();self.overlay:Show();self.active=true
- self.actorTime,self.actorPaused=s.time,paused
- if self.actorState~=s or s.time<(self.actorLast or 0) then self.actorEpoch=(self.actorEpoch or 0)+1 end
- self.actorState,self.actorLast=s,s.time
  self.discN,self.ringN,self.sparkN,self.lineN=0,0,0,0
  floor(self,s);constellation(self,s)
  for _,z in ipairs(s.zones) do

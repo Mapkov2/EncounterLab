@@ -4,6 +4,10 @@ Practice raid mechanics inside World of Warcraft before your next pull.
 
 EncounterLab is a standalone 3D training arena for **WoW Retail 12.1 and 12.2 PTR**. Open it with **`/el`**, choose an encounter, and start practicing. No raid group or other addon is required.
 
+## Worldcore graphics in 0.28.0
+
+The eight [Worldcore rooms](docs/worldcore-visuals.md) use new 1024 × 1024 floor materials, phase lighting, projected scenery and contact shadows. Training actors use varied outfits. Larger co-op groups have numbered silhouettes with team colors. Install the entire folder and restart the client after upgrading so the new texture files are available.
+
 ## Worldcore solo lab
 
 The solo lab has 44 starts. Four assignments can be played from the pull or from a checkpoint. Catch one of eight orbs per wave in Keth'rezar's final phase. Balance four Staff tethers at Eccutus and continue into the final Forge. At Vixilath, carry Aegis ammunition to the cannon, load it yourself, then fire before Omega. At The Oracle, interrupt Devour Soul in two pairs. The standard pulls keep their usual assignments.

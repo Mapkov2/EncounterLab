@@ -2,7 +2,7 @@
 ## Title: EncounterLab
 ## Notes: Standalone 3D raid practice: Worldcore full pulls, Past Raid drills and mistake replay.
 ## Author: Mapko
-## Version: 0.27.2-worldcore-lab
+## Version: 0.28.0-worldcore-lab
 ## SavedVariables: EncounterLabDB, EncounterLabMouseTrace
 ## Category: Minigames
 ## X-Wago-ID: BNBmPgGx
@@ -24,6 +24,7 @@ AzhemothRaid.lua
 AzhemothGuide.lua
 Rehearsal.lua
 SceneAssets.lua
+WorldcoreArt.lua
 ArenaRoom.lua
 ViewMotion.lua
 Renderer.lua

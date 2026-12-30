@@ -1,5 +1,14 @@
 # Validation
 
+The 0.28.0 suite exercises 47 build cases. Coverage includes 148 UI checks,
+44 isolated art checks and nine 50-pull series. The rendering fixtures cover
+eight scenes, 12 display requests, effect timing, a rejected model request,
+co-op markers with 30 simulated sessions, near-plane clipping, an eclipse seam,
+a hidden boss and Azhemoth moving and stopping away from the room origin.
+New visual tests use mock client objects. Inspect the eight rooms in game after
+a full client restart, with special attention to material streaming, boss scale,
+low camera angles, pausing and the readability of player numbers in a crowd.
+
 The 0.27.2 offline tests cover leaderboard eviction across reloads, custom key
 assignment and cancellation, optional camera settings, drag release, interrupted
 run metadata, replay reset and checkpoint ownership. Archaedas party exercises
@@ -63,7 +72,7 @@ Compare /el coopstatus before and after each join. No live pass is recorded.
 
 The package checks the TOC, version, runtime allowlist, texture dimensions and separate
 budgets of 388 KiB for shared text (including 57 KiB for co-op), 682 KiB for the eight Worldcore bosses, 24 KiB for the two solo lab modules
-and 19,616,374 bytes for 35 textures.
+16 KiB for the shared visual module and 40,915,628 bytes for 38 textures.
 The runtime archive is self-contained. Five textures were restored from the 0.20.9 runtime
 archive. The original source tools predate those changes, so rebuilding the ZIP uses
 the included TGA files directly. Regenerating artwork can change those assets.

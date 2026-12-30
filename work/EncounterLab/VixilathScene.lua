@@ -216,17 +216,8 @@ local function domeShape(self,o,outer)
  end
 end
 function S:Draw(s,camera,paused)
- if not s or self.board:GetWidth()<40 or self.board:GetHeight()<40 then self:Hide();return false end
- self.frame:Show()
+ if not EL.WorldcoreArt.Begin(self,"vixilath",s,camera,paused,scale) then return false end
  local p=s.player
- local cfg=self.cfg or {};self.cfg=cfg
- cfg.yaw=camera.renderYaw or camera.yaw or p.yaw;cfg.pitch=camera.pitch or .54;cfg.distance=camera.distance or 43
- cfg.targetX,cfg.targetY,cfg.targetZ=p.x*scale,p.y*scale,(p.z or 0)+1.4
- if not self:ConfigureCamera(cfg,{x=p.x*scale,y=p.y*scale,z=p.z or 0}) then self:Hide();return false end
- self.floorLayer:Show();self.ground:Show();self.overlay:Show();self.active=true
- self.actorTime,self.actorPaused=s.time,paused
- if self.actorState~=s or s.time<(self.actorLast or 0) then self.actorEpoch=(self.actorEpoch or 0)+1 end
- self.actorState,self.actorLast=s,s.time
  self.geomN,self.lineN,self.ringN,self.patchN,self.sparkN=0,0,0,0,0
  structure(self,s)
  for _,o in ipairs(s.crystals) do
